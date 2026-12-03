@@ -116,3 +116,22 @@ func TestCheckLauncherWithMock(t *testing.T) {
 		t.Fatalf("should be up to date: %+v", st2)
 	}
 }
+
+func TestLauncherManifestURLsUseGamesCDNFirst(t *testing.T) {
+	urls := launcherManifestURLs()
+	if len(urls) < 2 {
+		t.Fatalf("want games CDN plus a fallback, got %v", urls)
+	}
+	if urls[0] != "https://cdn.blazium.online/launcher/launcher.json" {
+		t.Fatalf("first launcher catalog %q is not the games CDN", urls[0])
+	}
+	for _, u := range urls {
+		if strings.Contains(u, "cdn.blazium.app/launcher") {
+			t.Fatalf("launcher catalog still reads the engine CDN: %s", u)
+		}
+	}
+	// The engine tools stay on the engine CDN.
+	if got := hubManifestURLs(); len(got) == 0 || !strings.HasPrefix(got[0], "https://cdn.blazium.app/") {
+		t.Fatalf("hub catalog left the engine CDN: %v", got)
+	}
+}

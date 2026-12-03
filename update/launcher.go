@@ -24,9 +24,11 @@ type LauncherPlan struct {
 	Launch        bool
 }
 
+// launcherManifestURLs lists where the BlaziumLauncher catalog is read from. The launcher is a
+// games product, so its catalog lives on the games CDN (cdn.blazium.online). GitHub is the fallback.
 func launcherManifestURLs() []string {
 	return []string{
-		"https://cdn.blazium.app/launcher/launcher.json",
+		"https://cdn.blazium.online/launcher/launcher.json",
 		"https://github.com/blazium-games/games_launcher/releases/latest/download/launcher.json",
 	}
 }
