@@ -270,10 +270,19 @@ func OpenLauncherURI(raw string, wait time.Duration) (map[string]any, error) {
 		if err := cmd.Start(); err != nil {
 			return nil, fmt.Errorf("launch games launcher: %w", err)
 		}
-		go func() { _ = cmd.Wait() }()
-		if err := client.WaitForHealth(wait); err != nil {
-			return nil, fmt.Errorf("launcher started but remote_control did not become ready: %w", err)
+		exited := make(chan struct{})
+		go func() { _ = cmd.Wait(); close(exited) }()
+		// The launcher moves to another port when its usual one is taken and writes the port it
+		// got into launcher_remote.json, so each poll reads that file again.
+		ready, rerr := waitForLauncherRemote(secret, wait, 250*time.Millisecond, exited, LoadLauncherRemote, func(f LauncherRemoteFile) error {
+			_, err := launcherClient(f, 2*time.Second).Health()
+			return err
+		})
+		if rerr != nil {
+			return nil, rerr
 		}
+		secret = ready
+		client = launcherClient(secret, 2*time.Second)
 		launched = true
 	}
 	if _, err := client.Exec("open_uri", map[string]any{"uri": raw}); err != nil {
@@ -286,4 +295,37 @@ func OpenLauncherURI(raw string, wait time.Duration) (map[string]any, error) {
 		"port":     secret.Port,
 		"launched": launched,
 	}, nil
+}
+
+// waitForLauncherRemote polls until the launcher answers on the address in its remote file. It stops
+// early when the launcher process has exited, and says which port it was still waiting on.
+func waitForLauncherRemote(start LauncherRemoteFile, wait, every time.Duration, exited <-chan struct{}, reload func() (LauncherRemoteFile, error), health func(LauncherRemoteFile) error) (LauncherRemoteFile, error) {
+	current := start
+	deadline := time.Now().Add(wait)
+	var last error
+	for {
+		if fresh, err := reload(); err == nil {
+			current = fresh
+		}
+		last = health(current)
+		if last == nil {
+			return current, nil
+		}
+		select {
+		case <-exited:
+			// One more look: a launcher that handed the work to a running copy exits at once.
+			if fresh, err := reload(); err == nil {
+				current = fresh
+			}
+			if health(current) == nil {
+				return current, nil
+			}
+			return LauncherRemoteFile{}, fmt.Errorf("the launcher closed before its remote control was ready (last tried port %d): %w", current.Port, last)
+		default:
+		}
+		if time.Now().After(deadline) {
+			return LauncherRemoteFile{}, fmt.Errorf("launcher started but remote_control did not become ready on port %d: %w", current.Port, last)
+		}
+		time.Sleep(every)
+	}
 }
