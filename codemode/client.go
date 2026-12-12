@@ -1,6 +1,7 @@
 package codemode
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -355,7 +356,7 @@ func (c *MCPClient) rpcCall(ctx context.Context, method string, params map[strin
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json, text/event-stream")
+	req.Header.Set("Accept", "application/json")
 	if c.Cfg.Token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.Cfg.Token)
 	}
@@ -385,7 +386,13 @@ func (c *MCPClient) rpcCall(ctx context.Context, method string, params map[strin
 		c.mu.Unlock()
 	}
 
-	body, err := io.ReadAll(resp.Body)
+	var body []byte
+	ct := strings.ToLower(resp.Header.Get("Content-Type"))
+	if strings.Contains(ct, "text/event-stream") {
+		body, err = readFirstSSEResponse(resp.Body)
+	} else {
+		body, err = io.ReadAll(resp.Body)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -455,6 +462,39 @@ func (c *MCPClient) sendCancelledNotification(requestID int64, reason string) {
 		"requestId": requestID,
 		"reason":    reason,
 	})
+}
+
+func readFirstSSEResponse(r io.Reader) ([]byte, error) {
+	scanner := bufio.NewScanner(r)
+	scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
+	var lastData []byte
+	for scanner.Scan() {
+		line := bytes.TrimSpace(scanner.Bytes())
+		if !bytes.HasPrefix(line, []byte("data:")) {
+			continue
+		}
+		cand := bytes.TrimSpace(bytes.TrimPrefix(line, []byte("data:")))
+		if len(cand) == 0 || cand[0] != '{' {
+			continue
+		}
+		cp := append([]byte(nil), cand...)
+		lastData = cp
+		var probe struct {
+			ID     any            `json:"id"`
+			Result map[string]any `json:"result"`
+			Error  any            `json:"error"`
+		}
+		if json.Unmarshal(cp, &probe) == nil && (probe.Result != nil || probe.Error != nil) {
+			return cp, nil
+		}
+	}
+	if len(lastData) > 0 {
+		return lastData, nil
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, err
+	}
+	return nil, io.EOF
 }
 
 func extractJSONFromResponse(body []byte) []byte {

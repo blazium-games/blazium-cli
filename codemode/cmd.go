@@ -11,6 +11,7 @@ import (
 
 	"github.com/blazium-games/blazium-cli/output"
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 // Options wires shared CLI flags into codemode commands.
@@ -33,17 +34,25 @@ type commonFlags struct {
 	denyTools  []string
 }
 
+func bindCommonFlagsTo(flags *pflag.FlagSet, f *commonFlags) {
+	flags.StringVar(&f.endpoint, "url", os.Getenv("BLAZIUM_MCP_URL"), "Blazium JustAMCP HTTP endpoint (default http://127.0.0.1:6506/mcp)")
+	flags.StringVar(&f.token, "token", os.Getenv("BLAZIUM_MCP_TOKEN"), "Optional bearer token for JustAMCP HTTP auth")
+	flags.StringVar(&f.instance, "instance", "", "Target Blazium instance ID or project path")
+	flags.StringVar(&f.cachePath, "cache-path", DefaultCachePath(), "Offline MCP catalog cache path")
+	flags.DurationVar(&f.timeout, "timeout", 30*time.Second, "Per-request / script execution timeout")
+	flags.BoolVar(&f.readOnly, "read-only", false, "Restrict execution strictly to read-only tools")
+	flags.BoolVar(&f.noEval, "no-eval", false, "Block expression evaluation tools (debug_eval / eval)")
+	flags.BoolVar(&f.allowQuit, "allow-quit", false, "Permit editor quit tools")
+	flags.StringSliceVar(&f.allowTools, "allow-tool", nil, "Allowlist glob patterns for tool names")
+	flags.StringSliceVar(&f.denyTools, "deny-tool", nil, "Denylist glob patterns for tool names")
+}
+
 func bindCommonFlags(cmd *cobra.Command, f *commonFlags) {
-	cmd.Flags().StringVar(&f.endpoint, "url", os.Getenv("BLAZIUM_MCP_URL"), "Blazium JustAMCP HTTP endpoint (default http://127.0.0.1:6506/mcp)")
-	cmd.Flags().StringVar(&f.token, "token", os.Getenv("BLAZIUM_MCP_TOKEN"), "Optional bearer token for JustAMCP HTTP auth")
-	cmd.Flags().StringVar(&f.instance, "instance", "", "Target Blazium instance ID or project path")
-	cmd.Flags().StringVar(&f.cachePath, "cache-path", DefaultCachePath(), "Offline MCP catalog cache path")
-	cmd.Flags().DurationVar(&f.timeout, "timeout", 30*time.Second, "Per-request / script execution timeout")
-	cmd.Flags().BoolVar(&f.readOnly, "read-only", false, "Restrict execution strictly to read-only tools")
-	cmd.Flags().BoolVar(&f.noEval, "no-eval", false, "Block expression evaluation tools (debug_eval / eval)")
-	cmd.Flags().BoolVar(&f.allowQuit, "allow-quit", false, "Permit editor quit tools")
-	cmd.Flags().StringSliceVar(&f.allowTools, "allow-tool", nil, "Allowlist glob patterns for tool names")
-	cmd.Flags().StringSliceVar(&f.denyTools, "deny-tool", nil, "Denylist glob patterns for tool names")
+	bindCommonFlagsTo(cmd.Flags(), f)
+}
+
+func bindCommonPersistentFlags(cmd *cobra.Command, f *commonFlags) {
+	bindCommonFlagsTo(cmd.PersistentFlags(), f)
 }
 
 func (f *commonFlags) buildClient(opts Options) *MCPClient {
@@ -166,7 +175,7 @@ func newAPICommand(opts Options) *cobra.Command {
 		Use:   "api",
 		Short: "Search, inspect, and invoke Blazium MCP tools directly",
 	}
-	bindCommonFlags(apiCmd, &f)
+	bindCommonPersistentFlags(apiCmd, &f)
 
 	formatOf := func() string {
 		if opts.Format != nil {
