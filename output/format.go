@@ -19,7 +19,7 @@ func ResolveFormat(format string, jsonFlag bool) (resolved string, quiet bool) {
 	return format, false
 }
 
-// Write encodes data in human, json, or tsv form to stdout.
+// Write encodes data in human, json, tsv, table, or markdown form to stdout.
 func Write(format string, data any) error {
 	switch strings.ToLower(strings.TrimSpace(format)) {
 	case "json":
@@ -28,11 +28,164 @@ func Write(format string, data any) error {
 		return enc.Encode(data)
 	case "tsv":
 		return writeTSV(data)
+	case "table":
+		return writeTable(data)
+	case "markdown", "md":
+		return writeMarkdown(data)
 	case "human", "":
 		return writeHuman(data)
 	default:
-		return fmt.Errorf("unsupported format %q (use human, json, or tsv)", format)
+		return fmt.Errorf("validation: unsupported format %q (use human, json, tsv, table, or markdown)", format)
 	}
+}
+
+func extractRows(data any) ([]string, [][]string, bool) {
+	// Normalize via JSON round-trip so structs and typed slices render cleanly.
+	b, err := json.Marshal(data)
+	if err != nil {
+		return nil, nil, false
+	}
+	var generic any
+	if err := json.Unmarshal(b, &generic); err != nil {
+		return nil, nil, false
+	}
+
+	var slice []any
+	switch v := generic.(type) {
+	case []any:
+		slice = v
+	case map[string]any:
+		// If a map holds a single primary array field (e.g. agents, instances, results, checks, presets), render that table.
+		for _, k := range []string{"agents", "instances", "results", "checks", "presets", "commands", "tools"} {
+			if arr, ok := v[k].([]any); ok && len(arr) > 0 {
+				slice = arr
+				break
+			}
+		}
+		if slice == nil {
+			keys := sortedKeys(v)
+			rows := make([][]string, 0, len(keys))
+			for _, k := range keys {
+				rows = append(rows, []string{k, compactCell(v[k])})
+			}
+			return []string{"key", "value"}, rows, true
+		}
+	default:
+		return nil, nil, false
+	}
+
+	if len(slice) == 0 {
+		return []string{"empty"}, nil, true
+	}
+	colSet := map[string]bool{}
+	var cols []string
+	for _, item := range slice {
+		m, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		for _, k := range sortedKeys(m) {
+			if !colSet[k] {
+				colSet[k] = true
+				cols = append(cols, k)
+			}
+		}
+	}
+	if len(cols) == 0 {
+		rows := make([][]string, 0, len(slice))
+		for _, item := range slice {
+			rows = append(rows, []string{compactCell(item)})
+		}
+		return []string{"value"}, rows, true
+	}
+	rows := make([][]string, 0, len(slice))
+	for _, item := range slice {
+		m, _ := item.(map[string]any)
+		row := make([]string, len(cols))
+		for i, c := range cols {
+			row[i] = compactCell(m[c])
+		}
+		rows = append(rows, row)
+	}
+	return cols, rows, true
+}
+
+func compactCell(v any) string {
+	if v == nil {
+		return ""
+	}
+	switch x := v.(type) {
+	case string:
+		return strings.ReplaceAll(strings.ReplaceAll(x, "\n", " "), "|", "\\|")
+	case bool, float64, int, int64:
+		return fmt.Sprint(x)
+	default:
+		b, err := json.Marshal(x)
+		if err != nil {
+			return fmt.Sprint(x)
+		}
+		s := string(b)
+		if len(s) > 80 {
+			return s[:77] + "..."
+		}
+		return s
+	}
+}
+
+func writeTable(data any) error {
+	cols, rows, ok := extractRows(data)
+	if !ok {
+		return writeHuman(data)
+	}
+	widths := make([]int, len(cols))
+	for i, c := range cols {
+		widths[i] = len(c)
+	}
+	for _, r := range rows {
+		for i, cell := range r {
+			if len(cell) > widths[i] {
+				widths[i] = len(cell)
+			}
+		}
+	}
+	printRow := func(cells []string) {
+		var parts []string
+		for i, cell := range cells {
+			pad := widths[i] - len(cell)
+			if pad < 0 {
+				pad = 0
+			}
+			parts = append(parts, cell+strings.Repeat(" ", pad))
+		}
+		fmt.Println(strings.Join(parts, "  "))
+	}
+	printRow(cols)
+	sep := make([]string, len(cols))
+	for i, w := range widths {
+		sep[i] = strings.Repeat("-", w)
+	}
+	printRow(sep)
+	for _, r := range rows {
+		printRow(r)
+	}
+	return nil
+}
+
+func writeMarkdown(data any) error {
+	cols, rows, ok := extractRows(data)
+	if !ok {
+		return writeHuman(data)
+	}
+	fmt.Println("| " + strings.Join(cols, " | ") + " |")
+	seps := make([]string, len(cols))
+	for i := range cols {
+		seps[i] = "---"
+	}
+	fmt.Println("| " + strings.Join(seps, " | ") + " |")
+	for _, r := range rows {
+		fmt.Println("| " + strings.Join(r, " | ") + " |")
+	}
+	return nil
 }
 
 func writeHuman(data any) error {

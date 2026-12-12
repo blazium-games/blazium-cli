@@ -35,6 +35,12 @@ type LaunchOptions struct {
 	AnalyticsMode     string
 	// Mode is editor, game, or project_manager. Empty means editor.
 	Mode string
+	// Headless passes --headless when launching the editor for CI / scripted sessions.
+	Headless bool
+	// WaitTimeout overrides the readiness wait duration (0 -> default 60s when remote_control enabled).
+	WaitTimeout time.Duration
+	// WaitExplicit waits for remote_control / MCP readiness even if disabled by default.
+	WaitExplicit bool
 }
 
 // LaunchResult describes a launched editor or game process.
@@ -256,6 +262,9 @@ func LaunchEditor(opts LaunchOptions) (LaunchResult, error) {
 
 	crashPath := resolvedCrashPath(opts)
 	args := BuildEditorArgs(opts.ProjectPath, remotePort, token, enableRemote, mcpPort, enableMCP, crashPath)
+	if opts.Headless {
+		args = append([]string{"--headless"}, args...)
+	}
 	args = AppendAnalyticsArgs(args, opts.AnalyticsConsent, opts.AnalyticsMode)
 	pid, err := startEditorProcess(opts.EditorPath, args)
 	if err != nil {
@@ -280,16 +289,20 @@ func LaunchEditor(opts LaunchOptions) (LaunchResult, error) {
 
 	result := LaunchResult{Instance: inst, Args: args, RemoteEnabled: enableRemote, MCPEnabled: enableMCP, Mode: LaunchModeEditor}
 
-	if !enableRemote {
+	if !enableRemote && !opts.WaitExplicit {
 		return result, nil
 	}
 
+	waitDur := opts.WaitTimeout
+	if waitDur <= 0 {
+		waitDur = 60 * time.Second
+	}
 	output.Notef("Waiting for remote_control on %s:%d (instance %s)...", host, remotePort, instanceID)
 	client := remote.NewClient(remote.Config{
 		Host: host, Port: remotePort, Token: token, Timeout: 2 * time.Second,
 	})
-	if err := client.WaitForHealth(60 * time.Second); err != nil {
-		return result, fmt.Errorf("editor started (pid %d) but remote_control did not become ready: %w", pid, err)
+	if err := client.WaitForHealth(waitDur); err != nil {
+		return result, fmt.Errorf("timeout: editor started (pid %d) but remote_control did not become ready: %w", pid, err)
 	}
 	if err := client.SetInstanceID(instanceID); err != nil {
 		return result, fmt.Errorf("failed to bind instance id: %w", err)

@@ -41,7 +41,7 @@ jobs:
 
       - uses: actions/setup-go@v4
         with:
-          go-version: "1.25"
+          go-version: "1.26"
 
       # Public CLI line starts at 0.1.0. game-semver is pinned by tag v0.0.43, so
       # take max(computed, 0.1.0), bump past CDN latest, and skip versions whose
@@ -62,7 +62,7 @@ jobs:
 
       - uses: actions/setup-go@v4
         with:
-          go-version: "1.25"
+          go-version: "1.26"
 
       - name: Install build tools
         run: |
@@ -121,7 +121,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v4
         with:
-          go-version: "1.25"
+          go-version: "1.26"
 
       - name: Install dependencies for cross-compilation
         run: |
@@ -321,7 +321,7 @@ jobs:
 
       - uses: actions/setup-go@v4
         with:
-          go-version: "1.25"
+          go-version: "1.26"
 
       - uses: actions/download-artifact@v4
         with:
