@@ -463,26 +463,68 @@ func NewCommand(opts Options) *cobra.Command {
 
 	var logSince, logCursor uint64
 	var logLimit int
+	var logFollow bool
+	var logPollInterval time.Duration
 	logsCmd := &cobra.Command{
 		Use:   "logs",
-		Short: "Fetch engine/editor logs (incremental via --since)",
+		Short: "Fetch engine/editor logs (incremental via --since or streaming NDJSON via --follow)",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := clientFrom(cmd)
 			if err != nil {
 				output.ErrorJSON(format(), err)
 				return err
 			}
-			out, err := c.Logs(logSince, logCursor, logLimit, false)
-			if err != nil {
-				output.ErrorJSON(format(), err)
-				return err
+			if !logFollow {
+				out, err := c.Logs(logSince, logCursor, logLimit, false)
+				if err != nil {
+					output.ErrorJSON(format(), err)
+					return err
+				}
+				return output.Write(format(), out)
 			}
-			return output.Write(format(), out)
+			// Streaming NDJSON follow mode: poll incrementally by cursor/id until ctx cancelled.
+			since := logSince
+			enc := json.NewEncoder(os.Stdout)
+			if logPollInterval <= 0 {
+				logPollInterval = 400 * time.Millisecond
+			}
+			for {
+				out, err := c.Logs(since, 0, logLimit, false)
+				if err != nil {
+					if cmd.Context().Err() != nil {
+						return nil
+					}
+					output.ErrorJSON(format(), err)
+					return err
+				}
+				if entries, ok := out["entries"].([]any); ok {
+					for _, e := range entries {
+						if err := enc.Encode(e); err != nil {
+							return err
+						}
+						if m, ok := e.(map[string]any); ok {
+							if idFloat, ok := m["id"].(float64); ok && uint64(idFloat) > since {
+								since = uint64(idFloat)
+							}
+						}
+					}
+				}
+				if nextCur, ok := out["next_cursor"].(float64); ok && uint64(nextCur) > since {
+					since = uint64(nextCur)
+				}
+				select {
+				case <-cmd.Context().Done():
+					return nil
+				case <-time.After(logPollInterval):
+				}
+			}
 		},
 	}
 	logsCmd.Flags().Uint64Var(&logSince, "since", 0, "Only entries with id greater than this")
 	logsCmd.Flags().Uint64Var(&logCursor, "cursor", 0, "Start paging at this entry id")
 	logsCmd.Flags().IntVar(&logLimit, "limit", 200, "Page size (max 1000)")
+	logsCmd.Flags().BoolVar(&logFollow, "follow", false, "Stream incremental NDJSON log entries continuously")
+	logsCmd.Flags().DurationVar(&logPollInterval, "poll-interval", 400*time.Millisecond, "Polling interval for --follow")
 
 	var errSince uint64
 	var errLimit int

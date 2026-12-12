@@ -5,11 +5,15 @@ import (
 	"os"
 	"strings"
 
+	"github.com/blazium-games/blazium-cli/acp"
+	"github.com/blazium-games/blazium-cli/codemode"
 	"github.com/blazium-games/blazium-cli/deploy"
+	"github.com/blazium-games/blazium-cli/doctor"
 	"github.com/blazium-games/blazium-cli/games"
 	"github.com/blazium-games/blazium-cli/hub"
 	"github.com/blazium-games/blazium-cli/output"
 	"github.com/blazium-games/blazium-cli/remote"
+	"github.com/blazium-games/blazium-cli/skill"
 	upd "github.com/blazium-games/blazium-cli/update"
 	"github.com/blazium-games/blazium-cli/upgrade"
 
@@ -73,14 +77,42 @@ Configuration:
 			return cmd.Help()
 		},
 	}
-	rootCmd.PersistentFlags().StringVar(&format, "format", "human", "Output format: human, json, or tsv")
+	rootCmd.PersistentFlags().StringVar(&format, "format", "human", "Output format: human, json, tsv, table, or markdown")
 	rootCmd.PersistentFlags().BoolVar(&jsonFlag, "json", false, "Emit JSON on stdout (shorthand for --format json; implies --quiet)")
 	rootCmd.PersistentFlags().BoolVar(&quiet, "quiet", false, "Suppress warnings and non-fatal notices")
+
+	resolveMCPSession := func(instanceFlag string) (string, string) {
+		cfg, _, _ := remote.PruneDeadInstances(nil)
+		cwd, _ := os.Getwd()
+		res, err := remote.ResolveInstanceDeterministic(remote.ResolveInput{
+			ExplicitID: instanceFlag,
+			CWD:        cwd,
+		}, cfg.Remote.Instances)
+		if err != nil {
+			return "", ""
+		}
+		return res.MCPEndpoint, res.Token
+	}
 
 	hub.AddCommands(rootCmd, hub.Options{
 		DefaultRelease: strings.TrimSpace(DEFAULTBUILD),
 		Format:         &format,
 		Quiet:          &quiet,
+	})
+	codemode.AddCommands(rootCmd, codemode.Options{
+		Version:        version,
+		Format:         &format,
+		ResolveSession: resolveMCPSession,
+	})
+	acp.AddCommands(rootCmd, acp.Options{
+		Format:         &format,
+		ResolveSession: resolveMCPSession,
+	})
+	rootCmd.AddCommand(skill.NewCommand(skill.Options{
+		Format: &format,
+	}))
+	doctor.AddCommands(rootCmd, doctor.Options{
+		Format: &format,
 	})
 	rootCmd.AddCommand(upgrade.NewCommand(upgrade.Options{
 		CurrentVersion: version,
@@ -113,6 +145,6 @@ Configuration:
 		if !output.ErrorWritten() {
 			output.ErrorJSON(format, err)
 		}
-		os.Exit(1)
+		os.Exit(output.ExitCodeForError(err))
 	}
 }

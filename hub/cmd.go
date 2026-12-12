@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/blazium-games/blazium-cli/cdn"
 	"github.com/blazium-games/blazium-cli/editorinstall"
@@ -44,6 +45,9 @@ func AddCommands(root *cobra.Command, opts Options) {
 		analytics       string
 		analyticsMode   string
 		noCrashReporter bool
+		headless        bool
+		waitReady       bool
+		waitTimeout     time.Duration
 	)
 
 	const crashReporterFlagHelp = "Blazium Crash Reporter executable (omitted: Hub sidecar under BLAZIUM if present)"
@@ -52,6 +56,9 @@ func AddCommands(root *cobra.Command, opts Options) {
 		cmd.Flags().BoolVar(&noCrashReporter, "no-crash-reporter", false, "Do not attach Blazium Crash Reporter (overrides --crash-reporter and the Hub default)")
 		cmd.Flags().StringVar(&analytics, "analytics", "", "Editor analytics consent: accepted|declined (omitted: editor keeps its own setting)")
 		cmd.Flags().StringVar(&analyticsMode, "analytics-mode", "", "Editor analytics mode: anonymous|identified")
+		cmd.Flags().BoolVar(&headless, "headless", false, "Launch editor with --headless for CI or scripted MCP sessions")
+		cmd.Flags().BoolVar(&waitReady, "wait", false, "Wait for remote_control/MCP readiness before returning")
+		cmd.Flags().DurationVar(&waitTimeout, "wait-timeout", 60*time.Second, "Readiness wait timeout when launching editor")
 	}
 
 	resolveLaunchPrivacy := func() (consent, mode string, err error) {
@@ -543,6 +550,9 @@ Unset policy defaults to latest release.`,
 			AnalyticsConsent:  consent,
 			AnalyticsMode:     mode,
 			Mode:              launchMode,
+			Headless:          headless,
+			WaitTimeout:       waitTimeout,
+			WaitExplicit:      waitReady,
 		})
 		if err != nil {
 			return err
