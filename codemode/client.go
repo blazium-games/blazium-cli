@@ -355,8 +355,9 @@ func (c *MCPClient) rpcCall(ctx context.Context, method string, params map[strin
 	if err != nil {
 		return nil, err
 	}
+	req.Close = true
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
 	if c.Cfg.Token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.Cfg.Token)
 	}
@@ -438,6 +439,7 @@ func (c *MCPClient) rpcNotify(ctx context.Context, method string, params map[str
 	if err != nil {
 		return err
 	}
+	req.Close = true
 	req.Header.Set("Content-Type", "application/json")
 	if c.Cfg.Token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.Cfg.Token)
