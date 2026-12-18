@@ -41,6 +41,10 @@ type LaunchOptions struct {
 	WaitTimeout time.Duration
 	// WaitExplicit waits for remote_control / MCP readiness even if disabled by default.
 	WaitExplicit bool
+	// RenderingDriver overrides --rendering-driver when non-empty (e.g. opengl3, vulkan).
+	RenderingDriver string
+	// ExtraArgs are additional user-supplied CLI arguments appended to the launch command.
+	ExtraArgs []string
 }
 
 // LaunchResult describes a launched editor or game process.
@@ -266,6 +270,7 @@ func LaunchEditor(opts LaunchOptions) (LaunchResult, error) {
 		args = append([]string{"--headless"}, args...)
 	}
 	args = AppendAnalyticsArgs(args, opts.AnalyticsConsent, opts.AnalyticsMode)
+	args = appendExtraLaunchArgs(args, opts.RenderingDriver, opts.ExtraArgs)
 	pid, err := startEditorProcess(opts.EditorPath, args)
 	if err != nil {
 		return LaunchResult{}, err
@@ -330,7 +335,20 @@ func launchGame(opts LaunchOptions) (LaunchResult, error) {
 		return LaunchResult{}, fmt.Errorf("no main scene")
 	}
 	args := AppendAnalyticsArgs(BuildGameArgs(opts.ProjectPath, resolvedCrashPath(opts)), opts.AnalyticsConsent, opts.AnalyticsMode)
+	args = appendExtraLaunchArgs(args, opts.RenderingDriver, opts.ExtraArgs)
 	return startDetached(opts, args, LaunchModeGame)
+}
+
+func appendExtraLaunchArgs(args []string, renderingDriver string, extra []string) []string {
+	if drv := strings.TrimSpace(renderingDriver); drv != "" {
+		args = append(args, "--rendering-driver", drv)
+	}
+	for _, a := range extra {
+		if trimmed := strings.TrimSpace(a); trimmed != "" {
+			args = append(args, trimmed)
+		}
+	}
+	return args
 }
 
 func launchProjectManager(opts LaunchOptions) (LaunchResult, error) {

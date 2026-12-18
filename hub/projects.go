@@ -3,6 +3,7 @@ package hub
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 )
@@ -194,4 +195,175 @@ func samePath(a, b string) bool {
 
 func runtimeEqualFoldPaths() bool {
 	return filepath.Separator == '\\'
+}
+
+// ProjectMetadata captures on-disk inspection data for a registered project.
+type ProjectMetadata struct {
+	MissingDir    bool
+	EditorVersion string
+	GitBranch     string
+	UsesCSharp    bool
+}
+
+// InspectProjectMetadata inspects a project folder without failing if the folder is missing.
+func InspectProjectMetadata(dir string) ProjectMetadata {
+	meta := ProjectMetadata{}
+	st, err := os.Stat(dir)
+	if err != nil || !st.IsDir() || ProjectSettingsFile(dir) == "" {
+		meta.MissingDir = true
+		return meta
+	}
+	if text, err := ReadProjectSettingsText(dir); err == nil {
+		raw := parseSectionSettings(text)
+		if v := firstString(raw, "blazium/editor_version"); v != "" {
+			meta.EditorVersion = v
+		} else if m := reEditorVersion.FindStringSubmatch(text); len(m) == 2 {
+			meta.EditorVersion = strings.TrimSpace(m[1])
+		}
+	}
+	meta.GitBranch = readGitBranch(dir)
+	meta.UsesCSharp = hasCSharpProject(dir)
+	return meta
+}
+
+func readGitBranch(dir string) string {
+	headPath := filepath.Join(dir, ".git", "HEAD")
+	data, err := os.ReadFile(headPath)
+	if err != nil {
+		return ""
+	}
+	line := strings.TrimSpace(string(data))
+	const prefix = "ref: refs/heads/"
+	if strings.HasPrefix(line, prefix) {
+		return strings.TrimPrefix(line, prefix)
+	}
+	if len(line) >= 7 {
+		return line[:7]
+	}
+	return line
+}
+
+func hasCSharpProject(dir string) bool {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasSuffix(strings.ToLower(e.Name()), ".csproj") {
+			return true
+		}
+	}
+	return false
+}
+
+// SetProjectEditorVersion writes or updates blazium/editor_version in project.blazium or project.godot
+// without clobbering any other keys or sections. Passing an empty version removes the pin.
+func SetProjectEditorVersion(projectDir, version string) (string, error) {
+	abs, err := NormalizeProjectDir(projectDir)
+	if err != nil {
+		return "", err
+	}
+	fileName := ProjectSettingsFile(abs)
+	if fileName == "" {
+		return "", fmt.Errorf("missing project.blazium or project.godot in %s", abs)
+	}
+	fullPath := filepath.Join(abs, fileName)
+	data, err := os.ReadFile(fullPath)
+	if err != nil {
+		return "", err
+	}
+	ver := strings.TrimSpace(strings.ReplaceAll(version, `"`, ""))
+	lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
+
+	var out []string
+	section := ""
+	inBlazium := false
+	foundBlaziumSection := false
+	written := false
+
+	for i := 0; i < len(lines); i++ {
+		line := lines[i]
+		trim := strings.TrimSpace(line)
+		if m := reSection.FindStringSubmatch(trim); len(m) == 2 {
+			if inBlazium && !written && ver != "" {
+				out = append(out, fmt.Sprintf(`editor_version="%s"`, ver))
+				written = true
+			}
+			section = m[1]
+			inBlazium = (section == "blazium")
+			if inBlazium {
+				foundBlaziumSection = true
+			}
+			out = append(out, line)
+			continue
+		}
+		if strings.HasPrefix(trim, "blazium/editor_version") && strings.Contains(trim, "=") {
+			if ver != "" && !written {
+				out = append(out, fmt.Sprintf(`blazium/editor_version="%s"`, ver))
+				written = true
+			}
+			continue
+		}
+		if inBlazium && strings.HasPrefix(trim, "editor_version") && strings.Contains(trim, "=") {
+			if ver != "" && !written {
+				out = append(out, fmt.Sprintf(`editor_version="%s"`, ver))
+				written = true
+			}
+			continue
+		}
+		out = append(out, line)
+	}
+
+	if ver != "" && !written {
+		if foundBlaziumSection {
+			out = append(out, fmt.Sprintf(`editor_version="%s"`, ver))
+		} else {
+			if len(out) > 0 && strings.TrimSpace(out[len(out)-1]) != "" {
+				out = append(out, "")
+			}
+			out = append(out, "[blazium]", "", fmt.Sprintf(`editor_version="%s"`, ver))
+		}
+	}
+
+	result := strings.Join(out, "\n")
+	if !strings.HasSuffix(result, "\n") {
+		result += "\n"
+	}
+	if err := os.WriteFile(fullPath, []byte(result), 0o644); err != nil {
+		return "", err
+	}
+	return fullPath, nil
+}
+
+const defaultBlaziumGitignore = `# Blazium / Godot 4+ ignores
+.godot/
+.blazium/
+*.translation
+export_presets.cfg
+export.cfg
+*.tmp
+*.log
+.DS_Store
+Thumbs.db
+`
+
+// InitGitRepo writes a standard Blazium .gitignore and runs `git init` if git is on PATH.
+// Returns (true, nil) if git init succeeded, (false, nil) if git is not installed.
+func InitGitRepo(dir string) (bool, error) {
+	giPath := filepath.Join(dir, ".gitignore")
+	if _, err := os.Stat(giPath); os.IsNotExist(err) {
+		if err := os.WriteFile(giPath, []byte(defaultBlaziumGitignore), 0o644); err != nil {
+			return false, fmt.Errorf("write .gitignore: %w", err)
+		}
+	}
+	gitBin, err := exec.LookPath("git")
+	if err != nil {
+		return false, nil
+	}
+	cmd := exec.Command(gitBin, "init")
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return false, fmt.Errorf("git init: %s (%w)", strings.TrimSpace(string(out)), err)
+	}
+	return true, nil
 }
