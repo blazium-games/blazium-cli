@@ -158,6 +158,17 @@ func AllAgents() []AgentTarget {
 			MCPRootKey:         "context_servers",
 			SupportsACP:        true,
 		},
+		{
+			ID:                 "grok",
+			Name:               "Grok",
+			ProjectSkillRelDir: ".grok/skills/blazium",
+			GlobalSkillRelDir:  ".grok/skills/blazium",
+			ProjectMCPFile:     ".grok/mcp.json",
+			GlobalMCPFile:      ".grok/mcp.json",
+			MCPFormat:          FormatJSON,
+			MCPRootKey:         "mcpServers",
+			SupportsACP:        false,
+		},
 	}
 }
 

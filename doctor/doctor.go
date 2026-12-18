@@ -29,22 +29,27 @@ type CheckResult struct {
 	Status  string `json:"status"` // ok | warn | fail
 	Detail  string `json:"detail"`
 	FixHint string `json:"fix_hint,omitempty"`
+	Fixed   bool   `json:"fixed,omitempty"`
 }
 
 // Report is the structured output of `blazium-cli doctor`.
 type Report struct {
-	OK         bool                     `json:"ok"`
-	ProjectDir string                   `json:"project_dir"`
-	Checks     []CheckResult            `json:"checks"`
-	Instances  []remote.RemoteInstance  `json:"instances"`
-	Resolved   remote.ResolvedInstance  `json:"resolved_instance"`
-	Skills     []skill.AgentStatus      `json:"skills,omitempty"`
+	OK         bool                    `json:"ok"`
+	ProjectDir string                  `json:"project_dir"`
+	FixApplied bool                    `json:"fix_applied,omitempty"`
+	Checks     []CheckResult           `json:"checks"`
+	Instances  []remote.RemoteInstance `json:"instances"`
+	Resolved   remote.ResolvedInstance `json:"resolved_instance"`
+	Skills     []skill.AgentStatus     `json:"skills,omitempty"`
 }
 
-// RunDiagnostics runs the full Blazium platform health audit:
-// editors, runtime ACLs / config permissions, project config, skill drift,
-// MCP/ACP binaries & config, and live instance ping.
+// RunDiagnostics runs the full Blazium platform health audit.
 func RunDiagnostics(ctx context.Context, projectDir string, checkLive bool) Report {
+	return RunDiagnosticsWithFix(ctx, projectDir, checkLive, false)
+}
+
+// RunDiagnosticsWithFix runs the full Blazium platform health audit and optionally repairs safe issues.
+func RunDiagnosticsWithFix(ctx context.Context, projectDir string, checkLive bool, fix bool) Report {
 	if strings.TrimSpace(projectDir) == "" {
 		projectDir, _ = os.Getwd()
 	}
@@ -54,6 +59,7 @@ func RunDiagnostics(ctx context.Context, projectDir string, checkLive bool) Repo
 
 	var checks []CheckResult
 	allOK := true
+	fixApplied := false
 	add := func(name, status, detail, hint string) {
 		if status == "fail" {
 			allOK = false
@@ -65,14 +71,92 @@ func RunDiagnostics(ctx context.Context, projectDir string, checkLive bool) Repo
 			FixHint: hint,
 		})
 	}
+	addFixed := func(name, status, detail, hint string, fixed bool) {
+		if status == "fail" {
+			allOK = false
+		}
+		if fixed {
+			fixApplied = true
+		}
+		checks = append(checks, CheckResult{
+			Name:    name,
+			Status:  status,
+			Detail:  detail,
+			FixHint: hint,
+			Fixed:   fixed,
+		})
+	}
 
-	// 1. Installed Blazium editors
+	// 1. Installed Blazium editors & dead registry entries
+	hasCSharpProjects := false
 	if hubFile, err := hub.Load(); err != nil {
 		add("editors", "warn", "Could not read hub.json: "+err.Error(), "Run `blazium-cli install` to install a Blazium editor.")
-	} else if len(hubFile.Editors) == 0 {
-		add("editors", "warn", "No Blazium editors registered in hub.json", "Run `blazium-cli install` to install a Blazium editor.")
 	} else {
-		add("editors", "ok", fmt.Sprintf("%d Blazium editor(s) installed", len(hubFile.Editors)), "")
+		deadEditors := 0
+		var liveEditors []hub.Editor
+		for _, ed := range hubFile.Editors {
+			if _, stErr := os.Stat(ed.Path); stErr != nil {
+				deadEditors++
+			} else {
+				liveEditors = append(liveEditors, ed)
+			}
+		}
+		deadProjects := 0
+		var liveProjects []hub.Project
+		for _, p := range hubFile.Projects {
+			meta := hub.InspectProjectMetadata(p.Path)
+			if meta.MissingDir {
+				deadProjects++
+			} else {
+				liveProjects = append(liveProjects, p)
+				if meta.UsesCSharp {
+					hasCSharpProjects = true
+				}
+			}
+		}
+		if fix && (deadEditors > 0 || deadProjects > 0) {
+			hubFile.Editors = liveEditors
+			hubFile.Projects = liveProjects
+			if saveErr := hub.Save(hubFile); saveErr == nil {
+				addFixed("registry_cleanup", "ok", fmt.Sprintf("Pruned %d dead editor(s) and %d missing project(s)", deadEditors, deadProjects), "", true)
+			} else {
+				add("registry_cleanup", "warn", "Failed to save cleaned hub.json: "+saveErr.Error(), "")
+			}
+		} else if deadEditors > 0 || deadProjects > 0 {
+			add("registry_cleanup", "warn", fmt.Sprintf("Found %d missing editor path(s) and %d missing project folder(s)", deadEditors, deadProjects), "Run `blazium-cli doctor --fix` to prune stale entries.")
+		} else {
+			add("registry_cleanup", "ok", "All registered editors and projects exist on disk", "")
+		}
+
+		if len(hubFile.Editors) == 0 {
+			add("editors", "warn", "No Blazium editors registered in hub.json", "Run `blazium-cli install` to install a Blazium editor.")
+		} else {
+			add("editors", "ok", fmt.Sprintf("%d Blazium editor(s) installed", len(hubFile.Editors)), "")
+		}
+	}
+
+	// 1b. Developer tools: git, chauffeur, crash_reporter sidecar, .NET SDK (when C# projects exist)
+	if gitPath, err := exec.LookPath("git"); err == nil {
+		add("git", "ok", "git found at "+gitPath, "")
+	} else {
+		add("git", "warn", "git not found on PATH", "Install Git to enable project version control and Git clone in Hub.")
+	}
+	if chBin := strings.TrimSpace(os.Getenv("BLAZIUM_CHAUFFEUR_BIN")); chBin != "" && fileExists(chBin) {
+		add("chauffeur", "ok", "chauffeur configured via BLAZIUM_CHAUFFEUR_BIN: "+chBin, "")
+	} else if chPath, err := exec.LookPath("chauffeur"); err == nil {
+		add("chauffeur", "ok", "chauffeur found at "+chPath, "")
+	} else {
+		add("chauffeur", "warn", "chauffeur (Blazium Games CLI) not found on PATH", "Install chauffeur from cdn.blazium.online or Hub Publish page to upload game builds.")
+	}
+	if crPath := hub.ResolveCrashReporterPath(""); crPath != "" {
+		add("crash_reporter", "ok", "Crash reporter sidecar found at "+crPath, "")
+	} else {
+		add("crash_reporter", "warn", "Crash reporter sidecar not found", "Install via `blazium-cli update apply --product crash_reporter` or Editors -> Modify Components.")
+	}
+	if dotnetPath, err := exec.LookPath("dotnet"); err == nil {
+		add("dotnet_sdk", "ok", ".NET SDK found at "+dotnetPath, "")
+	} else if hasCSharpProjects {
+		add("dotnet_sdk", "warn", "C# project(s) detected but `dotnet` SDK not found on PATH", "Install .NET 8 SDK to build C# / Mono Blazium projects.")
 	}
 
 	// 2. Runtime config directory / ACL writability check
@@ -177,6 +261,7 @@ func RunDiagnostics(ctx context.Context, projectDir string, checkLive bool) Repo
 	return Report{
 		OK:         allOK,
 		ProjectDir: projectDir,
+		FixApplied: fixApplied,
 		Checks:     checks,
 		Instances:  live,
 		Resolved:   resolved,
@@ -201,12 +286,13 @@ func AddCommands(rootCmd *cobra.Command, opts Options) {
 	// doctor
 	var projectDir string
 	var noPing bool
+	var doFix bool
 	doctorCmd := &cobra.Command{
 		Use:   "doctor",
 		Short: "Diagnose Blazium editors, ACLs, project config, skill drift, MCP, and ACP health",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			rep := RunDiagnostics(cmd.Context(), projectDir, !noPing)
+			rep := RunDiagnosticsWithFix(cmd.Context(), projectDir, !noPing, doFix)
 			if err := output.Write(formatOf(), rep); err != nil {
 				return err
 			}
@@ -218,6 +304,7 @@ func AddCommands(rootCmd *cobra.Command, opts Options) {
 	}
 	doctorCmd.Flags().StringVar(&projectDir, "project-dir", "", "Project directory to audit (defaults to CWD)")
 	doctorCmd.Flags().BoolVar(&noPing, "no-ping", false, "Skip live JustAMCP/remote network ping")
+	doctorCmd.Flags().BoolVar(&doFix, "fix", false, "Automatically repair safe issues (prune missing editors/projects, clean stale locks)")
 
 	// list (active Blazium editor instances)
 	listCmd := &cobra.Command{

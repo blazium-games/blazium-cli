@@ -7,15 +7,19 @@ import (
 	"testing"
 )
 
-func TestAllElevenAgentsRegistered(t *testing.T) {
+func TestAllTwelveAgentsRegistered(t *testing.T) {
 	agents := AllAgents()
-	if len(agents) != 11 {
-		t.Fatalf("expected 11 coding agents, got %d", len(agents))
+	if len(agents) != 12 {
+		t.Fatalf("expected 12 coding agents, got %d", len(agents))
 	}
-	for _, id := range []string{"claude", "cursor", "codex", "copilot", "windsurf", "cline", "roo", "opencode", "gemini", "amp", "zed"} {
+	for _, id := range []string{"claude", "cursor", "codex", "copilot", "windsurf", "cline", "roo", "opencode", "gemini", "amp", "zed", "grok"} {
 		if _, ok := FindAgent(id); !ok {
 			t.Fatalf("expected agent %q to be registered", id)
 		}
+	}
+	packs := DefaultPacks()
+	if len(packs) != 3 {
+		t.Fatalf("expected 3 default AI packs, got %d", len(packs))
 	}
 }
 

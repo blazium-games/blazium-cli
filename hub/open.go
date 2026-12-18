@@ -27,20 +27,58 @@ func (f *File) ResolveProjectPath(pathOrName string) (string, error) {
 	return "", fmt.Errorf("project not found: %s (need a directory with project.blazium or project.godot, or a registered name)", pathOrName)
 }
 
+// MissingEditorError is returned when a project pins an editor version that is not installed.
+type MissingEditorError struct {
+	RequiredVersion string
+	Channel         string
+}
+
+func (e *MissingEditorError) Error() string {
+	return fmt.Sprintf("project requests editor %q but it is not installed", e.RequiredVersion)
+}
+
 // ResolveEditorForProject picks an installed editor for a project.
 // Order: blazium/editor_version → config/features match → default editor.
 func (f *File) ResolveEditorForProject(projectPath string) (*Editor, string, error) {
+	return f.ResolveEditorForProjectWithOverride(projectPath, "")
+}
+
+// ResolveEditorForProjectWithOverride resolves an editor for a project, honoring an explicit --version override first.
+func (f *File) ResolveEditorForProjectWithOverride(projectPath, versionOverride string) (*Editor, string, error) {
+	if ov := strings.TrimSpace(versionOverride); ov != "" {
+		if ed := f.FindEditor(ov); ed != nil {
+			return ed, "override", nil
+		}
+		return nil, "", &MissingEditorError{
+			RequiredVersion: ov,
+			Channel:         inferChannelFromVersion(ov),
+		}
+	}
+
 	text, err := ReadProjectSettingsText(projectPath)
 	if err != nil {
 		return nil, "", err
 	}
 
+	raw := parseSectionSettings(text)
+	if ver := firstString(raw, "blazium/editor_version"); ver != "" {
+		if ed := f.FindEditor(ver); ed != nil {
+			return ed, "blazium/editor_version", nil
+		}
+		return nil, "", &MissingEditorError{
+			RequiredVersion: ver,
+			Channel:         inferChannelFromVersion(ver),
+		}
+	}
 	if m := reEditorVersion.FindStringSubmatch(text); len(m) == 2 {
 		ver := strings.TrimSpace(m[1])
 		if ed := f.FindEditor(ver); ed != nil {
 			return ed, "blazium/editor_version", nil
 		}
-		return nil, "", fmt.Errorf("project requests editor %q but it is not installed", ver)
+		return nil, "", &MissingEditorError{
+			RequiredVersion: ver,
+			Channel:         inferChannelFromVersion(ver),
+		}
 	}
 
 	if feats := parseFeatures(text); len(feats) > 0 {
@@ -56,6 +94,17 @@ func (f *File) ResolveEditorForProject(projectPath string) (*Editor, string, err
 		return nil, "", err
 	}
 	return ed, "default", nil
+}
+
+func inferChannelFromVersion(ver string) string {
+	low := strings.ToLower(strings.TrimSpace(ver))
+	if strings.Contains(low, "nightly") {
+		return ChannelNightly
+	}
+	if strings.Contains(low, "pre") || strings.Contains(low, "rc") || strings.Contains(low, "beta") || strings.Contains(low, "alpha") {
+		return ChannelPrerelease
+	}
+	return ChannelRelease
 }
 
 func (f *File) matchEditorByFeature(feat string) *Editor {

@@ -1,6 +1,7 @@
 package hub
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -40,6 +41,7 @@ func AddCommands(root *cobra.Command, opts Options) {
 		arch            string
 		mono            bool
 		withTpl         bool
+		progressJSONL   bool
 		yes             bool
 		crashReporter   string
 		analytics       string
@@ -48,6 +50,9 @@ func AddCommands(root *cobra.Command, opts Options) {
 		headless        bool
 		waitReady       bool
 		waitTimeout     time.Duration
+		versionOverride string
+		renderingDriver string
+		extraLaunchArgs []string
 	)
 
 	const crashReporterFlagHelp = "Blazium Crash Reporter executable (omitted: Hub sidecar under BLAZIUM if present)"
@@ -59,6 +64,9 @@ func AddCommands(root *cobra.Command, opts Options) {
 		cmd.Flags().BoolVar(&headless, "headless", false, "Launch editor with --headless for CI or scripted MCP sessions")
 		cmd.Flags().BoolVar(&waitReady, "wait", false, "Wait for remote_control/MCP readiness before returning")
 		cmd.Flags().DurationVar(&waitTimeout, "wait-timeout", 60*time.Second, "Readiness wait timeout when launching editor")
+		cmd.Flags().StringVar(&versionOverride, "version", "", "Override editor version for this launch (exact installed version)")
+		cmd.Flags().StringVar(&renderingDriver, "rendering-driver", "", "Override engine rendering driver (e.g. opengl3, vulkan)")
+		cmd.Flags().StringArrayVar(&extraLaunchArgs, "args", nil, "Additional CLI arguments to pass to the editor/game")
 	}
 
 	resolveLaunchPrivacy := func() (consent, mode string, err error) {
@@ -129,13 +137,33 @@ Use --templates to also download and install export templates.`,
 			}
 			destDir := EditorInstallDir(installRoot, resolvedChannel, baseVersion)
 			tmpZip := filepath.Join(os.TempDir(), meta.Filename)
-			fmt.Fprintf(os.Stderr, "Downloading %s\n", meta.DownloadURL)
-			if err := cdn.DownloadFile(meta.DownloadURL, tmpZip); err != nil {
+			var progWriter *os.File
+			if progressJSONL {
+				progWriter = os.Stdout
+			} else {
+				fmt.Fprintf(os.Stderr, "Downloading %s\n", meta.DownloadURL)
+			}
+			dlID := fmt.Sprintf("editor-%s-%s", resolvedChannel, baseVersion)
+			if err := cdn.DownloadFileResumable(cmd.Context(), cdn.DownloadOptions{
+				ID:             dlID,
+				URL:            meta.DownloadURL,
+				Dest:           tmpZip,
+				ExpectedSHA256: meta.Sha256,
+				ExpectedSize:   int64(meta.Size),
+				ProgressWriter: progWriter,
+			}); err != nil {
 				return err
 			}
 			defer os.Remove(tmpZip)
 
-			fmt.Fprintf(os.Stderr, "Installing to %s\n", destDir)
+			if progressJSONL {
+				cdn.EmitProgress(progWriter, cdn.ProgressEvent{
+					ID:    dlID,
+					Phase: "extract",
+				})
+			} else {
+				fmt.Fprintf(os.Stderr, "Installing to %s\n", destDir)
+			}
 			bin, err := editorinstall.InstallEditorTree(tmpZip, destDir)
 			if err != nil {
 				return err
@@ -185,6 +213,7 @@ Use --templates to also download and install export templates.`,
 	installCmd.Flags().StringVar(&arch, "arch", "", "Architecture (x86_64, arm64); default: host")
 	installCmd.Flags().BoolVar(&mono, "mono", false, "Install mono editor variant")
 	installCmd.Flags().BoolVar(&withTpl, "templates", false, "Also install export templates (.tpz)")
+	installCmd.Flags().BoolVar(&progressJSONL, "progress-jsonl", false, "Emit NDJSON progress events to stdout during download/verify/extract")
 	installCmd.Flags().BoolVarP(&yes, "yes", "y", false, "Accept prompts (reserved)")
 
 	var uninstallChannel string
@@ -439,10 +468,15 @@ Unset policy defaults to latest release.`,
 			}
 			rows := make([]any, 0, len(f.Projects))
 			for _, p := range f.Projects {
+				meta := InspectProjectMetadata(p.Path)
 				rows = append(rows, map[string]any{
-					"name":        p.Name,
-					"path":        p.Path,
-					"last_opened": p.LastOpened,
+					"name":           p.Name,
+					"path":           p.Path,
+					"last_opened":    p.LastOpened,
+					"editor_version": meta.EditorVersion,
+					"missing_dir":    meta.MissingDir,
+					"git_branch":     meta.GitBranch,
+					"uses_csharp":    meta.UsesCSharp,
 				})
 			}
 			return output.Write(format(), map[string]any{"projects": rows})
@@ -485,7 +519,11 @@ Unset policy defaults to latest release.`,
 			return output.Write(format(), map[string]any{"ok": true, "removed": args[0]})
 		},
 	}
-	var createName string
+	var (
+		createName          string
+		createEditorVersion string
+		createGitInit       bool
+	)
 	projectsCreate := &cobra.Command{
 		Use:   "create <dir>",
 		Short: "Create a new Blazium project and register it",
@@ -499,6 +537,24 @@ Unset policy defaults to latest release.`,
 			if err != nil {
 				return err
 			}
+			pinnedVer := strings.TrimSpace(createEditorVersion)
+			if pinnedVer == "" {
+				if ed, defErr := f.ResolveDefault(); defErr == nil && ed != nil {
+					pinnedVer = ed.Version
+				}
+			}
+			if pinnedVer != "" {
+				if _, err := SetProjectEditorVersion(abs, pinnedVer); err != nil {
+					return err
+				}
+			}
+			gitInitialized := false
+			if createGitInit {
+				gitInitialized, err = InitGitRepo(abs)
+				if err != nil {
+					return err
+				}
+			}
 			p, err := f.AddProject(abs)
 			if err != nil {
 				return err
@@ -506,11 +562,45 @@ Unset policy defaults to latest release.`,
 			if err := Save(f); err != nil {
 				return err
 			}
-			return output.Write(format(), map[string]any{"ok": true, "project": p})
+			return output.Write(format(), map[string]any{
+				"ok":              true,
+				"project":         p,
+				"editor_version":  pinnedVer,
+				"git_initialized": gitInitialized,
+			})
 		},
 	}
 	projectsCreate.Flags().StringVar(&createName, "name", "", "Project display name (default: folder name)")
-	projectsCmd.AddCommand(projectsAdd, projectsRemove, projectsCreate)
+	projectsCreate.Flags().StringVar(&createEditorVersion, "editor-version", "", "Pin an exact Blazium editor version (default: resolved default editor)")
+	projectsCreate.Flags().BoolVar(&createGitInit, "git-init", false, "Write a standard Blazium .gitignore and run git init")
+
+	projectsSetVersion := &cobra.Command{
+		Use:   "set-version <path-or-name> <exact-version>",
+		Short: "Pin an exact Blazium editor version in project.blazium or project.godot",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			f, err := Load()
+			if err != nil {
+				return err
+			}
+			projectPath, err := f.ResolveProjectPath(args[0])
+			if err != nil {
+				return err
+			}
+			ver := strings.TrimSpace(args[1])
+			filePath, err := SetProjectEditorVersion(projectPath, ver)
+			if err != nil {
+				return err
+			}
+			return output.Write(format(), map[string]any{
+				"ok":             true,
+				"project":        projectPath,
+				"file":           filePath,
+				"editor_version": ver,
+			})
+		},
+	}
+	projectsCmd.AddCommand(projectsAdd, projectsRemove, projectsCreate, projectsSetVersion)
 
 	runLaunch := func(projectArg string, fullProfile bool, launchMode string) error {
 		f, err := Load()
@@ -525,8 +615,18 @@ Unset policy defaults to latest release.`,
 		if err != nil {
 			return err
 		}
-		ed, reason, err := f.ResolveEditorForProject(projectPath)
+		ed, reason, err := f.ResolveEditorForProjectWithOverride(projectPath, versionOverride)
 		if err != nil {
+			var miss *MissingEditorError
+			if errors.As(err, &miss) && format() == "json" {
+				_ = output.Write("json", map[string]any{
+					"ok":               false,
+					"error":            miss.Error(),
+					"missing_editor":   true,
+					"required_version": miss.RequiredVersion,
+					"channel":          miss.Channel,
+				})
+			}
 			return err
 		}
 		if err := f.TouchProjectLastOpened(projectPath); err != nil {
@@ -553,6 +653,8 @@ Unset policy defaults to latest release.`,
 			Headless:          headless,
 			WaitTimeout:       waitTimeout,
 			WaitExplicit:      waitReady,
+			RenderingDriver:   renderingDriver,
+			ExtraArgs:         extraLaunchArgs,
 		})
 		if err != nil {
 			return err
