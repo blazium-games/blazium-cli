@@ -797,3 +797,58 @@ jobs:
               --latest
           fi
           gh release view "$TAG"
+
+  publish-blazium-games:
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    needs: [resolve-version, github-release]
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Install chauffeur
+        run: |
+          set -euo pipefail
+          curl -fsSL https://cdn.blazium.online/cli/linux-amd64/chauffeur -o /usr/local/bin/chauffeur
+          chmod +x /usr/local/bin/chauffeur
+          chauffeur --version
+
+      - name: Download release binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.resolve-version.outputs.simple_version }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir dist
+
+      - name: Upload Windows and Linux binaries to Blazium Games via chauffeur
+        env:
+          BLAZIUM_ACCESS_TOKEN: ${{ secrets.BLAZIUM_ACCESS_TOKEN }}
+          BLAZIUM_SECRET_KEY: ${{ secrets.BLAZIUM_SECRET_KEY }}
+          VER: ${{ needs.resolve-version.outputs.simple_version }}
+        run: |
+          set -euo pipefail
+          test -n "$BLAZIUM_ACCESS_TOKEN"
+          test -n "$BLAZIUM_SECRET_KEY"
+
+          upload_one() {
+            local os="$1"
+            local arch="$2"
+            local file="$3"
+            if [ ! -f "$file" ]; then
+              echo "Skipping missing ${file}"
+              return 0
+            fi
+            cat > "addfiles-${os}-${arch}.yml" <<EOF
+          version: "${VER}"
+          type: "release"
+          title: "Blazium CLI ${VER}"
+          description: "Official Blazium CLI binary for ${os} ${arch}."
+          files:
+            - "${file}"
+          EOF
+            chauffeur addfiles --asset "addfiles-${os}-${arch}.yml" --os "$os" --arch "$arch" --channel stable
+          }
+
+          upload_one windows x86_64 dist/blazium-cli-windows-x86_64.exe
+          upload_one windows x86 dist/blazium-cli-windows-x86_32.exe
+          upload_one linux x86_64 dist/blazium-cli-linux-x86_64
+          upload_one linux x86 dist/blazium-cli-linux-x86_32

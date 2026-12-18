@@ -20,6 +20,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// BlaziumGamesAppID is the registered Blazium Games application UID for Blazium CLI.
+const BlaziumGamesAppID = "d19f6bd0-78ee-4e6b-83f3-c95a890b0d9b"
+
 //go:embed data/cliBuild.txt
 var CLIBUILD string
 
