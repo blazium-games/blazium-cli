@@ -303,12 +303,25 @@ func LaunchEditor(opts LaunchOptions) (LaunchResult, error) {
 		waitDur = 60 * time.Second
 	}
 	output.Notef("Waiting for remote_control on %s:%d (instance %s)...", host, remotePort, instanceID)
+	// remote_control shares the editor's HTTP server with JustAMCP. When JustAMCP
+	// starts first, both answer on the MCP port and the remote port stays closed,
+	// so poll both and keep whichever one answers.
+	candidates := []int{remotePort}
+	if enableMCP && mcpPort > 0 && mcpPort != remotePort {
+		candidates = append(candidates, mcpPort)
+	}
+	livePort, err := waitForAnyHealth(host, candidates, token, waitDur)
+	if err != nil {
+		return result, fmt.Errorf("timeout: editor started (pid %d) but remote_control did not become ready: %w", pid, err)
+	}
+	if livePort != remotePort {
+		remotePort = livePort
+		inst.RemotePort = livePort
+		result.Instance = inst
+	}
 	client := remote.NewClient(remote.Config{
 		Host: host, Port: remotePort, Token: token, Timeout: 2 * time.Second,
 	})
-	if err := client.WaitForHealth(waitDur); err != nil {
-		return result, fmt.Errorf("timeout: editor started (pid %d) but remote_control did not become ready: %w", pid, err)
-	}
 	if err := client.SetInstanceID(instanceID); err != nil {
 		return result, fmt.Errorf("failed to bind instance id: %w", err)
 	}
@@ -392,4 +405,28 @@ func startEditorProcess(editorPath string, args []string) (int, error) {
 	}
 	go func() { _ = cmd.Wait() }()
 	return pid, nil
+}
+
+// waitForAnyHealth polls /v1/health on each port until one answers, and returns that port.
+func waitForAnyHealth(host string, ports []int, token string, timeout time.Duration) (int, error) {
+	deadline := time.Now().Add(timeout)
+	var last error
+	for {
+		for _, port := range ports {
+			c := remote.NewClient(remote.Config{Host: host, Port: port, Token: token, Timeout: 2 * time.Second})
+			if _, err := c.Health(); err == nil {
+				return port, nil
+			} else {
+				last = err
+			}
+		}
+		if !time.Now().Before(deadline) {
+			break
+		}
+		time.Sleep(400 * time.Millisecond)
+	}
+	if last == nil {
+		last = fmt.Errorf("timeout")
+	}
+	return 0, fmt.Errorf("health check failed: %w", last)
 }
