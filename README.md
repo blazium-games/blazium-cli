@@ -1,29 +1,125 @@
+<p align="center">
+  <img src="docs/media/banner.png" alt="Blazium CLI: install editors, start projects and drive a running editor from your terminal or CI" width="100%">
+</p>
+
+<p align="center">
+  <a href="https://blazium.app/download/cli"><b>Download</b></a> ·
+  <a href="https://docs.blazium.app">Docs</a> ·
+  <a href="https://blazium.app/chat">Discord</a> ·
+  <a href="https://blazium.app">Blazium Engine</a> ·
+  <a href="https://blazium.app/download/hub">Blazium Hub</a>
+</p>
+
 # Blazium CLI
 
-Command-line tool for installing [Blazium](https://blazium.app) editors, managing a local project registry, self-updating, remote-controlling a running editor, and deploying to Steam and itch.io.
+`blazium-cli` is the command-line companion to the [Blazium Engine](https://blazium.app). It installs and switches editors, downloads project starters, keeps a list of your projects and opens each one in the right editor. It can also talk to an editor that is already running, so scripts, CI jobs and AI agents can do what you would otherwise do by hand. Steam and itch.io uploads are built in too.
 
-Desktop companion: [BlaziumHub](https://blazium.app/dev-tools/download?tool=hub), installed at `{autopf}\Blazium\Engine`. This CLI and the other shared tools live in `{autopf}\Blazium`. Store uploads stay in chauffeur.
+It is free and open source under the MIT license, for Windows and Linux. The [Blazium Hub](https://blazium.app/download/hub) installer includes it.
 
-**License:** [MIT](LICENSE) — Copyright Blazium Games
+![A real terminal session: install an editor, download a starter, register and open it, then drive the running editor](docs/media/cli-tour.gif)
 
-Repository: [github.com/blazium-games/blazium-cli](https://github.com/blazium-games/blazium-cli)
+<sub>A real session recorded on Windows. You can also watch the <a href="docs/media/cli-tour.mp4">MP4</a>. The user folder in paths is shortened and the remote-control token is hidden. Nothing else is edited.</sub>
 
-## Blazium Engine
+## What you can do
+
+### Install and switch editors
+
+Get any Blazium release, preview or nightly build, with or without C# and export templates. Each editor gets its own folder, and you choose which one is the default.
+
+```text
+blazium-cli install 0.9.83
+blazium-cli install nightly --templates
+blazium-cli editors default 0.9.83
+```
+
+### Start a project from a starter
+
+Starters are small, working projects: a 2D platformer, a 3D racer, menus, a LAN game and more. List them, then unpack one into a folder.
+
+```text
+blazium-cli starters list
+blazium-cli starters download template_2d_platformer --dir MyPlatformer
+blazium-cli projects add ./MyPlatformer
+```
+
+### Open and run projects
+
+`open` starts the editor that matches the project. `run` plays the main scene. `projects` lists everything you have registered, the same list the Hub shows.
+
+```text
+blazium-cli open ./MyPlatformer
+blazium-cli run ./MyPlatformer
+blazium-cli projects
+```
+
+### Drive a running editor
+
+When the CLI opens a project, it connects to the editor's remote-control server. From then on you can read its status and logs, run commands, run tests and take screenshots, all from the terminal.
+
+```text
+blazium-cli remote status
+blazium-cli remote logs --limit 50
+blazium-cli remote snapshot editor -o editor.png
+blazium-cli remote autowork run --wait
+```
+
+<p align="center">
+  <img src="docs/media/editor-snapshot.png" alt="The Blazium editor with the 2D platformer starter open, captured by blazium-cli remote snapshot" width="80%">
+  <br><sub><code>editor.png</code> from the session above, captured by <code>blazium-cli remote snapshot editor</code>.</sub>
+</p>
+
+### Work with AI coding agents
+
+`blazium-cli skill` installs the Blazium skills for Claude Code, Cursor, Codex and Grok, and sets up MCP. `blazium-cli mcp` runs a Blazium MCP server over stdio. `blazium-cli agent` runs a headless coding agent against your project. `blazium-cli doctor` checks that editors, project config, skills, MCP and ACP are healthy.
+
+### Ship to Steam and itch.io
+
+`blazium-cli deploy` uploads builds to Steam and itch.io. It reads an optional `blazium-deploy.yml` next to your game, so the same command works on your machine and in CI. Blazium Games uploads use [chauffeur](https://docs.blazium.games/docs/cli/), which `blazium-cli games` calls for you.
+
+### Stay up to date
+
+`blazium-cli update check` lists new versions of the CLI, the Hub, the crash reporter, the toolchain and the editor. `blazium-cli upgrade` updates the CLI itself.
+
+## Get it
+
+| Way | How |
+|-----|-----|
+| Blazium Hub | The [Hub installer](https://blazium.app/download/hub) puts `blazium-cli` on your PATH. |
+| npm | `npm install -g @blazium-engine/cli` (or `npx @blazium-engine/cli`) |
+| Download | [blazium.app/download/cli](https://blazium.app/download/cli) or [GitHub Releases](https://github.com/blazium-games/blazium-cli/releases): Windows and Linux, 64-bit and 32-bit. |
+| From source | Go 1.25 or newer: `go build -o blazium-cli .` |
+
+More detail is in [Install](#install) below.
+
+## First steps
+
+1. Install an editor: `blazium-cli install latest`.
+2. Get a starter: `blazium-cli starters download template_2d_empty --dir MyGame`.
+3. Open it: `blazium-cli open ./MyGame`.
+4. See what else is there: `blazium-cli --help`, or any command followed by `--help`.
+
+Every command accepts `--format json` (or `--json`), so scripts can read the result.
+
+---
+
+## Part of Blazium
+
+### Blazium Engine
 
 [Blazium Engine](https://blazium.app) is the free MIT game engine. The editor and the tools in the table below belong to it. `blazium-cli` installs editors, manages projects, remote-controls a running editor, and deploys to Steam and itch.io. Two lines ship: `blazium-dev` is the Godot 4.3+ line, and `blazium_4.8` is the Godot 4.8+ line. Hub, the crash reporter, skills, and subagents track `blazium_4.8`.
 
-## Blazium Games
+### Blazium Games
 
 [Blazium Games](https://blazium.games) is a separate store, operated by Divine Games, Inc. It is the platform for playing and publishing games, applications, mods, and assets. A game on that store does not have to be made with the Blazium engine, and the engine does not require that store. `chauffeur` is the only upload tool for Blazium Games. Docs are at [docs.blazium.games](https://docs.blazium.games).
 
-## Community
+### Community
 
 - Official website: [https://blazium.app/](https://blazium.app/)
 - IndieDB blog: [https://www.indiedb.com/engines/blazium-engine](https://www.indiedb.com/engines/blazium-engine)
 - Official community: [Discord](https://blazium.app/chat)
 - Docs: [docs.blazium.app](https://docs.blazium.app)
 
-## Ecosystem
+### Ecosystem
 
 | Product | Role | Release |
 |---------|------|---------|
@@ -39,9 +135,13 @@ Repository: [github.com/blazium-games/blazium-cli](https://github.com/blazium-ga
 
 How this engine differs from Godot, Redot, Unity, and Unreal is in the [engine README](https://github.com/blazium-games/blazium).
 
-## Install
+## Reference
 
-### 1. npm
+The rest of this page is the full reference.
+
+### Install
+
+#### 1. npm
 
 Linux and Windows, x64 and ia32:
 
@@ -63,7 +163,7 @@ npm installs one of these optional binaries for the current platform:
 
 When that optional package is installed, its binary is used and nothing is downloaded. The CDN download runs only if that package is absent.
 
-### 2. GitHub Releases
+#### 2. GitHub Releases
 
 Download a binary for your platform from:
 
@@ -80,7 +180,7 @@ Published binaries are Linux and Windows only. A CLI you build yourself on macOS
 
 Non-Windows assets may include a matching `.sig` (GPG detach-sign). Put the binary on your `PATH` and rename to `blazium-cli` / `blazium-cli.exe` if you prefer.
 
-### 3. CDN manifest
+#### 3. CDN manifest
 
 Published builds, URLs, and checksums:
 
@@ -88,7 +188,7 @@ Published builds, URLs, and checksums:
 
 Paths look like `https://cdn.blazium.app/cli/{os}/{arch}/{version}/blazium-cli[.exe]`.
 
-### 4. Self-update
+#### 4. Self-update
 
 If you already have a build:
 
@@ -103,7 +203,7 @@ blazium-cli update apply --product launcher --install-root "C:\Program Files\Bla
 
 On Windows, when CLI lives under Program Files (Hub install), update may prompt for elevation (UAC).
 
-### 5. Build from source
+#### 5. Build from source
 
 Requires [Go](https://go.dev/) 1.25+.
 
@@ -116,7 +216,7 @@ go build -o blazium-cli .
 
 Embedded version strings live in `data/cliBuild.txt` and `data/defaultEngineBuild.txt` (placeholders are committed for local builds; CI overwrites them for releases).
 
-## Hub commands
+### Hub commands
 
 Registry file: `%APPDATA%\blazium\hub.json` (Windows) or `~/.config/blazium/hub.json` (Linux/macOS).
 
@@ -151,7 +251,7 @@ blazium-cli --help
 
 Editors install under `{install-path}/{channel}/{version}` (`release`, `prerelease`, or `nightly`).
 
-### Deep links (`handle-uri`)
+#### Deep links (`handle-uri`)
 
 | URI | Action |
 |-----|--------|
@@ -175,7 +275,7 @@ blazium-cli hub-remote ensure --path "C:\ProgramData\blazium\hub_remote.json"
 
 `hub-remote ensure` never rotates a valid token; `--path` writes only that file (installer/machine use).
 
-### Default editor policy
+#### Default editor policy
 
 Unset settings mean **latest release** among installed editors.
 
@@ -183,11 +283,11 @@ Unset settings mean **latest release** among installed editors.
 - `default_editor_version`: `latest` or a concrete version (default `latest`)
 - Optional hard pin `default_editor` wins when that version is installed
 
-### Launch modes
+#### Launch modes
 
 `open` and `load` start the editor with `--editor --path`. They do not run the game, even when `application/run/main_scene` is set. `load` also prints a project profile (JustAMCP / remote_control / editor_version / features).
 
-Both attach remote_control by default (`remote.enable_on_open`, default true). After the editor's `/v1/health` is up, the CLI assigns a short **6-character instance id** via `POST /v1/instance`.
+Both attach remote_control by default (`remote.enable_on_open`, default true). After the editor's `/v1/health` is up, the CLI assigns a short **6-character instance id** via `POST /v1/instance`. The editor serves remote_control and JustAMCP from one HTTP server, so when JustAMCP starts first, remote_control answers on the JustAMCP port. The CLI checks both ports and keeps the one that answers.
 
 `run` (alias `play`) starts the game with `--path` and without `--editor`. If `application/run/main_scene` is empty, the CLI returns a JSON error (`no main scene`) and does not start the binary. Remote control stays off.
 
@@ -195,7 +295,7 @@ Both attach remote_control by default (`remote.enable_on_open`, default true). A
 
 Disable remote on editor launch: `blazium-cli remote config set enable-on-open false`.
 
-## Remote control
+### Remote control
 
 Talk to a running Blazium editor that has the `remote_control` module enabled.
 
@@ -233,7 +333,7 @@ Env: `BLAZIUM_REMOTE_HOST`, `BLAZIUM_REMOTE_PORT`, `BLAZIUM_REMOTE_TOKEN`, `BLAZ
 
 CLI prefs: `%APPDATA%\blazium\cli.json` / `~/.config/blazium/cli.json`.
 
-## Template metadata sources
+### Template metadata sources
 
 `install --templates` uses the CDN `.tpz` bundle. Individual template file helpers resolve metadata in this order:
 
@@ -242,7 +342,7 @@ CLI prefs: `%APPDATA%\blazium\cli.json` / `~/.config/blazium/cli.json`.
 3. `.../details.json` (export template manager bundle)
 4. Blazium templates API `GET /api/v1/templates/{deploy_type}/{version}` on `https://blazium.app` (override base URL with `BLAZIUM_CEREBRO_URL`)
 
-## Deploy (Steam / itch.io)
+### Deploy (Steam / itch.io)
 
 Steam and itch.io deploys live in this CLI. Blazium Games uploads live in [chauffeur](https://docs.blazium.games/docs/cli/), not here. `blazium-toolchain steam setup` only pin-fetches steamcmd. itch.io push and steam-sync use [itchio/butler](https://github.com/itchio/butler) as a Go module (no broth download). Steam Guard is in-process (no steamguard-cli / node-steam-totp).
 
@@ -271,3 +371,7 @@ Security:
 - CI uses `BLAZIUM_STEAM_*` / `BLAZIUM_BUTLER_API_KEY`. Do not run `guard setup` on a runner.
 - Write down the Steam revocation code before Finalize. Losing it and the maFile can lock the builder account.
 - After steam-sync assemble, the CLI surfaces butler’s Steamworks SDK warning when `steam_api` files are present.
+
+## License
+
+[MIT](LICENSE). Copyright Blazium Games.
