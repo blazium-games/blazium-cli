@@ -21,7 +21,7 @@ func NewCommand(opts Options) *cobra.Command {
 	skillCmd := &cobra.Command{
 		Use:   "skill",
 		Short: "Install, verify, and configure Blazium AI agent skills, MCP, and ACP",
-		Long:  fmt.Sprintf("Manage Blazium Engine skills, MCP connections and ACP IDE bridges for %d clients.\nClients: %s.\nUse skill list to see paths. A blank MCP path means this scope is unavailable.\nFor editor access, provide BLAZIUM_MCP_TOKEN in the client environment and use stdio.\nGames OAuth endpoints are separate from the local editor.", len(ids), strings.Join(ids, ", ")),
+		Long:  fmt.Sprintf("Manage Blazium Engine skills, MCP connections and ACP IDE bridges for %d clients.\nClients: %s.\nUse skill list to see paths. A blank MCP path means this scope is unavailable.\nFor editor access, provide BLAZIUM_MCP_TOKEN in the client environment and use stdio.\nEditor setup: https://blazium.app/connectors\nStore and player OAuth: https://docs.blazium.games/docs/connectors", len(ids), strings.Join(ids, ", ")),
 	}
 
 	formatOf := func() string {
