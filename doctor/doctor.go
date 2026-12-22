@@ -188,7 +188,7 @@ func RunDiagnosticsWithFix(ctx context.Context, projectDir string, checkLive boo
 		add("project_config", "warn", "No project.godot or project.blazium in "+projectDir, "Pass --project-dir <path> to audit a specific Blazium project.")
 	}
 
-	// 4. Skill drift across all 11 coding agents
+	// 4. Skill drift across configured coding clients
 	skillsList, err := skill.ListAgents(skill.InstallOptions{
 		Scope:      "project",
 		Interface:  "mcp",
@@ -214,7 +214,7 @@ func RunDiagnosticsWithFix(ctx context.Context, projectDir string, checkLive boo
 		if drifted > 0 {
 			add("skills", "warn", fmt.Sprintf("installed=%d drifted=%d outdated=%d mcp_configured=%d", installed, drifted, outdated, mcpWired), "Run `blazium-cli skill install` to reconcile drifted skills.")
 		} else {
-			add("skills", "ok", fmt.Sprintf("installed=%d outdated=%d mcp_configured=%d (11 agents tracked)", installed, outdated, mcpWired), "")
+			add("skills", "ok", fmt.Sprintf("installed=%d outdated=%d mcp_configured=%d (%d agents tracked)", installed, outdated, mcpWired, len(skillsList)), "")
 		}
 	}
 
@@ -231,7 +231,7 @@ func RunDiagnosticsWithFix(ctx context.Context, projectDir string, checkLive boo
 	if len(foundACP) > 0 {
 		add("acp_agents", "ok", "Available ACP agent presets on PATH: "+strings.Join(foundACP, ", "), "")
 	} else {
-		add("acp_agents", "warn", "No built-in ACP agent CLI found on PATH", "Install claude-code-acp, codex-acp, opencode, or gemini, or pass --command to `blazium-cli acp run`.")
+		add("acp_agents", "warn", "No built-in ACP agent CLI found on PATH", "Install @agentclientprotocol/claude-agent-acp, codex-acp, opencode, or gemini, or pass --command to `blazium-cli acp run`.")
 	}
 
 	// 6. Live instances + deterministic 6-step resolution + live MCP/remote ping
@@ -376,13 +376,13 @@ func AddCommands(rootCmd *cobra.Command, opts Options) {
 			}
 
 			return output.Write(formatOf(), map[string]any{
-				"ok":           true,
-				"mcp_ok":       mcpErr == nil,
-				"remote_ok":    remoteOK,
-				"endpoint":     resolved.MCPEndpoint,
-				"instance_id":  resolved.InstanceID,
-				"source":       resolved.Source,
-				"latency_ms":   time.Since(start).Milliseconds(),
+				"ok":          true,
+				"mcp_ok":      mcpErr == nil,
+				"remote_ok":   remoteOK,
+				"endpoint":    resolved.MCPEndpoint,
+				"instance_id": resolved.InstanceID,
+				"source":      resolved.Source,
+				"latency_ms":  time.Since(start).Milliseconds(),
 			})
 		},
 	}

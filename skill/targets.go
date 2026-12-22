@@ -1,6 +1,8 @@
 package skill
 
 import (
+	_ "embed"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -14,167 +16,45 @@ const (
 	FormatJSON  ConfigFormat = "json"
 	FormatJSONC ConfigFormat = "jsonc"
 	FormatTOML  ConfigFormat = "toml"
+	FormatYAML  ConfigFormat = "yaml"
 )
 
-// AgentTarget describes one of the 11 supported coding agents for skill and MCP management.
+// AgentTarget describes one local coding client for skill and MCP management.
 type AgentTarget struct {
-	ID                  string       `json:"id"`
-	Name                string       `json:"name"`
-	ProjectSkillRelDir  string       `json:"project_skill_dir"`
-	GlobalSkillRelDir   string       `json:"global_skill_dir"`
-	ProjectMCPFile      string       `json:"project_mcp_file,omitempty"`
-	GlobalMCPFile       string       `json:"global_mcp_file,omitempty"`
-	MCPFormat           ConfigFormat `json:"mcp_format"`
-	MCPRootKey          string       `json:"mcp_root_key"`
-	SupportsACP         bool         `json:"supports_acp"`
-	DefaultACPPreset    string       `json:"default_acp_preset,omitempty"`
+	ID                 string       `json:"id"`
+	Name               string       `json:"name"`
+	ProjectSkillRelDir string       `json:"project_skill_dir"`
+	GlobalSkillRelDir  string       `json:"global_skill_dir"`
+	ProjectMCPFile     string       `json:"project_mcp_file,omitempty"`
+	GlobalMCPFile      string       `json:"global_mcp_file,omitempty"`
+	MCPFormat          ConfigFormat `json:"mcp_format"`
+	MCPShape           string       `json:"mcp_shape"`
+	MCPRootKey         string       `json:"mcp_root_key"`
+	SupportsACP        bool         `json:"supports_acp"`
+	DefaultACPPreset   string       `json:"default_acp_preset,omitempty"`
 }
 
-// AllAgents returns the 11 supported coding agent targets.
+// Generated from games_docs/connectors.json. Keep a local snapshot so CLI setup
+// never depends on a network request or a remote configuration file.
+//
+//go:embed targets.json
+var targetCatalog []byte
+
+// AllAgents returns an independent copy of the local client catalog.
 func AllAgents() []AgentTarget {
-	return []AgentTarget{
-		{
-			ID:                 "claude",
-			Name:               "Claude Code",
-			ProjectSkillRelDir: ".claude/skills/blazium",
-			GlobalSkillRelDir:  ".claude/skills/blazium",
-			ProjectMCPFile:     ".mcp.json",
-			GlobalMCPFile:      ".claude.json",
-			MCPFormat:          FormatJSON,
-			MCPRootKey:         "mcpServers",
-			SupportsACP:        true,
-			DefaultACPPreset:   "claude",
-		},
-		{
-			ID:                 "cursor",
-			Name:               "Cursor",
-			ProjectSkillRelDir: ".cursor/skills/blazium",
-			GlobalSkillRelDir:  ".cursor/skills/blazium",
-			ProjectMCPFile:     ".cursor/mcp.json",
-			GlobalMCPFile:      ".cursor/mcp.json",
-			MCPFormat:          FormatJSON,
-			MCPRootKey:         "mcpServers",
-			SupportsACP:        false,
-		},
-		{
-			ID:                 "codex",
-			Name:               "Codex CLI",
-			ProjectSkillRelDir: ".codex/skills/blazium",
-			GlobalSkillRelDir:  ".codex/skills/blazium",
-			ProjectMCPFile:     ".codex/config.toml",
-			GlobalMCPFile:      ".codex/config.toml",
-			MCPFormat:          FormatTOML,
-			MCPRootKey:         "mcp_servers",
-			SupportsACP:        true,
-			DefaultACPPreset:   "codex",
-		},
-		{
-			ID:                 "copilot",
-			Name:               "GitHub Copilot / VS Code",
-			ProjectSkillRelDir: ".github/skills/blazium",
-			GlobalSkillRelDir:  ".copilot/skills/blazium",
-			ProjectMCPFile:     ".vscode/mcp.json",
-			GlobalMCPFile:      ".config/Code/User/mcp.json",
-			MCPFormat:          FormatJSONC,
-			MCPRootKey:         "servers",
-			SupportsACP:        true,
-		},
-		{
-			ID:                 "windsurf",
-			Name:               "Windsurf",
-			ProjectSkillRelDir: ".windsurf/skills/blazium",
-			GlobalSkillRelDir:  ".codeium/windsurf/skills/blazium",
-			ProjectMCPFile:     ".windsurf/mcp_config.json",
-			GlobalMCPFile:      ".codeium/windsurf/mcp_config.json",
-			MCPFormat:          FormatJSON,
-			MCPRootKey:         "mcpServers",
-			SupportsACP:        false,
-		},
-		{
-			ID:                 "cline",
-			Name:               "Cline",
-			ProjectSkillRelDir: ".cline/skills/blazium",
-			GlobalSkillRelDir:  ".cline/skills/blazium",
-			ProjectMCPFile:     ".cline/mcp_settings.json",
-			GlobalMCPFile:      ".cline/mcp_settings.json",
-			MCPFormat:          FormatJSON,
-			MCPRootKey:         "mcpServers",
-			SupportsACP:        false,
-		},
-		{
-			ID:                 "roo",
-			Name:               "Roo Code",
-			ProjectSkillRelDir: ".roo/skills/blazium",
-			GlobalSkillRelDir:  ".roo/skills/blazium",
-			ProjectMCPFile:     ".roo/mcp.json",
-			GlobalMCPFile:      ".roo/mcp.json",
-			MCPFormat:          FormatJSON,
-			MCPRootKey:         "mcpServers",
-			SupportsACP:        false,
-		},
-		{
-			ID:                 "opencode",
-			Name:               "OpenCode",
-			ProjectSkillRelDir: ".opencode/skills/blazium",
-			GlobalSkillRelDir:  ".config/opencode/skills/blazium",
-			ProjectMCPFile:     "opencode.jsonc",
-			GlobalMCPFile:      ".config/opencode/opencode.jsonc",
-			MCPFormat:          FormatJSONC,
-			MCPRootKey:         "mcp",
-			SupportsACP:        true,
-			DefaultACPPreset:   "opencode",
-		},
-		{
-			ID:                 "gemini",
-			Name:               "Gemini CLI",
-			ProjectSkillRelDir: ".gemini/skills/blazium",
-			GlobalSkillRelDir:  ".gemini/skills/blazium",
-			ProjectMCPFile:     ".gemini/settings.json",
-			GlobalMCPFile:      ".gemini/settings.json",
-			MCPFormat:          FormatJSON,
-			MCPRootKey:         "mcpServers",
-			SupportsACP:        true,
-			DefaultACPPreset:   "gemini",
-		},
-		{
-			ID:                 "amp",
-			Name:               "Amp",
-			ProjectSkillRelDir: ".agents/skills/blazium",
-			GlobalSkillRelDir:  ".config/agents/skills/blazium",
-			ProjectMCPFile:     ".amp/settings.json",
-			GlobalMCPFile:      ".config/amp/settings.json",
-			MCPFormat:          FormatJSONC,
-			MCPRootKey:         "amp.mcpServers",
-			SupportsACP:        false,
-		},
-		{
-			ID:                 "zed",
-			Name:               "Zed",
-			ProjectSkillRelDir: ".zed/skills/blazium",
-			GlobalSkillRelDir:  ".config/zed/skills/blazium",
-			ProjectMCPFile:     ".zed/settings.json",
-			GlobalMCPFile:      ".config/zed/settings.json",
-			MCPFormat:          FormatJSONC,
-			MCPRootKey:         "context_servers",
-			SupportsACP:        true,
-		},
-		{
-			ID:                 "grok",
-			Name:               "Grok",
-			ProjectSkillRelDir: ".grok/skills/blazium",
-			GlobalSkillRelDir:  ".grok/skills/blazium",
-			ProjectMCPFile:     ".grok/mcp.json",
-			GlobalMCPFile:      ".grok/mcp.json",
-			MCPFormat:          FormatJSON,
-			MCPRootKey:         "mcpServers",
-			SupportsACP:        false,
-		},
+	var targets []AgentTarget
+	if err := json.Unmarshal(targetCatalog, &targets); err != nil {
+		panic("invalid embedded client catalog: " + err.Error())
 	}
+	return targets
 }
 
 // FindAgent looks up an agent target by ID (case-insensitive).
 func FindAgent(id string) (AgentTarget, bool) {
 	needle := strings.ToLower(strings.TrimSpace(id))
+	if needle == "windsurf" {
+		needle = "devin"
+	}
 	for _, a := range AllAgents() {
 		if a.ID == needle {
 			return a, true
@@ -196,18 +76,48 @@ func (a AgentTarget) ResolveSkillDir(scope, projectDir, homeDir string) string {
 
 // ResolveMCPConfigPath computes the absolute MCP config file path for an agent and scope.
 func (a AgentTarget) ResolveMCPConfigPath(scope, projectDir, homeDir string) string {
-	if strings.EqualFold(scope, "global") {
-		if homeDir == "" {
-			homeDir, _ = os.UserHomeDir()
+	if !strings.EqualFold(scope, "global") {
+		if a.ProjectMCPFile == "" {
+			return ""
 		}
-		if a.ID == "copilot" && runtime.GOOS == "windows" {
-			if appData := os.Getenv("APPDATA"); appData != "" && homeDir == "" {
+		return preferExisting(a.ID, filepath.Join(projectDir, filepath.FromSlash(a.ProjectMCPFile)))
+	}
+	if a.GlobalMCPFile == "" {
+		return ""
+	}
+	home, _ := os.UserHomeDir()
+	if homeDir == "" {
+		homeDir = home
+	}
+	// Explicit test or staging homes must never be redirected into a real profile.
+	if runtime.GOOS == "windows" && strings.EqualFold(filepath.Clean(homeDir), filepath.Clean(home)) {
+		if appData := os.Getenv("APPDATA"); appData != "" {
+			switch a.ID {
+			case "vscode":
 				return filepath.Join(appData, "Code", "User", "mcp.json")
+			case "devin":
+				return filepath.Join(appData, "devin", "mcp_config.json")
+			case "goose":
+				return filepath.Join(appData, "Block", "goose", "config", "config.yaml")
+			case "zed":
+				return filepath.Join(appData, "Zed", "settings.json")
 			}
 		}
-		return filepath.Join(homeDir, filepath.FromSlash(a.GlobalMCPFile))
 	}
-	return filepath.Join(projectDir, filepath.FromSlash(a.ProjectMCPFile))
+	if runtime.GOOS == "darwin" && a.ID == "vscode" {
+		return filepath.Join(homeDir, "Library", "Application Support", "Code", "User", "mcp.json")
+	}
+	return preferExisting(a.ID, filepath.Join(homeDir, filepath.FromSlash(a.GlobalMCPFile)))
+}
+
+func preferExisting(id, path string) string {
+	if id == "opencode" {
+		jsonPath := strings.TrimSuffix(path, "c")
+		if _, err := os.Stat(jsonPath); err == nil {
+			return jsonPath
+		}
+	}
+	return path
 }
 
 // ACPIDETarget describes an ACP-capable IDE/editor that can be configured with `skill acp-setup`.

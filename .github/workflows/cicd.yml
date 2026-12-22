@@ -65,15 +65,17 @@ jobs:
           go-version: "1.26"
 
       - name: Install build tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential
+        timeout-minutes: 12
+        run: bash .github/scripts/install-build-tools.sh
 
       - name: Run application tests
         run: |
           set -euo pipefail
           export CGO_ENABLED=1
           go test ./...
+      - name: Check public agent catalogs before release
+        if: github.event_name != 'pull_request'
+        run: BLAZIUM_LIVE_CATALOGS=1 go test ./skill -count=1 -run TestPublishedPackCatalogs -v
 
   build:
     needs: [test, resolve-version]
@@ -124,13 +126,8 @@ jobs:
           go-version: "1.26"
 
       - name: Install dependencies for cross-compilation
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y build-essential mingw-w64
-          if [[ "${{ matrix.goarch }}" == "386" && "${{ matrix.goos }}" == "linux" ]]; then
-            sudo apt-get install -y gcc-multilib g++-multilib
-          fi
+        timeout-minutes: 12
+        run: bash .github/scripts/install-build-tools.sh "${{ matrix.goos }}" "${{ matrix.goarch }}"
 
       - name: Build application
         run: |

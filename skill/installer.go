@@ -7,9 +7,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/blazium-games/blazium-cli/acp"
 )
 
 const InstallManifestFile = ".blazium-install.json"
@@ -19,6 +23,8 @@ const InstallManifestFile = ".blazium-install.json"
 type InstallManifest struct {
 	Version     string            `json:"version"`
 	Agent       string            `json:"agent"`
+	Owners      []string          `json:"owners,omitempty"`
+	Includes    []string          `json:"includes,omitempty"`
 	Scope       string            `json:"scope"`
 	Interface   string            `json:"interface"`
 	InstalledAt string            `json:"installed_at"`
@@ -29,7 +35,7 @@ type InstallManifest struct {
 type AgentStatus struct {
 	ID            string   `json:"id"`
 	Name          string   `json:"name"`
-	Status        string   `json:"status"` // installed | drifted | outdated | not_installed
+	Status        string   `json:"status"` // installed | shared | drifted | outdated | not_installed
 	Scope         string   `json:"scope"`
 	Interface     string   `json:"interface"`
 	SkillDir      string   `json:"skill_dir"`
@@ -116,7 +122,7 @@ func ensureNoSymlinkInChain(baseRoot, targetDir string) error {
 	return nil
 }
 
-// ListAgents evaluates all 11 supported coding agents for installation status, SHA-256 drift,
+// ListAgents evaluates the configured coding clients for installation status, SHA-256 drift,
 // and MCP configuration presence.
 func ListAgents(opts InstallOptions) ([]AgentStatus, error) {
 	if err := opts.normalize(); err != nil {
@@ -126,9 +132,16 @@ func ListAgents(opts InstallOptions) ([]AgentStatus, error) {
 	if err != nil {
 		return nil, err
 	}
-	expectedHashes := make(map[string]string, len(expectedFiles))
-	for rel, data := range expectedFiles {
-		expectedHashes[rel] = sha256Hex(data)
+	groups, err := layout(expectedFiles, opts.Interface)
+	if err != nil {
+		return nil, err
+	}
+	expectedHashes := map[string]map[string]string{}
+	for name, files := range groups {
+		expectedHashes[name] = map[string]string{}
+		for rel, data := range files {
+			expectedHashes[name][rel] = sha256Hex(data)
+		}
 	}
 
 	agents := AllAgents()
@@ -136,7 +149,32 @@ func ListAgents(opts InstallOptions) ([]AgentStatus, error) {
 	for _, ag := range agents {
 		skillDir := ag.ResolveSkillDir(opts.Scope, opts.ProjectDir, opts.HomeDir)
 		mcpPath := ag.ResolveMCPConfigPath(opts.Scope, opts.ProjectDir, opts.HomeDir)
-		status, drifted, missing := inspectSkillDir(skillDir, opts.Interface, expectedHashes)
+		status, drifted, missing := inspectSkillDir(skillDir, opts.Interface, expectedHashes["blazium"])
+		if installed, err := readInstalled(skillDir); err == nil {
+			if !slices.Contains(installed.Owners, ag.ID) {
+				status = "shared"
+			}
+			if status == "installed" {
+				for name, hashes := range expectedHashes {
+					if name == "blazium" {
+						continue
+					}
+					part, changed, lost := inspectSkillDir(filepath.Join(filepath.Dir(skillDir), name), opts.Interface, hashes)
+					if part != "installed" {
+						status = "outdated"
+					}
+					for _, file := range changed {
+						drifted = append(drifted, name+"/"+file)
+					}
+					for _, file := range lost {
+						missing = append(missing, name+"/"+file)
+					}
+				}
+				if len(drifted)+len(missing) > 0 {
+					status = "drifted"
+				}
+			}
+		}
 		out = append(out, AgentStatus{
 			ID:            ag.ID,
 			Name:          ag.Name,
@@ -200,6 +238,206 @@ func inspectSkillDir(skillDir, desiredInterface string, expectedHashes map[strin
 	return "installed", nil, nil
 }
 
+var skillName = regexp.MustCompile(`^blazium(-[a-z0-9]+)*$`)
+
+// Editors such as Zed look only one directory below skills/. Keep the entry
+// skill as a sibling of each named pack, with its own installation record.
+func layout(files map[string][]byte, iface string) (map[string]map[string][]byte, error) {
+	if _, ok := files["SKILL.md"]; ok {
+		return map[string]map[string][]byte{"blazium": files}, nil
+	}
+	groups := map[string]map[string][]byte{}
+	for rel, data := range files {
+		name, file, ok := strings.Cut(rel, "/")
+		if !ok || !skillName.MatchString(name) {
+			continue
+		}
+		if _, exists := files[name+"/SKILL.md"]; !exists {
+			continue
+		}
+		if groups[name] == nil {
+			groups[name] = map[string][]byte{}
+		}
+		groups[name][file] = data
+	}
+	if len(groups) == 0 {
+		return nil, fmt.Errorf("no SKILL.md or blazium-*/SKILL.md in source")
+	}
+	if _, ok := groups["blazium"]; !ok {
+		groups["blazium"], _ = CollectSkillFiles("", iface)
+	}
+	return groups, nil
+}
+
+func readInstalled(dir string) (InstallManifest, error) {
+	var manifest InstallManifest
+	raw, err := os.ReadFile(filepath.Join(dir, InstallManifestFile))
+	if err != nil {
+		return manifest, err
+	}
+	if err = json.Unmarshal(raw, &manifest); err != nil {
+		return manifest, err
+	}
+	if manifest.Agent == "" || manifest.Version == "" || len(manifest.Files) == 0 {
+		return manifest, fmt.Errorf("invalid installation record in %s", dir)
+	}
+	for _, name := range manifest.Includes {
+		if !skillName.MatchString(name) || name == "blazium" {
+			return manifest, fmt.Errorf("invalid skill name %q", name)
+		}
+	}
+	if len(manifest.Owners) == 0 {
+		manifest.Owners = []string{manifest.Agent}
+	}
+	return manifest, nil
+}
+
+// A manifest owns only its listed files. Never remove user additions when
+// replacing a folder or removing its last installed client.
+func checkManaged(dir string) error {
+	if _, err := os.Stat(dir); os.IsNotExist(err) {
+		return nil
+	}
+	manifest, err := readInstalled(dir)
+	if err != nil {
+		return fmt.Errorf("refusing to replace unmanaged skill in %s: %w", dir, err)
+	}
+	return filepath.WalkDir(dir, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		rel, err := filepath.Rel(dir, path)
+		if err != nil {
+			return err
+		}
+		if rel == InstallManifestFile {
+			return nil
+		}
+		if _, ok := manifest.Files[filepath.ToSlash(rel)]; !ok || !entry.Type().IsRegular() {
+			return fmt.Errorf("unmanaged file in skill folder: %s", path)
+		}
+		return nil
+	})
+}
+
+func installSkill(destDir string, files map[string][]byte, ag AgentTarget, opts InstallOptions, includes []string) error {
+	owners := []string{ag.ID}
+	if _, err := os.Stat(destDir); err == nil {
+		old, err := readInstalled(destDir)
+		if err != nil {
+			return fmt.Errorf("refusing to replace an unmanaged skill in %s: %w", destDir, err)
+		}
+		owners = old.Owners
+		if !slices.Contains(owners, ag.ID) {
+			owners = append(owners, ag.ID)
+		}
+		for _, name := range old.Includes {
+			if !slices.Contains(includes, name) {
+				includes = append(includes, name)
+			}
+		}
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	parentDir := filepath.Dir(destDir)
+	if err := os.MkdirAll(parentDir, 0o755); err != nil {
+		return err
+	}
+
+	// Atomic staging into sibling temp dir.
+	stageDir, err := os.MkdirTemp(parentDir, ".blazium-stage-*")
+	if err != nil {
+		return err
+	}
+	cleanupStage := true
+	defer func(d string, cleanup *bool) {
+		if *cleanup {
+			_ = os.RemoveAll(d)
+		}
+	}(stageDir, &cleanupStage)
+
+	hashes := make(map[string]string, len(files))
+	for rel, content := range files {
+		outPath := filepath.Join(stageDir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(outPath, content, 0o644); err != nil {
+			return err
+		}
+		hashes[rel] = sha256Hex(content)
+	}
+
+	manifest := InstallManifest{
+		Version: "1.0.0",
+		Agent:   ag.ID,
+		Owners:  owners, Includes: includes,
+		Scope:       opts.Scope,
+		Interface:   opts.Interface,
+		InstalledAt: time.Now().UTC().Format(time.RFC3339),
+		Files:       hashes,
+	}
+	mb, err := json.MarshalIndent(manifest, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(stageDir, InstallManifestFile), append(mb, '\n'), 0o644); err != nil {
+		return err
+	}
+
+	// Swap staged directory into destDir safely (backup old directory in case rename fails).
+	backupDir := fmt.Sprintf("%s.bak.%d", destDir, time.Now().UnixNano())
+	hadOld := false
+	if _, err := os.Stat(destDir); err == nil {
+		if err := os.Rename(destDir, backupDir); err != nil {
+			return fmt.Errorf("backup existing skill dir %q: %w", destDir, err)
+		}
+		hadOld = true
+	}
+	if err := os.Rename(stageDir, destDir); err != nil {
+		if hadOld {
+			_ = os.Rename(backupDir, destDir)
+		}
+		return fmt.Errorf("activate staged skill dir %q: %w", destDir, err)
+	}
+	cleanupStage = false
+	if hadOld {
+		_ = os.RemoveAll(backupDir)
+	}
+
+	return nil
+}
+
+func removeSkill(dir, id string) (bool, error) {
+	if _, err := os.Stat(dir); os.IsNotExist(err) {
+		return false, nil
+	}
+	manifest, err := readInstalled(dir)
+	if err != nil {
+		return false, fmt.Errorf("refusing to remove unmanaged skill in %s: %w", dir, err)
+	}
+	index := slices.Index(manifest.Owners, id)
+	if index < 0 {
+		return false, nil
+	}
+	if len(manifest.Owners) == 1 {
+		if err := checkManaged(dir); err != nil {
+			return false, err
+		}
+		return true, os.RemoveAll(dir)
+	}
+	manifest.Owners = slices.Delete(manifest.Owners, index, index+1)
+	manifest.Agent = manifest.Owners[0]
+	data, err := json.MarshalIndent(manifest, "", "  ")
+	if err != nil {
+		return false, err
+	}
+	return true, atomicWriteFile(filepath.Join(dir, InstallManifestFile), append(data, '\n'))
+}
+
 // InstallAgent atomically stages, validates symlink confinement, checksums, and installs
 // the rendered Blazium skill pack for agentID (or "all").
 func InstallAgent(agentID string, opts InstallOptions) ([]AgentStatus, error) {
@@ -226,71 +464,40 @@ func InstallAgent(agentID string, opts InstallOptions) ([]AgentStatus, error) {
 		if err := ensureNoSymlinkInChain(baseRoot, destDir); err != nil {
 			return nil, err
 		}
-		parentDir := filepath.Dir(destDir)
-		if err := os.MkdirAll(parentDir, 0o755); err != nil {
-			return nil, err
-		}
-
-		// Atomic staging into sibling temp dir.
-		stageDir, err := os.MkdirTemp(parentDir, ".blazium-stage-*")
+		groups, err := layout(files, opts.Interface)
 		if err != nil {
 			return nil, err
 		}
-		cleanupStage := true
-		defer func(d string, cleanup *bool) {
-			if *cleanup {
-				_ = os.RemoveAll(d)
+		names := make([]string, 0, len(groups))
+		for name := range groups {
+			if name != "blazium" {
+				names = append(names, name)
 			}
-		}(stageDir, &cleanupStage)
-
-		hashes := make(map[string]string, len(files))
-		for rel, content := range files {
-			outPath := filepath.Join(stageDir, filepath.FromSlash(rel))
-			if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
+		}
+		sort.Strings(names)
+		parts := append(slices.Clone(names), "blazium")
+		for _, name := range parts {
+			folder := filepath.Join(filepath.Dir(destDir), name)
+			if err := ensureNoSymlinkInChain(baseRoot, folder); err != nil {
 				return nil, err
 			}
-			if err := os.WriteFile(outPath, content, 0o644); err != nil {
+			if err := checkManaged(folder); err != nil {
 				return nil, err
 			}
-			hashes[rel] = sha256Hex(content)
 		}
-
-		manifest := InstallManifest{
-			Version:     "1.0.0",
-			Agent:       ag.ID,
-			Scope:       opts.Scope,
-			Interface:   opts.Interface,
-			InstalledAt: time.Now().UTC().Format(time.RFC3339),
-			Files:       hashes,
-		}
-		mb, err := json.MarshalIndent(manifest, "", "  ")
-		if err != nil {
-			return nil, err
-		}
-		if err := os.WriteFile(filepath.Join(stageDir, InstallManifestFile), append(mb, '\n'), 0o644); err != nil {
-			return nil, err
-		}
-
-		// Swap staged directory into destDir safely (backup old directory in case rename fails).
-		backupDir := fmt.Sprintf("%s.bak.%d", destDir, time.Now().UnixNano())
-		hadOld := false
-		if _, err := os.Stat(destDir); err == nil {
-			if err := os.Rename(destDir, backupDir); err != nil {
-				return nil, fmt.Errorf("backup existing skill dir %q: %w", destDir, err)
+		for _, name := range parts {
+			folder := filepath.Join(filepath.Dir(destDir), name)
+			if err := ensureNoSymlinkInChain(baseRoot, folder); err != nil {
+				return nil, err
 			}
-			hadOld = true
-		}
-		if err := os.Rename(stageDir, destDir); err != nil {
-			if hadOld {
-				_ = os.Rename(backupDir, destDir)
+			var includes []string
+			if name == "blazium" {
+				includes = names
 			}
-			return nil, fmt.Errorf("activate staged skill dir %q: %w", destDir, err)
+			if err := installSkill(folder, groups[name], ag, opts, includes); err != nil {
+				return nil, err
+			}
 		}
-		cleanupStage = false
-		if hadOld {
-			_ = os.RemoveAll(backupDir)
-		}
-
 		mcpPath := ag.ResolveMCPConfigPath(opts.Scope, opts.ProjectDir, opts.HomeDir)
 		results = append(results, AgentStatus{
 			ID:            ag.ID,
@@ -327,12 +534,20 @@ func RemoveAgent(agentID string, opts InstallOptions) ([]map[string]any, error) 
 		if err := ensureNoSymlinkInChain(baseRoot, destDir); err != nil {
 			return nil, err
 		}
-		removed := false
-		if _, err := os.Stat(destDir); err == nil {
-			if err := os.RemoveAll(destDir); err != nil {
-				return nil, err
+		if manifest, err := readInstalled(destDir); err == nil && slices.Contains(manifest.Owners, ag.ID) {
+			for _, name := range manifest.Includes {
+				folder := filepath.Join(filepath.Dir(destDir), name)
+				if err := ensureNoSymlinkInChain(baseRoot, folder); err != nil {
+					return nil, err
+				}
+				if _, err := removeSkill(folder, ag.ID); err != nil {
+					return nil, err
+				}
 			}
-			removed = true
+		}
+		removed, err := removeSkill(destDir, ag.ID)
+		if err != nil {
+			return nil, err
 		}
 		out = append(out, map[string]any{
 			"id":        ag.ID,
@@ -365,45 +580,14 @@ func SetupMCP(agentID, transport, httpURL string, opts InstallOptions) (map[stri
 	}
 
 	cfgPath := ag.ResolveMCPConfigPath(opts.Scope, opts.ProjectDir, opts.HomeDir)
-	if ag.MCPFormat == FormatTOML {
-		var body []string
-		if t == "http" {
-			body = []string{
-				fmt.Sprintf("url = %q", httpURL),
-			}
-		} else {
-			body = []string{
-				fmt.Sprintf("command = %q", opts.BlaziumCLIBin),
-				`args = ["mcp"]`,
-			}
-		}
-		if err := UpsertTOMLSection(cfgPath, ag.MCPRootKey+".blazium", body); err != nil {
-			return nil, err
-		}
-	} else {
-		var entry map[string]any
-		if t == "http" {
-			entry = map[string]any{
-				"type": "http",
-				"url":  httpURL,
-			}
-		} else {
-			entry = map[string]any{
-				"command": opts.BlaziumCLIBin,
-				"args":    []string{"mcp"},
-			}
-			if ag.ID == "zed" {
-				entry = map[string]any{
-					"command": map[string]any{
-						"path": opts.BlaziumCLIBin,
-						"args": []string{"mcp"},
-					},
-				}
-			}
-		}
-		if err := UpsertJSONEntry(cfgPath, ag.MCPRootKey, "blazium", entry); err != nil {
-			return nil, err
-		}
+	if err := checkScope(ag, cfgPath, opts); err != nil {
+		return nil, err
+	}
+	if err := configureServer(ag, cfgPath, t, httpURL, opts.BlaziumCLIBin); err != nil {
+		return nil, err
+	}
+	if _, err := sharedProfile(ag, cfgPath, opts, true); err != nil {
+		return nil, err
 	}
 
 	return map[string]any{
@@ -413,7 +597,7 @@ func SetupMCP(agentID, transport, httpURL string, opts InstallOptions) (map[stri
 		"scope":       opts.Scope,
 		"transport":   t,
 		"config_path": cfgPath,
-		"message":     fmt.Sprintf("Configured Blazium MCP (%s) for %s at %s", t, ag.Name, cfgPath),
+		"message":     setupMessage(ag, cfgPath, t, httpURL),
 	}, nil
 }
 
@@ -428,9 +612,19 @@ func RemoveMCP(agentID string, opts InstallOptions) (map[string]any, error) {
 	}
 	cfgPath := ag.ResolveMCPConfigPath(opts.Scope, opts.ProjectDir, opts.HomeDir)
 
+	if err := checkScope(ag, cfgPath, opts); err != nil {
+		return nil, err
+	}
+	if keep, err := sharedProfile(ag, cfgPath, opts, false); err != nil {
+		return nil, err
+	} else if keep {
+		return map[string]any{"ok": true, "agent": ag.ID, "name": ag.Name, "scope": opts.Scope, "config_path": cfgPath, "removed": false, "message": "Kept the project server because another client uses it."}, nil
+	}
 	var removed bool
 	var err error
-	if ag.MCPFormat == FormatTOML {
+	if ag.MCPFormat == FormatYAML {
+		removed, err = editYAMLServer(cfgPath, ag.MCPRootKey, nil)
+	} else if ag.MCPFormat == FormatTOML {
 		removed, err = RemoveTOMLSection(cfgPath, ag.MCPRootKey+".blazium")
 	} else {
 		removed, err = RemoveJSONEntry(cfgPath, ag.MCPRootKey, "blazium")
@@ -494,21 +688,21 @@ func SetupACP(ideID, agentPreset string, opts InstallOptions) (map[string]any, e
 }
 
 func acpPresetCommand(preset string) (string, []string) {
-	switch strings.ToLower(strings.TrimSpace(preset)) {
-	case "claude":
-		return "claude-code-acp", nil
-	case "codex":
-		return "codex-acp", nil
-	case "opencode":
-		return "opencode", []string{"acp"}
-	case "gemini":
-		return "gemini", []string{"--experimental-acp"}
-	default:
-		return preset, nil
+	for _, p := range acp.BuiltinPresets() {
+		if strings.EqualFold(p.Name, strings.TrimSpace(preset)) && p.Command != "" {
+			return p.Command, p.Args
+		}
 	}
+	return preset, nil
 }
 
 func isMCPConfigured(ag AgentTarget, cfgPath string) bool {
+	if cfgPath == "" {
+		return false
+	}
+	if ag.MCPFormat == FormatYAML {
+		return hasYAMLServer(cfgPath, ag.MCPRootKey)
+	}
 	if ag.MCPFormat == FormatTOML {
 		return HasTOMLSection(cfgPath, ag.MCPRootKey+".blazium")
 	}

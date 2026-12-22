@@ -1,8 +1,10 @@
 package skill
 
 import (
+	"fmt"
 	"github.com/blazium-games/blazium-cli/output"
 	"github.com/spf13/cobra"
+	"strings"
 )
 
 // Options wires global CLI format into skill commands.
@@ -12,12 +14,14 @@ type Options struct {
 
 // NewCommand creates the `blazium-cli skill` command tree.
 func NewCommand(opts Options) *cobra.Command {
+	var ids []string
+	for _, target := range AllAgents() {
+		ids = append(ids, target.ID)
+	}
 	skillCmd := &cobra.Command{
 		Use:   "skill",
 		Short: "Install, verify, and configure Blazium AI agent skills, MCP, and ACP",
-		Long: `Manage Blazium AI agent skills, MCP server configurations, and ACP IDE bridges
-across 11 coding agents (Claude Code, Cursor, Codex, Copilot/VS Code, Windsurf,
-Cline, Roo Code, OpenCode, Gemini CLI, Amp, Zed) and ACP IDEs.`,
+		Long:  fmt.Sprintf("Manage Blazium Engine skills, MCP connections and ACP IDE bridges for %d clients.\nClients: %s.\nUse skill list to see paths. A blank MCP path means this scope is unavailable.\nFor editor access, provide BLAZIUM_MCP_TOKEN in the client environment and use stdio.\nGames OAuth endpoints are separate from the local editor.", len(ids), strings.Join(ids, ", ")),
 	}
 
 	formatOf := func() string {
@@ -31,7 +35,7 @@ Cline, Roo Code, OpenCode, Gemini CLI, Amp, Zed) and ACP IDEs.`,
 	var listOpts InstallOptions
 	listCmd := &cobra.Command{
 		Use:   "list",
-		Short: "List all 11 supported coding agents with installation, drift, and MCP status",
+		Short: fmt.Sprintf("List %d coding clients with installation, drift, and MCP status", len(ids)),
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			agents, err := ListAgents(listOpts)
@@ -148,7 +152,7 @@ Cline, Roo Code, OpenCode, Gemini CLI, Amp, Zed) and ACP IDEs.`,
 	}
 	bindInstallFlags(acpSetupCmd, &acpOpts)
 	acpSetupCmd.Flags().StringVar(&acpIDE, "ide", "zed", "Target ACP IDE: zed, jetbrains, neovim, vscode, blazium")
-	acpSetupCmd.Flags().StringVar(&acpAgent, "agent", "claude", "Downstream ACP agent preset: claude, codex, opencode, gemini")
+	acpSetupCmd.Flags().StringVar(&acpAgent, "agent", "claude", "Downstream ACP agent preset or executable")
 
 	skillCmd.AddCommand(listCmd, installCmd, removeCmd, mcpSetupCmd, mcpRemoveCmd, acpSetupCmd)
 	return skillCmd

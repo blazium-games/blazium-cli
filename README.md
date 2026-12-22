@@ -70,7 +70,23 @@ blazium-cli remote autowork run --wait
 
 ### Work with AI coding agents
 
-`blazium-cli skill` installs the Blazium skills for Claude Code, Cursor, Codex and Grok, and sets up MCP. `blazium-cli mcp` runs a Blazium MCP server over stdio. `blazium-cli agent` runs a headless coding agent against your project. `blazium-cli doctor` checks that editors, project config, skills, MCP and ACP are healthy.
+Run `blazium-cli skill list --json` for the installed CLI's current agent IDs, skill directories and MCP configuration paths. Select `--scope global` to check user settings. A missing path means that the client reads only the other scope.
+
+For a project, launch the editor and give the coding client access to `BLAZIUM_MCP_TOKEN` in its private environment. Keep the token out of files shared with your project. Replace `codex` with the client ID you want.
+
+```sh
+blazium-cli skill install --agent codex --scope project
+blazium-cli skill mcp-setup --agent codex --scope project
+blazium-cli doctor --json
+```
+
+By default the client starts `blazium-cli mcp` over stdio. Ask the agent to inspect the open scene without editing it. For a direct HTTP connection, use `--transport http` and configure the editor bearer token in private client settings. Codex reads `BLAZIUM_MCP_TOKEN` for the default editor address.
+
+Use `opencode` with the V2 configuration or `opencode-v1` with V1. `windsurf` remains an alias for `devin`. Cline CLI, Goose, Hermes and OpenClaw use global MCP settings. For OpenClaw with JSON5 syntax outside JSONC, use the native command `openclaw mcp add blazium --command blazium-cli --arg mcp`.
+
+The CLI installs named skill packs directly under the client's skills folder. Clients sharing a directory keep their common skills until the last configured owner removes them. The project-level `.mcp.json` is shared by Claude Code and Copilot CLI. The CLI tracks those clients in `.blazium/mcp-clients.json`. To disconnect, use `skill mcp-remove` and `skill remove` with the same agent and scope.
+
+Blazium Games uses separate [hosted MCP servers](https://docs.blazium.games/docs/mcp) for store and player accounts. Sign in with OAuth. Never send an editor token to a hosted server.
 
 ### Ship to Steam and itch.io
 
@@ -129,8 +145,8 @@ Every command accepts `--format json` (or `--json`), so scripts can read the res
 | [BlaziumHub](https://github.com/blazium-games/blazium-hub) | Desktop program at `{autopf}\Blazium\Engine`. Installers bundle this CLI in `{autopf}\Blazium`. Engine builds track `blazium_4.8`. | Linux and Windows, x86_64 and x86_32. |
 | [Crash reporter](https://github.com/blazium-games/blazium_crash_reporter) | Sidecar UI for engine and Hub crash reports. Engine builds track `blazium_4.8`. | Linux and Windows, x86_64 and x86_32. Catalog: [crash_reporter.json](https://cdn.blazium.app/crash_reporter/crash_reporter.json) |
 | [Toolchain](https://github.com/blazium-games/blazium-toolchain) | PS1, PS2, N64, and Interactive DVD. `ps3` and `ps4` are reserved and do not ship. | Linux and Windows, x86_64 and x86_32. Catalog: [toolchain.json](https://cdn.blazium.app/toolchain/toolchain.json) |
-| [Skills](https://github.com/blazium-games/blazium-skills) | Agent skill packs for Claude, Cursor, Codex, and Grok. Own semver, separate from the 0.8.x API baseline. | Catalog: [skills.json](https://cdn.blazium.app/skills/skills.json) |
-| [Subagents](https://github.com/blazium-games/blazium-subagents) | Studio roster that loads those skills. Own semver. | Catalog: [subagents.json](https://cdn.blazium.app/subagents/subagents.json) |
+| [Skills](https://github.com/blazium-games/blazium-skills) | Agent skill packs for Claude, Cursor, Codex, and Grok. Own semver, separate from the 0.8.x API baseline. | Catalog: [skills.json](https://cdn.blazium.online/skills/skills.json) |
+| [Subagents](https://github.com/blazium-games/blazium-subagents) | Studio roster that loads those skills. Own semver. | Catalog: [subagents.json](https://cdn.blazium.online/subagents/subagents.json) |
 | [Blazium Games](https://blazium.games) | Separate store. Upload with chauffeur, not with these tools. | Site [blazium.games](https://blazium.games), docs [docs.blazium.games](https://docs.blazium.games). |
 
 How this engine differs from Godot, Redot, Unity, and Unreal is in the [engine README](https://github.com/blazium-games/blazium).

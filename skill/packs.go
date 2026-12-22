@@ -2,9 +2,9 @@ package skill
 
 // CDN pack manifests and MCP endpoints for multi-pack Blazium AI setup.
 const (
-	EngineSkillsManifestURL   = "https://cdn.blazium.app/skills/skills.json"
-	SubagentsManifestURL      = "https://cdn.blazium.app/skills/subagents.json"
-	GamesSkillsManifestURL    = "https://cdn.blazium.online/games-skills/skills.json"
+	EngineSkillsManifestURL   = "https://cdn.blazium.online/skills/skills.json"
+	SubagentsManifestURL      = "https://cdn.blazium.online/subagents/subagents.json"
+	GamesSkillsManifestURL    = "https://cdn.blazium.app/games-skills/skills.json"
 	EngineJustAMCPEndpoint    = "http://127.0.0.1:6506/mcp"
 	GamesDeveloperMCPEndpoint = "https://mcp.blazium.games/developer"
 )

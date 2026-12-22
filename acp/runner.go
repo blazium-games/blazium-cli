@@ -28,10 +28,15 @@ type AgentPreset struct {
 // BuiltinPresets returns the supported ACP agent launch presets.
 func BuiltinPresets() []AgentPreset {
 	return []AgentPreset{
-		{Name: "claude", Command: "claude-code-acp", Args: nil, Description: "Claude Code ACP adapter"},
+		{Name: "claude", Command: "claude-agent-acp", Args: nil, Description: "Claude Code ACP adapter"},
 		{Name: "codex", Command: "codex-acp", Args: nil, Description: "Codex ACP adapter"},
 		{Name: "opencode", Command: "opencode", Args: []string{"acp"}, Description: "OpenCode native ACP server"},
-		{Name: "gemini", Command: "gemini", Args: []string{"--experimental-acp"}, Description: "Gemini CLI ACP mode"},
+		{Name: "gemini", Command: "gemini", Args: []string{"--acp"}, Description: "Gemini CLI ACP mode"},
+		{Name: "antigravity", Command: "agy", Args: []string{"acp"}, Description: "Antigravity ACP mode"},
+		{Name: "grok", Command: "grok", Args: []string{"agent", "stdio"}, Description: "Grok ACP mode"},
+		{Name: "copilot", Command: "copilot", Args: []string{"--acp", "--stdio"}, Description: "Copilot CLI ACP mode"},
+		{Name: "kiro", Command: "kiro-cli", Args: []string{"acp"}, Description: "Kiro ACP mode"},
+		{Name: "hermes", Command: "hermes", Args: []string{"acp"}, Description: "Hermes ACP mode"},
 		{Name: "custom", Command: "", Args: nil, Description: "Custom ACP executable via --command / --args"},
 	}
 }
@@ -56,19 +61,19 @@ func ResolvePreset(presetName, customCmd string, customArgs []string) (string, [
 
 // RunnerConfig configures the headless ACP client (`blazium-cli acp run` / `blazium-cli agent`).
 type RunnerConfig struct {
-	WorkspaceRoot   string
-	BlaziumCLIBin   string
-	MCPEndpoint     string
-	MCPToken        string
-	Policy          PermissionPolicy
-	Mode            string
-	ReadOnly        bool
-	NoEval          bool
-	AllowQuit       bool
-	InjectCodeMode  bool
-	Manifest        Manifest
-	OutputWriter    io.Writer // streams assistant text chunks in real time (nil -> discard)
-	DefaultByteCap  int64
+	WorkspaceRoot  string
+	BlaziumCLIBin  string
+	MCPEndpoint    string
+	MCPToken       string
+	Policy         PermissionPolicy
+	Mode           string
+	ReadOnly       bool
+	NoEval         bool
+	AllowQuit      bool
+	InjectCodeMode bool
+	Manifest       Manifest
+	OutputWriter   io.Writer // streams assistant text chunks in real time (nil -> discard)
+	DefaultByteCap int64
 }
 
 type managedTerminal struct {
