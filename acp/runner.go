@@ -41,6 +41,14 @@ func BuiltinPresets() []AgentPreset {
 	}
 }
 
+func presetNames() string {
+	var names []string
+	for _, p := range BuiltinPresets() {
+		names = append(names, p.Name)
+	}
+	return strings.Join(names, ", ")
+}
+
 // ResolvePreset returns the command and args for a preset name, with optional custom override.
 func ResolvePreset(presetName, customCmd string, customArgs []string) (string, []string, error) {
 	if strings.TrimSpace(customCmd) != "" {
@@ -56,7 +64,7 @@ func ResolvePreset(presetName, customCmd string, customArgs []string) (string, [
 			return p.Command, args, nil
 		}
 	}
-	return "", nil, fmt.Errorf("validation: unknown agent preset %q (use claude, codex, opencode, gemini, or custom)", presetName)
+	return "", nil, fmt.Errorf("validation: unknown agent preset %q (use %s)", presetName, presetNames())
 }
 
 // RunnerConfig configures the headless ACP client (`blazium-cli acp run` / `blazium-cli agent`).

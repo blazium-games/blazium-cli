@@ -18,6 +18,10 @@ func checkScope(client AgentTarget, path string, opts InstallOptions) error {
 		}
 		return fmt.Errorf("%s has no %s MCP config. Use --scope %s", client.Name, opts.Scope, other)
 	}
+	return checkConfigDestination(path, opts)
+}
+
+func checkConfigDestination(path string, opts InstallOptions) error {
 	base := opts.ProjectDir
 	if opts.Scope == "global" {
 		base = opts.HomeDir
