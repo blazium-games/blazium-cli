@@ -2,6 +2,7 @@ package hub
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -385,6 +386,20 @@ func startDetached(opts LaunchOptions, args []string, mode string) (LaunchResult
 	return LaunchResult{Instance: inst, Args: args, Mode: mode}, nil
 }
 
+// A launcher often exits while the editor is still running. Keeping a pipe
+// open in the editor prevents the caller from finishing its read of the CLI
+// response. Preserve terminal output and explicit file redirection.
+func editorOutput(stream *os.File) io.Writer {
+	if stream == nil {
+		return nil
+	}
+	info, err := stream.Stat()
+	if err != nil || info.Mode()&(os.ModeNamedPipe|os.ModeSocket) != 0 {
+		return nil
+	}
+	return stream
+}
+
 func startEditorProcess(editorPath string, args []string) (int, error) {
 	var cmd *exec.Cmd
 	if strings.HasSuffix(strings.ToLower(editorPath), ".app") {
@@ -394,8 +409,8 @@ func startEditorProcess(editorPath string, args []string) (int, error) {
 	} else {
 		cmd = exec.Command(editorPath, args...)
 	}
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
+	cmd.Stdout = editorOutput(os.Stdout)
+	cmd.Stderr = editorOutput(os.Stderr)
 	if err := cmd.Start(); err != nil {
 		return 0, fmt.Errorf("launch editor: %w", err)
 	}
