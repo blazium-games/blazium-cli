@@ -272,10 +272,7 @@ func (s *StdioServer) handleToolsCall(ctx context.Context, req rpcRequest) rpcRe
 
 func (s *StdioServer) callSearch(ctx context.Context, id json.RawMessage, args map[string]any) rpcResponse {
 	if refresh, _ := args["refresh"].(bool); refresh {
-		err := s.Client.EnsureConnected(ctx)
-		if err == nil {
-			err = s.Client.RefreshCatalog(ctx)
-		}
+		err := s.Client.connect(ctx, true)
 		if isAccessError(err) {
 			return toolErrorResponse(id, err.Error())
 		}
