@@ -92,7 +92,11 @@ blazium-cli skill mcp-setup --agent codex --scope project
 blazium-cli doctor --json
 ```
 
-By default the client starts `blazium-cli mcp` over stdio. Ask the agent to inspect the open scene without editing it. For a direct HTTP connection, use `--transport http` and configure the editor bearer token in private client settings. Codex reads `BLAZIUM_MCP_TOKEN` for the default editor address.
+By default the client starts `blazium-cli mcp` over stdio. For Codex at the default editor address, setup adds the names `BLAZIUM_MCP_URL` and `BLAZIUM_MCP_TOKEN` to [env_vars](https://developers.openai.com/codex/mcp/). Their values stay out of the generated file. Set the token in the environment that launches Codex. Leave the URL unset for the default local editor. If you use a different address, check that it points to your own editor before setting the token.
+
+If Codex lists the tools but search returns 401, rerun `mcp-setup` for the scope you used, restart Codex and ask it to read the project name. Save any custom changes to the Blazium entry before running setup again.
+
+For a direct HTTP connection, use `--transport http` and configure the editor bearer token in private client settings. Codex reads `BLAZIUM_MCP_TOKEN` for the default editor address.
 
 If an editor tool reports HTTP 401, check that the client has the current editor session’s MCP token in its private environment. A project’s remote control token serves a different purpose. HTTP 403 means the editor refused access. Check session permissions. These failures return exit code 4. Use `blazium-cli api refresh` to check the connection again. For an offline editor, the connection check returns exit code 3.
 
