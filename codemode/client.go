@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"path"
@@ -144,7 +145,7 @@ func NewMCPClient(cfg ClientConfig) *MCPClient {
 	if cfg.MaxRetries < 0 {
 		cfg.MaxRetries = 0
 	}
-	return &MCPClient{
+	client := &MCPClient{
 		Cfg:     cfg,
 		Catalog: NewCatalog(cfg.CachePath),
 		Images:  NewImageStore(),
@@ -152,6 +153,10 @@ func NewMCPClient(cfg ClientConfig) *MCPClient {
 			Timeout: cfg.Timeout,
 		},
 	}
+	// Older editors may still be finishing a previous connection's request
+	// when another CLI process starts. Avoid reusing the same short sequence.
+	client.reqID.Store(rand.Int64N(1 << 30))
+	return client
 }
 
 // MCPAccessError distinguishes an editor that answered from a missing instance.
@@ -174,9 +179,18 @@ func isAccessError(err error) bool {
 
 // EnsureConnected lazily initializes the MCP HTTP session and refreshes the tool catalog.
 func (c *MCPClient) EnsureConnected(ctx context.Context) error {
+	return c.connect(ctx, false)
+}
+
+// A cold connection already refreshes the catalog. Explicit refreshes require
+// a successful sync, while ordinary connections can use cached metadata.
+func (c *MCPClient) connect(ctx context.Context, refresh bool) error {
 	c.mu.Lock()
 	if c.initialized {
 		c.mu.Unlock()
+		if refresh {
+			return c.RefreshCatalog(ctx)
+		}
 		return nil
 	}
 	c.mu.Unlock()
@@ -200,7 +214,7 @@ func (c *MCPClient) EnsureConnected(ctx context.Context) error {
 
 	// Keep offline catalog fallback for transient failures. An explicit denial
 	// must reach the caller before attempting any tool.
-	if err := c.RefreshCatalog(ctx); isAccessError(err) {
+	if err := c.RefreshCatalog(ctx); err != nil && (refresh || isAccessError(err)) {
 		return err
 	}
 
@@ -210,24 +224,59 @@ func (c *MCPClient) EnsureConnected(ctx context.Context) error {
 	return nil
 }
 
-// RefreshCatalog fetches tools/list from the live editor and persists it to the offline cache.
+// RefreshCatalog follows opaque editor cursors and publishes only a complete
+// snapshot. A failed later page must not replace a usable offline catalog.
 func (c *MCPClient) RefreshCatalog(ctx context.Context) error {
-	res, err := c.rpcCall(ctx, "tools/list", map[string]any{})
-	if err != nil {
-		return err
-	}
-	rawTools, err := json.Marshal(res["tools"])
-	if err != nil {
-		return err
-	}
+	// Bound the whole refresh, including a server that keeps issuing new cursors.
+	const maxPages = 128
+	ctx, cancel := context.WithTimeout(ctx, c.Cfg.Timeout)
+	defer cancel()
+
+	params := map[string]any{}
+	seen := make(map[string]bool)
 	var tools []ToolDef
-	if err := json.Unmarshal(rawTools, &tools); err != nil {
-		return err
+	for range maxPages {
+		res, err := c.rpcCall(ctx, "tools/list", params)
+		if err != nil {
+			return err
+		}
+		if res["tools"] == nil {
+			return errors.New("remote_error: missing tools in editor catalog")
+		}
+		raw, err := json.Marshal(res["tools"])
+		if err != nil {
+			return err
+		}
+		var page []ToolDef
+		if err := json.Unmarshal(raw, &page); err != nil {
+			return err
+		}
+		for _, tool := range page {
+			if strings.TrimSpace(tool.Name) == "" {
+				return errors.New("remote_error: unnamed tool in editor catalog")
+			}
+		}
+		tools = append(tools, page...)
+		next, ok := res["nextCursor"].(string)
+		if !ok && res["nextCursor"] != nil {
+			return errors.New("remote_error: invalid editor catalog cursor")
+		}
+		if next == "" {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if len(tools) > 0 {
+				c.Catalog.Update(tools, c.Cfg.Endpoint, true)
+			}
+			return nil
+		}
+		if seen[next] {
+			return errors.New("remote_error: repeated editor catalog cursor")
+		}
+		seen[next] = true
+		params["cursor"] = next
 	}
-	if len(tools) > 0 {
-		c.Catalog.Update(tools, c.Cfg.Endpoint, true)
-	}
-	return nil
+	return errors.New("remote_error: editor catalog page limit exceeded")
 }
 
 // CallTool validates policy & arguments, invokes tools/call with safe read-only retry
@@ -504,7 +553,6 @@ func (c *MCPClient) sendCancelledNotification(requestID int64, reason string) {
 func readFirstSSEResponse(r io.Reader) ([]byte, error) {
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
-	var lastData []byte
 	for scanner.Scan() {
 		line := bytes.TrimSpace(scanner.Bytes())
 		if !bytes.HasPrefix(line, []byte("data:")) {
@@ -515,7 +563,6 @@ func readFirstSSEResponse(r io.Reader) ([]byte, error) {
 			continue
 		}
 		cp := append([]byte(nil), cand...)
-		lastData = cp
 		var probe struct {
 			ID     any            `json:"id"`
 			Result map[string]any `json:"result"`
@@ -525,9 +572,7 @@ func readFirstSSEResponse(r io.Reader) ([]byte, error) {
 			return cp, nil
 		}
 	}
-	if len(lastData) > 0 {
-		return lastData, nil
-	}
+	// A progress notification is not a result, even if it was the last frame.
 	if err := scanner.Err(); err != nil {
 		return nil, err
 	}

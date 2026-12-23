@@ -273,10 +273,7 @@ func newAPICommand(opts Options) *cobra.Command {
 			client := f.buildClient(opts)
 			ctx, cancel := context.WithTimeout(cmd.Context(), f.timeout)
 			defer cancel()
-			if err := client.EnsureConnected(ctx); err != nil {
-				return err
-			}
-			if err := client.RefreshCatalog(ctx); err != nil {
+			if err := client.connect(ctx, true); err != nil {
 				return err
 			}
 			return output.Write(formatOf(), client.Catalog.Meta())
