@@ -272,8 +272,13 @@ func (s *StdioServer) handleToolsCall(ctx context.Context, req rpcRequest) rpcRe
 
 func (s *StdioServer) callSearch(ctx context.Context, id json.RawMessage, args map[string]any) rpcResponse {
 	if refresh, _ := args["refresh"].(bool); refresh {
-		_ = s.Client.EnsureConnected(ctx)
-		_ = s.Client.RefreshCatalog(ctx)
+		err := s.Client.EnsureConnected(ctx)
+		if err == nil {
+			err = s.Client.RefreshCatalog(ctx)
+		}
+		if isAccessError(err) {
+			return toolErrorResponse(id, err.Error())
+		}
 	}
 	query, _ := args["query"].(string)
 	ns, _ := args["namespace"].(string)
@@ -329,6 +334,8 @@ func (s *StdioServer) callInspect(ctx context.Context, id json.RawMessage, args 
 				}
 			}
 			missing = stillMissing
+		} else if isAccessError(err) {
+			return toolErrorResponse(id, err.Error())
 		}
 	}
 

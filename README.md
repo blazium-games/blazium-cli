@@ -94,6 +94,8 @@ blazium-cli doctor --json
 
 By default the client starts `blazium-cli mcp` over stdio. Ask the agent to inspect the open scene without editing it. For a direct HTTP connection, use `--transport http` and configure the editor bearer token in private client settings. Codex reads `BLAZIUM_MCP_TOKEN` for the default editor address.
 
+If an editor tool reports HTTP 401, check that the client has the current editor session’s MCP token in its private environment. A project’s remote control token serves a different purpose. HTTP 403 means the editor refused access. Check session permissions. These failures return exit code 4. Use `blazium-cli api refresh` to check the connection again. For an offline editor, the connection check returns exit code 3.
+
 Use `opencode` with the V2 configuration or `opencode-v1` with V1. `windsurf` remains an alias for `devin`. Cline CLI, Goose, Hermes and OpenClaw use global MCP settings. For OpenClaw with JSON5 syntax outside JSONC, use the native command `openclaw mcp add blazium --command blazium-cli --arg mcp`.
 
 The CLI installs named skill packs directly under the client's skills folder. Clients sharing a directory keep their common skills until the last configured owner removes them. The project-level `.mcp.json` is shared by Claude Code and Copilot CLI. The CLI tracks those clients in `.blazium/mcp-clients.json`. To disconnect, use `skill mcp-remove` and `skill remove` with the same agent and scope.

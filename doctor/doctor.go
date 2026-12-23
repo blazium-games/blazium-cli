@@ -253,11 +253,14 @@ func RunDiagnosticsWithFix(ctx context.Context, projectDir string, checkLive boo
 		client := codemode.NewMCPClient(mcpCfg)
 		if err := client.EnsureConnected(pingCtx); err == nil {
 			add("mcp_live_ping", "ok", fmt.Sprintf("Live JustAMCP reachable at %s (%s)", resolved.MCPEndpoint, resolved.Source), "")
+		} else if output.ExitCodeForError(err) == output.ExitDenied {
+			add("mcp_live_ping", "warn", err.Error(), "Use the current editor’s MCP configuration for this session.")
 		} else {
 			add("mcp_live_ping", "warn", fmt.Sprintf("No live JustAMCP at %s (%s)", resolved.MCPEndpoint, resolved.Source), "Start the editor with `blazium-cli open <project>` or `blazium-cli load <project> --headless --wait`.")
 		}
 	}
 
+	redactInstanceTokens(live, &resolved)
 	return Report{
 		OK:         allOK,
 		ProjectDir: projectDir,
@@ -267,6 +270,15 @@ func RunDiagnosticsWithFix(ctx context.Context, projectDir string, checkLive boo
 		Resolved:   resolved,
 		Skills:     skillsList,
 	}
+}
+
+// Only sanitize the in-memory diagnostic view, after completing live checks.
+// Never save the redacted view as the registry.
+func redactInstanceTokens(instances []remote.RemoteInstance, resolved *remote.ResolvedInstance) {
+	for i := range instances {
+		instances[i].RemoteToken = ""
+	}
+	resolved.Token = ""
 }
 
 func fileExists(path string) bool {
@@ -318,6 +330,7 @@ func AddCommands(rootCmd *cobra.Command, opts Options) {
 			}
 			cwd, _ := os.Getwd()
 			resolved, _ := remote.ResolveInstanceDeterministic(remote.ResolveInput{CWD: cwd}, cfg.Remote.Instances)
+			redactInstanceTokens(cfg.Remote.Instances, &resolved)
 			return output.Write(formatOf(), map[string]any{
 				"count":     len(cfg.Remote.Instances),
 				"instances": cfg.Remote.Instances,
@@ -372,6 +385,9 @@ func AddCommands(rootCmd *cobra.Command, opts Options) {
 			}
 
 			if mcpErr != nil && !remoteOK {
+				if output.ExitCodeForError(mcpErr) == output.ExitDenied {
+					return mcpErr
+				}
 				return fmt.Errorf("no_instance: editor unreachable at %s (%s): %w", resolved.MCPEndpoint, resolved.Source, mcpErr)
 			}
 
