@@ -111,7 +111,14 @@ func (a AgentTarget) ResolveMCPConfigPath(scope, projectDir, homeDir string) str
 }
 
 func preferExisting(id, path string) string {
-	if id == "opencode" {
+	if id == "opencode" || id == "opencode-v1" {
+		// Earlier v1 installs always wrote JSONC. Keep those entries
+		// reachable for updates/removal when both formats already exist.
+		if id == "opencode-v1" {
+			if _, err := os.Stat(path); err == nil {
+				return path
+			}
+		}
 		jsonPath := strings.TrimSuffix(path, "c")
 		if _, err := os.Stat(jsonPath); err == nil {
 			return jsonPath

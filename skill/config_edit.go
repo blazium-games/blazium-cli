@@ -6,6 +6,36 @@ import (
 	"strings"
 )
 
+// tomlSectionRange matches bare dotted table names, including valid spacing
+// and trailing comments. Keep comments leading the next table outside edits.
+func tomlSectionRange(lines []string, sectionName string) (int, int) {
+	header := "[" + sectionName + "]"
+	start := -1
+	for i, line := range lines {
+		title := strings.TrimSpace(line)
+		// A hash in the next table's quoted name is not a comment.
+		if !strings.HasPrefix(title, "[") || !strings.Contains(title, "]") {
+			continue
+		}
+		if start >= 0 {
+			end := i
+			for end > start+1 {
+				prev := strings.TrimSpace(lines[end-1])
+				if prev != "" && !strings.HasPrefix(prev, "#") {
+					break
+				}
+				end--
+			}
+			return start, end
+		}
+		name, _, _ := strings.Cut(title, "#")
+		if strings.Join(strings.Fields(name), "") == header {
+			start = i
+		}
+	}
+	return start, len(lines)
+}
+
 // UpsertTOMLSection surgically inserts or replaces `[sectionName]` in a TOML file,
 // preserving all comments and unrelated sections.
 func UpsertTOMLSection(filePath, sectionName string, bodyLines []string) error {
@@ -20,29 +50,16 @@ func UpsertTOMLSection(filePath, sectionName string, bodyLines []string) error {
 	newBlock := append([]string{header}, bodyLines...)
 	lines := strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n")
 
-	startIdx := -1
-	endIdx := len(lines)
-	for i, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if trimmed == header {
-			startIdx = i
-			for j := i + 1; j < len(lines); j++ {
-				t := strings.TrimSpace(lines[j])
-				if strings.HasPrefix(t, "[") && strings.Contains(t, "]") {
-					endIdx = j
-					break
-				}
-			}
-			break
-		}
-	}
-
+	startIdx, endIdx := tomlSectionRange(lines, sectionName)
 	var outLines []string
 	if startIdx >= 0 {
+		newBlock[0] = lines[startIdx]
 		outLines = append(outLines, lines[:startIdx]...)
 		outLines = append(outLines, newBlock...)
 		if endIdx < len(lines) {
-			outLines = append(outLines, "")
+			if strings.TrimSpace(lines[endIdx]) != "" {
+				outLines = append(outLines, "")
+			}
 			outLines = append(outLines, lines[endIdx:]...)
 		}
 	} else {
@@ -67,23 +84,8 @@ func RemoveTOMLSection(filePath, sectionName string) (bool, error) {
 		}
 		return false, err
 	}
-	header := "[" + sectionName + "]"
 	lines := strings.Split(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n")
-	startIdx := -1
-	endIdx := len(lines)
-	for i, line := range lines {
-		if strings.TrimSpace(line) == header {
-			startIdx = i
-			for j := i + 1; j < len(lines); j++ {
-				t := strings.TrimSpace(lines[j])
-				if strings.HasPrefix(t, "[") && strings.Contains(t, "]") {
-					endIdx = j
-					break
-				}
-			}
-			break
-		}
-	}
+	startIdx, endIdx := tomlSectionRange(lines, sectionName)
 	if startIdx < 0 {
 		return false, nil
 	}
@@ -105,13 +107,8 @@ func HasTOMLSection(filePath, sectionName string) bool {
 	if err != nil {
 		return false
 	}
-	header := "[" + sectionName + "]"
-	for _, line := range strings.Split(string(b), "\n") {
-		if strings.TrimSpace(line) == header {
-			return true
-		}
-	}
-	return false
+	start, _ := tomlSectionRange(strings.Split(string(b), "\n"), sectionName)
+	return start >= 0
 }
 
 func atomicWriteFile(path string, data []byte) error {

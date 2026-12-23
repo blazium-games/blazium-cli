@@ -310,3 +310,17 @@ func TestProxyInjectsMCPAndBlocksReadOnlyWrites(t *testing.T) {
 		t.Fatalf("expected proxy to deny fs/write_text_file in verify mode, got %v", err)
 	}
 }
+
+func TestPresetHelpAndValidationUseCatalog(t *testing.T) {
+	cmd := newRunCommand("run", Options{})
+	_, _, err := ResolvePreset("unknown", "", nil)
+	if err == nil {
+		t.Fatal("expected unknown preset error")
+	}
+	help := cmd.Flags().Lookup("preset").Usage
+	for _, p := range BuiltinPresets() {
+		if !strings.Contains(help, p.Name) || !strings.Contains(err.Error(), p.Name) {
+			t.Errorf("missing %s from help or validation", p.Name)
+		}
+	}
+}

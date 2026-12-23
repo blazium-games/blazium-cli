@@ -117,6 +117,13 @@ func ensureNoSymlinkInChain(baseRoot, targetDir string) error {
 			if info.Mode()&os.ModeSymlink != 0 {
 				return fmt.Errorf("denied: destination path component %q is a symlink", cur)
 			}
+			// Windows junctions appear as irregular files on Go 1.23+.
+			// Readlink distinguishes them from other reparse points.
+			if info.Mode()&os.ModeIrregular != 0 {
+				if _, err := os.Readlink(cur); err == nil {
+					return fmt.Errorf("denied: destination path component %q is a junction", cur)
+				}
+			}
 		}
 	}
 	return nil
@@ -652,7 +659,8 @@ func SetupACP(ideID, agentPreset string, opts InstallOptions) (map[string]any, e
 	if !ok {
 		return nil, fmt.Errorf("validation: unknown ACP IDE %q (use zed, jetbrains, neovim, vscode, or blazium)", ideID)
 	}
-	if strings.TrimSpace(agentPreset) == "" {
+	agentPreset = strings.TrimSpace(agentPreset)
+	if agentPreset == "" {
 		agentPreset = "claude"
 	}
 
@@ -660,16 +668,27 @@ func SetupACP(ideID, agentPreset string, opts InstallOptions) (map[string]any, e
 	proxyArgs := append([]string{"acp", "proxy", "--", agentCmd}, agentArgs...)
 
 	var cfgPath string
-	if opts.Scope == "global" {
+	if ide.ID == "zed" {
+		// Zed keeps both features in one settings file, including under
+		// RoamingAppData on Windows. Honor explicit staging homes, too.
+		profile, _ := FindAgent(ide.ID)
+		cfgPath = profile.ResolveMCPConfigPath(opts.Scope, opts.ProjectDir, opts.HomeDir)
+	} else if opts.Scope == "global" {
 		cfgPath = filepath.Join(opts.HomeDir, filepath.FromSlash(ide.GlobalFile))
 	} else {
 		cfgPath = filepath.Join(opts.ProjectDir, filepath.FromSlash(ide.ProjectFile))
 	}
 
+	if err := checkConfigDestination(cfgPath, opts); err != nil {
+		return nil, err
+	}
 	entryName := "blazium-" + strings.ToLower(agentPreset)
 	entryVal := map[string]any{
 		"command": opts.BlaziumCLIBin,
 		"args":    proxyArgs,
+	}
+	if ide.ID == "zed" {
+		entryVal["type"] = "custom"
 	}
 	if err := UpsertJSONEntry(cfgPath, ide.RootKey, entryName, entryVal); err != nil {
 		return nil, err

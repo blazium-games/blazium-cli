@@ -2,8 +2,11 @@ package skill
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -44,9 +47,52 @@ func TestPublishedPackCatalogs(t *testing.T) {
 				if artifact.File == "" || artifact.Size <= 0 || len(artifact.SHA256) != 64 {
 					t.Fatalf("%s: no complete %s archive", pack.ManifestURL, host)
 				}
+				// A valid manifest may still point at an unpublished archive.
+				// Check the versioned object without downloading or installing it.
+				archive, err := packArchiveURL(pack.ManifestURL, manifest.Latest, artifact.File)
+				if err != nil {
+					t.Fatal(err)
+				}
+				head, err := client.Head(archive)
+				if err != nil {
+					t.Fatal(err)
+				}
+				head.Body.Close()
+				if head.StatusCode != http.StatusOK || head.ContentLength != int64(artifact.Size) {
+					t.Fatalf("%s: %s, got %d bytes, expected %d", archive, head.Status, head.ContentLength, artifact.Size)
+				}
+				t.Logf("%s: %d bytes", archive, head.ContentLength)
 			}
 			t.Log(pack.ManifestURL, manifest.Latest)
 		})
+	}
+}
+
+func packArchiveURL(catalog, version, file string) (string, error) {
+	base, err := url.Parse(catalog)
+	if err != nil {
+		return "", err
+	}
+	for _, part := range []string{version, file} {
+		if part == "" || part == "." || part == ".." || path.Base(part) != part || strings.ContainsAny(part, "\\%?#") {
+			return "", fmt.Errorf("invalid archive path component %q", part)
+		}
+	}
+	return base.JoinPath("..", version, file).String(), nil
+}
+
+func TestPackArchiveURL(t *testing.T) {
+	got, err := packArchiveURL("https://cdn.example.org/packs/index.json", "1.2.3", "pack.zip")
+	if err != nil || got != "https://cdn.example.org/packs/1.2.3/pack.zip" {
+		t.Fatal(got, err)
+	}
+	for _, invalid := range []string{"", "..", "/other", "../elsewhere", "%2f", "file?param", "pack\\part"} {
+		if _, err := packArchiveURL(EngineSkillsManifestURL, invalid, "pack.zip"); err == nil {
+			t.Fatal(invalid)
+		}
+		if _, err := packArchiveURL(EngineSkillsManifestURL, "1.2.3", invalid); err == nil {
+			t.Fatal(invalid)
+		}
 	}
 }
 

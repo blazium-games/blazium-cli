@@ -240,7 +240,7 @@ func newRunCommand(use string, opts Options) *cobra.Command {
 		},
 	}
 
-	cmd.Flags().StringVar(&preset, "preset", "claude", "ACP agent preset: claude, codex, opencode, gemini, custom")
+	cmd.Flags().StringVar(&preset, "preset", "claude", "ACP agent preset: "+presetNames())
 	cmd.Flags().StringVar(&customCmd, "command", "", "Custom ACP agent binary (overrides --preset)")
 	cmd.Flags().StringSliceVar(&customArgs, "args", nil, "Extra arguments passed to the ACP agent")
 	cmd.Flags().StringVar(&cwd, "cwd", "", "Workspace root directory")
