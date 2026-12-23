@@ -219,6 +219,8 @@ func newAPICommand(opts Options) *cobra.Command {
 			if !ok {
 				if err := client.EnsureConnected(cmd.Context()); err == nil {
 					info, ok = client.Catalog.Inspect(args[0])
+				} else if isAccessError(err) {
+					return err
 				}
 			}
 			if !ok {

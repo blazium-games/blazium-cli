@@ -154,6 +154,24 @@ func NewMCPClient(cfg ClientConfig) *MCPClient {
 	}
 }
 
+// MCPAccessError distinguishes an editor that answered from a missing instance.
+// Never include the response body, address or session credentials in this error.
+type MCPAccessError struct {
+	Status int
+}
+
+func (e *MCPAccessError) Error() string {
+	if e.Status == http.StatusUnauthorized {
+		return "denied: editor MCP returned HTTP 401. Check the current editor token in your client’s private settings."
+	}
+	return "denied: editor MCP returned HTTP 403. Check access for this editor session."
+}
+
+func isAccessError(err error) bool {
+	var access *MCPAccessError
+	return errors.As(err, &access)
+}
+
 // EnsureConnected lazily initializes the MCP HTTP session and refreshes the tool catalog.
 func (c *MCPClient) EnsureConnected(ctx context.Context) error {
 	c.mu.Lock()
@@ -171,16 +189,19 @@ func (c *MCPClient) EnsureConnected(ctx context.Context) error {
 			"version": "1.0.0",
 		},
 	}); err != nil {
+		if isAccessError(err) {
+			return err
+		}
 		return fmt.Errorf("no_instance: failed to connect to Blazium MCP at %s: %w", c.Cfg.Endpoint, err)
 	}
-	_ = c.rpcNotify(ctx, "notifications/initialized", map[string]any{})
+	if err := c.rpcNotify(ctx, "notifications/initialized", map[string]any{}); isAccessError(err) {
+		return err
+	}
 
-	if err := c.RefreshCatalog(ctx); err != nil {
-		// Keep initialized true even if catalog refresh fails once; fallback cache still works.
-		c.mu.Lock()
-		c.initialized = true
-		c.mu.Unlock()
-		return nil
+	// Keep offline catalog fallback for transient failures. An explicit denial
+	// must reach the caller before attempting any tool.
+	if err := c.RefreshCatalog(ctx); isAccessError(err) {
+		return err
 	}
 
 	c.mu.Lock()
@@ -338,6 +359,17 @@ func (c *MCPClient) parseToolCallResult(res map[string]any) *CallResult {
 	return out
 }
 
+func (c *MCPClient) checkAccess(status int) error {
+	if status != http.StatusUnauthorized && status != http.StatusForbidden {
+		return nil
+	}
+	c.mu.Lock()
+	c.initialized = false
+	c.sessionID = ""
+	c.mu.Unlock()
+	return &MCPAccessError{Status: status}
+}
+
 func (c *MCPClient) rpcCall(ctx context.Context, method string, params map[string]any) (map[string]any, error) {
 	id := c.reqID.Add(1)
 	payload := map[string]any{
@@ -380,6 +412,9 @@ func (c *MCPClient) rpcCall(ctx context.Context, method string, params map[strin
 		return nil, err
 	}
 	defer resp.Body.Close()
+	if err := c.checkAccess(resp.StatusCode); err != nil {
+		return nil, err
+	}
 
 	if sid := resp.Header.Get("Mcp-Session-Id"); sid != "" {
 		c.mu.Lock()
@@ -454,7 +489,7 @@ func (c *MCPClient) rpcNotify(ctx context.Context, method string, params map[str
 		return err
 	}
 	_ = resp.Body.Close()
-	return nil
+	return c.checkAccess(resp.StatusCode)
 }
 
 func (c *MCPClient) sendCancelledNotification(requestID int64, reason string) {
