@@ -45,6 +45,11 @@ func configureServer(client AgentTarget, path, transport, address, binary string
 	}
 	if client.MCPFormat == FormatTOML {
 		body := []string{fmt.Sprintf("command = %q", binary), `args = ["mcp"]`}
+		if client.ID == "codex" && transport == "stdio" && address == EngineJustAMCPEndpoint {
+			// Codex filters the environment of local MCP servers. Keep
+			// editor settings out of profiles set up for other addresses.
+			body = append(body, `env_vars = ["BLAZIUM_MCP_URL", "BLAZIUM_MCP_TOKEN"]`)
+		}
 		if transport == "http" {
 			body = []string{fmt.Sprintf("url = %q", address)}
 			if client.ID == "codex" && address == EngineJustAMCPEndpoint {
