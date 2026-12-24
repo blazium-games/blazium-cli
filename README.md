@@ -94,7 +94,9 @@ blazium-cli doctor --json
 
 By default the client starts `blazium-cli mcp` over stdio. For Codex at the default editor address, setup adds the names `BLAZIUM_MCP_URL` and `BLAZIUM_MCP_TOKEN` to [env_vars](https://developers.openai.com/codex/mcp/). Their values stay out of the generated file. Set the token in the environment that launches Codex. Leave the URL unset for the default local editor. If you use a different address, check that it points to your own editor before setting the token.
 
-If Codex lists the tools but search returns 401, rerun `mcp-setup` for the scope you used, restart Codex and ask it to read the project name. Save any custom changes to the Blazium entry before running setup again.
+Claude Code (project file), Copilot CLI, Gemini CLI, Hermes, OpenClaw and Roo Code get references to the same two names in the server's `env`, because most of these clients hide variables from local servers unless the entry asks for them.
+
+If Codex, Copilot CLI, Gemini CLI, Hermes, OpenClaw or Roo Code lists the tools but search returns 401, rerun `mcp-setup` for the scope you used, restart the client and ask it to read the project name. Save any custom changes to the Blazium entry before running setup again.
 
 For a direct HTTP connection, use `--transport http` and configure the editor bearer token in private client settings. Codex reads `BLAZIUM_MCP_TOKEN` for the default editor address.
 
