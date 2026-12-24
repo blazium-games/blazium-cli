@@ -521,6 +521,36 @@ func InstallAgent(agentID string, opts InstallOptions) ([]AgentStatus, error) {
 	return results, nil
 }
 
+// retiredSkillDirs lists folders an earlier CLI installed into for a client that
+// now uses another one, so skill remove still finds those copies.
+func retiredSkillDirs(id, scope, root string) []string {
+	switch {
+	case id == "kiro":
+		return []string{filepath.Join(root, ".agents", "skills", "blazium")}
+	case id == "devin" && scope == "global":
+		return []string{filepath.Join(root, ".devin", "skills", "blazium")}
+	}
+	return nil
+}
+
+func removePack(root, dir, id string) (bool, error) {
+	if err := ensureNoSymlinkInChain(root, dir); err != nil {
+		return false, err
+	}
+	if manifest, err := readInstalled(dir); err == nil && slices.Contains(manifest.Owners, id) {
+		for _, name := range manifest.Includes {
+			folder := filepath.Join(filepath.Dir(dir), name)
+			if err := ensureNoSymlinkInChain(root, folder); err != nil {
+				return false, err
+			}
+			if _, err := removeSkill(folder, id); err != nil {
+				return false, err
+			}
+		}
+	}
+	return removeSkill(dir, id)
+}
+
 // RemoveAgent deletes installed Blazium skill directories safely within the scope root.
 func RemoveAgent(agentID string, opts InstallOptions) ([]map[string]any, error) {
 	if err := opts.normalize(); err != nil {
@@ -538,23 +568,20 @@ func RemoveAgent(agentID string, opts InstallOptions) ([]map[string]any, error) 
 	out := make([]map[string]any, 0, len(targets))
 	for _, ag := range targets {
 		destDir := ag.ResolveSkillDir(opts.Scope, opts.ProjectDir, opts.HomeDir)
-		if err := ensureNoSymlinkInChain(baseRoot, destDir); err != nil {
-			return nil, err
-		}
-		if manifest, err := readInstalled(destDir); err == nil && slices.Contains(manifest.Owners, ag.ID) {
-			for _, name := range manifest.Includes {
-				folder := filepath.Join(filepath.Dir(destDir), name)
-				if err := ensureNoSymlinkInChain(baseRoot, folder); err != nil {
-					return nil, err
-				}
-				if _, err := removeSkill(folder, ag.ID); err != nil {
-					return nil, err
-				}
-			}
-		}
-		removed, err := removeSkill(destDir, ag.ID)
+		removed, err := removePack(baseRoot, destDir, ag.ID)
 		if err != nil {
 			return nil, err
+		}
+		for _, dir := range retiredSkillDirs(ag.ID, opts.Scope, baseRoot) {
+			// Leave a folder that this agent's install did not create.
+			if manifest, err := readInstalled(dir); err != nil || !slices.Contains(manifest.Owners, ag.ID) {
+				continue
+			}
+			found, err := removePack(baseRoot, dir, ag.ID)
+			if err != nil {
+				return nil, err
+			}
+			removed = removed || found
 		}
 		out = append(out, map[string]any{
 			"id":        ag.ID,

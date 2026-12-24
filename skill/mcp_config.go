@@ -59,6 +59,11 @@ func configureServer(client AgentTarget, path, transport, address, binary string
 		return UpsertTOMLSection(path, client.MCPRootKey+".blazium", body)
 	}
 	entry := serverEntry(client.MCPShape, transport, address, binary)
+	if transport == "stdio" && address == EngineJustAMCPEndpoint {
+		if env := editorEnv(client.ID, path); env != nil {
+			entry["env"] = env
+		}
+	}
 	// The shared project file is also read by Claude Code. Only use the
 	// Copilot-specific local type in its private configuration.
 	if client.ID == "copilot" && transport == "stdio" && filepath.Base(path) == ".mcp.json" {
@@ -75,6 +80,36 @@ func configureServer(client AgentTarget, path, transport, address, binary string
 		return err
 	}
 	return UpsertJSONEntry(path, client.MCPRootKey, "blazium", entry)
+}
+
+// editorEnv references the two editor variables for clients that start local
+// servers with a filtered environment. Without it the bridge starts, lists its
+// tools and then gets HTTP 401 from the editor. Only references are written,
+// never values. Codex has its own env_vars list. The bridge ignores a reference
+// that a client left unexpanded, see remote.ClearUnexpandedEditorEnv.
+func editorEnv(id, path string) map[string]string {
+	format := ""
+	switch id {
+	case "gemini", "hermes":
+		format = "${%s}"
+	case "roo":
+		format = "${env:%s}"
+	case "copilot", "openclaw":
+		format = "${%s:-}"
+	case "claude":
+		// Claude Code passes its environment on, but shares this file with Copilot CLI.
+		if filepath.Base(path) == ".mcp.json" {
+			format = "${%s:-}"
+		}
+	}
+	if format == "" {
+		return nil
+	}
+	env := map[string]string{}
+	for _, name := range []string{"BLAZIUM_MCP_URL", "BLAZIUM_MCP_TOKEN"} {
+		env[name] = fmt.Sprintf(format, name)
+	}
+	return env
 }
 
 func serverEntry(shape, transport, address, binary string) map[string]any {

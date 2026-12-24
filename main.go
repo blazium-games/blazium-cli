@@ -30,6 +30,7 @@ var CLIBUILD string
 var DEFAULTBUILD string
 
 func main() {
+	remote.ClearUnexpandedEditorEnv()
 	var format string
 	var quiet bool
 	var jsonFlag bool
