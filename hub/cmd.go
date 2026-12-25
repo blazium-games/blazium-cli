@@ -58,7 +58,7 @@ func AddCommands(root *cobra.Command, opts Options) {
 	const crashReporterFlagHelp = "Blazium Crash Reporter executable (omitted: Hub sidecar under BLAZIUM if present)"
 	launchFlags := func(cmd *cobra.Command) {
 		cmd.Flags().StringVar(&crashReporter, "crash-reporter", "", crashReporterFlagHelp)
-		cmd.Flags().BoolVar(&noCrashReporter, "no-crash-reporter", false, "Do not attach Blazium Crash Reporter (overrides --crash-reporter and the Hub default)")
+		cmd.Flags().BoolVar(&noCrashReporter, "no-crash-reporter", false, "Do not attach Blazium Crash Reporter, and switch crash reports off in the editor (overrides --crash-reporter and the Hub default)")
 		cmd.Flags().StringVar(&analytics, "analytics", "", "Editor analytics consent: accepted|declined (omitted: editor keeps its own setting)")
 		cmd.Flags().StringVar(&analyticsMode, "analytics-mode", "", "Editor analytics mode: anonymous|identified")
 		cmd.Flags().BoolVar(&headless, "headless", false, "Launch editor with --headless for CI or scripted MCP sessions")

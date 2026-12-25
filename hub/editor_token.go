@@ -41,14 +41,18 @@ func readerContains(r io.Reader, want []byte) bool {
 	}
 }
 
-// environWithToken returns env with the token set, replacing an inherited one.
-func environWithToken(env []string, token string) []string {
+// CrashReportsEnv switches crash reports of an editor on or off. The editor hands
+// it to a game that is started with Play.
+const CrashReportsEnv = "BLAZIUM_CRASH_REPORTER_ENABLED"
+
+// environWith returns env with name set, replacing an inherited value.
+func environWith(env []string, name, value string) []string {
 	out := make([]string, 0, len(env)+1)
 	for _, kv := range env {
-		name, _, _ := strings.Cut(kv, "=")
-		if !strings.EqualFold(name, EditorTokenEnv) {
+		key, _, _ := strings.Cut(kv, "=")
+		if !strings.EqualFold(key, name) {
 			out = append(out, kv)
 		}
 	}
-	return append(out, EditorTokenEnv+"="+token)
+	return append(out, name+"="+value)
 }

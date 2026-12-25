@@ -279,7 +279,7 @@ func LaunchEditor(opts LaunchOptions) (LaunchResult, error) {
 	}
 	args = AppendAnalyticsArgs(args, opts.AnalyticsConsent, opts.AnalyticsMode)
 	args = appendExtraLaunchArgs(args, opts.RenderingDriver, opts.ExtraArgs)
-	pid, err := startEditorProcess(opts.EditorPath, args, envToken)
+	pid, err := startEditorProcess(opts.EditorPath, args, envToken, opts.SkipCrashReporter)
 	if err != nil {
 		return LaunchResult{}, err
 	}
@@ -378,7 +378,7 @@ func launchProjectManager(opts LaunchOptions) (LaunchResult, error) {
 }
 
 func startDetached(opts LaunchOptions, args []string, mode string) (LaunchResult, error) {
-	pid, err := startEditorProcess(opts.EditorPath, args, "")
+	pid, err := startEditorProcess(opts.EditorPath, args, "", opts.SkipCrashReporter)
 	if err != nil {
 		return LaunchResult{}, err
 	}
@@ -407,7 +407,23 @@ func editorOutput(stream *os.File) io.Writer {
 	return stream
 }
 
-func startEditorProcess(editorPath string, args []string, envToken string) (int, error) {
+// editorEnviron returns nil when the editor inherits everything unchanged. An app
+// that macOS starts through "open" gets none of this.
+func editorEnviron(env []string, token string, skipCrashReports bool) []string {
+	var out []string
+	if token != "" {
+		out = environWith(env, EditorTokenEnv, token)
+	}
+	if skipCrashReports {
+		if out == nil {
+			out = env
+		}
+		out = environWith(out, CrashReportsEnv, "0")
+	}
+	return out
+}
+
+func startEditorProcess(editorPath string, args []string, envToken string, skipCrashReports bool) (int, error) {
 	var cmd *exec.Cmd
 	if strings.HasSuffix(strings.ToLower(editorPath), ".app") {
 		openArgs := []string{"-a", editorPath, "--args"}
@@ -416,9 +432,7 @@ func startEditorProcess(editorPath string, args []string, envToken string) (int,
 	} else {
 		cmd = exec.Command(editorPath, args...)
 	}
-	if envToken != "" {
-		cmd.Env = environWithToken(os.Environ(), envToken)
-	}
+	cmd.Env = editorEnviron(os.Environ(), envToken, skipCrashReports)
 	cmd.Stdout = editorOutput(os.Stdout)
 	cmd.Stderr = editorOutput(os.Stderr)
 	if err := cmd.Start(); err != nil {
