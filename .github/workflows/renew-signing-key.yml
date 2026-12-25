@@ -1,0 +1,76 @@
+name: Renew the signing key
+
+# Renames the GPG key that signs our Linux files to "Blazium Games" and gives it a new end date.
+# The private key stays in the job. Only the public part leaves it, as an artifact.
+# Start it by hand. Leave "publish" off for a trial run.
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Send the new public part to keyserver.ubuntu.com (cannot be undone)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  renew:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      KEY: 51225FA529ADD3098CE3C28C293B6FE25711B28E
+      NAME: Blazium Games <randolph@divine.games>
+      EXPIRES: "20290107T000000"
+    steps:
+      - name: Import the key and check that it is the right one
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$GPG_PRIVATE_KEY" | gpg --batch --quiet --import
+          first=$(gpg --batch --with-colons --list-secret-keys "$KEY" | grep -m1 '^sec:')
+          if [ "$(cut -d: -f15 <<<"$first")" = "#" ]; then
+            echo "::error::The secret holds only the subkeys. The main key is needed to rename it."
+            exit 1
+          fi
+
+      - name: Rename and extend it
+        run: |
+          set -euo pipefail
+          old=$(gpg --batch --with-colons --list-keys "$KEY" | awk -F: '$1=="uid" && $2!="r" {print $10}')
+          grep -qxF "$NAME" <<<"$old" || gpg --batch --quick-add-uid "$KEY" "$NAME"
+          gpg --batch --quick-set-primary-uid "$KEY" "$NAME"
+          while IFS= read -r uid; do
+            [ "$uid" = "$NAME" ] || gpg --batch --quick-revoke-uid "$KEY" "$uid"
+          done <<<"$old"
+          gpg --batch --quick-set-expire "$KEY" "$EXPIRES"
+          gpg --batch --quick-set-expire "$KEY" "$EXPIRES" '*'
+          gpg --batch --armor --output blazium-signing-key.asc --export "$KEY"
+          if grep -q 'PRIVATE KEY' blazium-signing-key.asc; then rm blazium-signing-key.asc; exit 1; fi
+
+      - name: Check that the old private copy signs in 2028 once it knows the new public part
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          signer=$(mktemp -d) reader=$(mktemp -d)
+          printf '%s\n' "$GPG_PRIVATE_KEY" | gpg --homedir "$signer" --batch --quiet --import
+          gpg --homedir "$signer" --batch --quiet --import blazium-signing-key.asc
+          gpg --homedir "$reader" --batch --quiet --import blazium-signing-key.asc
+          echo test > file.txt
+          gpg --homedir "$signer" --batch --faked-system-time 20280101T000000 --local-user "$KEY" --detach-sign file.txt
+          gpg --homedir "$reader" --batch --faked-system-time 20280102T000000 --status-fd 1 --verify file.txt.sig file.txt | grep GOODSIG
+          gpg --homedir "$reader" --list-keys
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blazium-signing-key-public
+          path: blazium-signing-key.asc
+
+      - name: Publish the public part
+        if: ${{ inputs.publish }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --retry 3 --data-urlencode "keytext@blazium-signing-key.asc" https://keyserver.ubuntu.com/pks/add
