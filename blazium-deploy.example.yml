@@ -36,6 +36,29 @@ poki:
 sidequest:
   webhook: ${BLAZIUM_SIDEQUEST_WEBHOOK}
 
+app_store:
+  app_id: "1234567890"
+  key: ${BLAZIUM_APP_STORE_KEY}
+  key_id: ${BLAZIUM_APP_STORE_KEY_ID}
+  issuer_id: ${BLAZIUM_APP_STORE_ISSUER_ID}
+
+microsoft_store:
+  app_id: 9NBLGGH4R315
+
+galaxy_store:
+  content_id: "000012345678"
+  account: ${BLAZIUM_GALAXY_STORE_ACCOUNT}
+  key: ${BLAZIUM_GALAXY_STORE_KEY}
+
+appgallery:
+  app_id: "123456789"
+  service_account: ${BLAZIUM_APPGALLERY_SERVICE_ACCOUNT}
+
+amazon:
+  app_id: com.example.game
+  client_id: ${BLAZIUM_AMAZON_CLIENT_ID}
+  client_secret: ${BLAZIUM_AMAZON_CLIENT_SECRET}
+
 games:
   access_token: ${BLAZIUM_ACCESS_TOKEN}
   secret_key: ${BLAZIUM_SECRET_KEY}

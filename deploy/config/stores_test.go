@@ -29,6 +29,23 @@ func TestStoreSettings(t *testing.T) {
 	if shown := fmt.Sprint(cfg.Redacted()); strings.Contains(shown, "secret-") {
 		t.Fatal(shown)
 	}
+	secrets := map[string]*string{}
+	env := func(name string, get func(*Config) *string) {
+		t.Setenv(name, "secret-"+name)
+		secrets[name] = get(FromEnv())
+	}
+	env("BLAZIUM_APP_STORE_KEY", func(c *Config) *string { return &c.Stores.AppStore.Key })
+	env("BLAZIUM_GALAXY_STORE_KEY", func(c *Config) *string { return &c.Stores.Galaxy.Key })
+	env("BLAZIUM_APPGALLERY_SERVICE_ACCOUNT", func(c *Config) *string { return &c.Stores.AppGallery.ServiceAccount })
+	env("BLAZIUM_AMAZON_CLIENT_SECRET", func(c *Config) *string { return &c.Stores.Amazon.ClientSecret })
+	for name, got := range secrets {
+		if *got != "secret-"+name {
+			t.Errorf("%s is not read", name)
+		}
+	}
+	if shown := fmt.Sprint(FromEnv().Redacted()); strings.Contains(shown, "secret-") {
+		t.Fatal(shown)
+	}
 	if FromEnv().Stores.GooglePlay.ServiceAccount != "secret-three" {
 		t.Fatal("a project without a file does not read the environment")
 	}

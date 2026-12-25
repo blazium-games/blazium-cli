@@ -79,6 +79,29 @@ type StoresConfig struct {
 	SideQuest struct {
 		Webhook string `yaml:"webhook"`
 	} `yaml:"sidequest"`
+	AppStore struct {
+		AppID    string `yaml:"app_id"`
+		Key      string `yaml:"key"`
+		KeyID    string `yaml:"key_id"`
+		IssuerID string `yaml:"issuer_id"`
+	} `yaml:"app_store"`
+	Microsoft struct {
+		AppID string `yaml:"app_id"`
+	} `yaml:"microsoft_store"`
+	Galaxy struct {
+		ContentID string `yaml:"content_id"`
+		Account   string `yaml:"account"`
+		Key       string `yaml:"key"`
+	} `yaml:"galaxy_store"`
+	AppGallery struct {
+		AppID          string `yaml:"app_id"`
+		ServiceAccount string `yaml:"service_account"`
+	} `yaml:"appgallery"`
+	Amazon struct {
+		AppID        string `yaml:"app_id"`
+		ClientID     string `yaml:"client_id"`
+		ClientSecret string `yaml:"client_secret"`
+	} `yaml:"amazon"`
 }
 
 type GamesConfig struct {
@@ -201,6 +224,19 @@ func applyEnvDefaults(cfg *Config, names *[]string) {
 	set(&cfg.Stores.Meta.AppSecret, "BLAZIUM_META_APP_SECRET")
 	set(&cfg.Stores.Poki.Game, "BLAZIUM_POKI_GAME_ID")
 	set(&cfg.Stores.SideQuest.Webhook, "BLAZIUM_SIDEQUEST_WEBHOOK")
+	set(&cfg.Stores.AppStore.AppID, "BLAZIUM_APP_STORE_APP_ID")
+	set(&cfg.Stores.AppStore.Key, "BLAZIUM_APP_STORE_KEY")
+	set(&cfg.Stores.AppStore.KeyID, "BLAZIUM_APP_STORE_KEY_ID")
+	set(&cfg.Stores.AppStore.IssuerID, "BLAZIUM_APP_STORE_ISSUER_ID")
+	set(&cfg.Stores.Microsoft.AppID, "BLAZIUM_MICROSOFT_STORE_APP_ID")
+	set(&cfg.Stores.Galaxy.ContentID, "BLAZIUM_GALAXY_STORE_CONTENT_ID")
+	set(&cfg.Stores.Galaxy.Account, "BLAZIUM_GALAXY_STORE_ACCOUNT")
+	set(&cfg.Stores.Galaxy.Key, "BLAZIUM_GALAXY_STORE_KEY")
+	set(&cfg.Stores.AppGallery.AppID, "BLAZIUM_APPGALLERY_APP_ID")
+	set(&cfg.Stores.AppGallery.ServiceAccount, "BLAZIUM_APPGALLERY_SERVICE_ACCOUNT")
+	set(&cfg.Stores.Amazon.AppID, "BLAZIUM_AMAZON_APP_ID")
+	set(&cfg.Stores.Amazon.ClientID, "BLAZIUM_AMAZON_CLIENT_ID")
+	set(&cfg.Stores.Amazon.ClientSecret, "BLAZIUM_AMAZON_CLIENT_SECRET")
 }
 
 // FirstNonEmpty returns the first non-empty string.
@@ -293,6 +329,27 @@ func (c *Config) Redacted() map[string]any {
 		},
 		"poki":      map[string]any{"game": c.Stores.Poki.Game},
 		"sidequest": map[string]any{"webhook": redactIfSet(c.Stores.SideQuest.Webhook)},
+		"app_store": map[string]any{
+			"app_id":    c.Stores.AppStore.AppID,
+			"key":       redactIfSet(c.Stores.AppStore.Key),
+			"key_id":    redactIfSet(c.Stores.AppStore.KeyID),
+			"issuer_id": redactIfSet(c.Stores.AppStore.IssuerID),
+		},
+		"microsoft_store": map[string]any{"app_id": c.Stores.Microsoft.AppID},
+		"galaxy_store": map[string]any{
+			"content_id": c.Stores.Galaxy.ContentID,
+			"account":    redactIfSet(c.Stores.Galaxy.Account),
+			"key":        redactIfSet(c.Stores.Galaxy.Key),
+		},
+		"appgallery": map[string]any{
+			"app_id":          c.Stores.AppGallery.AppID,
+			"service_account": redactIfSet(c.Stores.AppGallery.ServiceAccount),
+		},
+		"amazon": map[string]any{
+			"app_id":        c.Stores.Amazon.AppID,
+			"client_id":     redactIfSet(c.Stores.Amazon.ClientID),
+			"client_secret": redactIfSet(c.Stores.Amazon.ClientSecret),
+		},
 	}
 }
 
@@ -330,6 +387,20 @@ var knownEnvNames = []string{
 	"BLAZIUM_POKI_GAME_ID",
 	"BLAZIUM_POKI_CLI",
 	"BLAZIUM_SIDEQUEST_WEBHOOK",
+	"BLAZIUM_APP_STORE_APP_ID",
+	"BLAZIUM_APP_STORE_KEY",
+	"BLAZIUM_APP_STORE_KEY_ID",
+	"BLAZIUM_APP_STORE_ISSUER_ID",
+	"BLAZIUM_MICROSOFT_STORE_APP_ID",
+	"BLAZIUM_MSSTORE_CLI",
+	"BLAZIUM_GALAXY_STORE_CONTENT_ID",
+	"BLAZIUM_GALAXY_STORE_ACCOUNT",
+	"BLAZIUM_GALAXY_STORE_KEY",
+	"BLAZIUM_APPGALLERY_APP_ID",
+	"BLAZIUM_APPGALLERY_SERVICE_ACCOUNT",
+	"BLAZIUM_AMAZON_APP_ID",
+	"BLAZIUM_AMAZON_CLIENT_ID",
+	"BLAZIUM_AMAZON_CLIENT_SECRET",
 	"BUTLER_API_KEY",
 	"BUTLER_STEAM_REFRESH_TOKEN",
 	"BUTLER_STEAM_ACCOUNT_NAME",

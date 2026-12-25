@@ -400,6 +400,12 @@ blazium-cli deploy google-play upload game.aab --package com.example.game --dry-
 blazium-cli deploy meta upload game.apk --app-id ID --channel alpha --age-group TEENS_AND_ADULTS
 blazium-cli deploy poki upload ./build --game GAME_ID --wait
 blazium-cli deploy sidequest notify --version-code 12 --url https://example.com/game.apk
+blazium-cli deploy app-store upload game.ipa --app-id 1234567890 --wait
+blazium-cli deploy app-store upload game.pkg --app-id 1234567890 --version 1.2.0 --build 34
+blazium-cli deploy microsoft-store upload game.msix --app-id 9NBLGGH4R315
+blazium-cli deploy galaxy-store upload game.apk --content-id 000012345678
+blazium-cli deploy appgallery upload game.aab --app-id 123456789
+blazium-cli deploy amazon upload game.apk --app-id com.example.game
 ```
 
 | Store | What it uses | What you need first |
@@ -408,6 +414,13 @@ blazium-cli deploy sidequest notify --version-code 12 --url https://example.com/
 | Meta Horizon Store | Meta's [ovr-platform-util](https://developers.meta.com/vr/resources/publish-reference-platform-command-line-utility/), from `PATH` or `BLAZIUM_OVR_PLATFORM_UTIL`. The channel `store` needs `--production` | The app in Meta's dashboard, and `BLAZIUM_META_APP_SECRET` |
 | Poki | Poki's [official CLI](https://github.com/poki/poki-cli) in a fixed version through `npx`, or your own with `BLAZIUM_POKI_CLI`. It creates a version and does not make it live | Node.js 20.7 or newer, a game that Poki accepted, and one sign-in in a browser: `npx @poki/cli@0.3.0 auth login` |
 | SideQuest | The [version webhook](https://sidequestvr.com/github-releases). It does not upload a file, `--url` says where the APK is. SideQuest then replaces the APK address of the listing | A listing, and `BLAZIUM_SIDEQUEST_WEBHOOK` with the release webhook address from App Studio |
+| App Store, Mac App Store | The [App Store Connect API](https://developer.apple.com/documentation/appstoreconnectapi/build-uploads). The build goes to TestFlight. You send the version to review in App Store Connect. Runs on every system, but signing the build needs a Mac | The app in App Store Connect, a signed `.ipa` or `.pkg`, and an API key: `BLAZIUM_APP_STORE_KEY` with the `.p8` text or its path, `BLAZIUM_APP_STORE_KEY_ID`, and `BLAZIUM_APP_STORE_ISSUER_ID` for a team key |
+| Microsoft Store | Microsoft's [msstore](https://learn.microsoft.com/windows/apps/publish/msstore-dev-cli/overview), from `PATH` or `BLAZIUM_MSSTORE_CLI`. It replaces a draft that is open | The first submission made by hand in Partner Center, an MSIX package, and one `msstore reconfigure` |
+| Samsung Galaxy Store | The [Content Publish API](https://developer.samsung.com/galaxy-store/galaxy-store-developer-api/content-publish-api.html). The new build goes to the same devices as the newest one | The app in Seller Portal, and a service account: `BLAZIUM_GALAXY_STORE_ACCOUNT` and `BLAZIUM_GALAXY_STORE_KEY` with the private key or its path |
+| Huawei AppGallery | The [Publishing API](https://developer.huawei.com/consumer/en/doc/AppGallery-connect-References/agcapi-app-file-info-0000001111685202). `--submit` waits some minutes, because Huawei reads the package first | The app in AppGallery Connect with its countries set, and `BLAZIUM_APPGALLERY_SERVICE_ACCOUNT` with the JSON of a service account or its path |
+| Amazon Appstore | The [App Submission API](https://developer.amazon.com/docs/app-submission-api/overview.html), APK only. An upcoming version that is already open is used only with `--use-open` | A live app, and a security profile: `BLAZIUM_AMAZON_CLIENT_ID` and `BLAZIUM_AMAZON_CLIENT_SECRET` |
+
+The Microsoft, Samsung, Huawei and Amazon commands leave a draft. `--submit` sends it to review.
 
 `--dry-run` checks your files and settings and shows the plan. It contacts no store and starts no tool.
 
@@ -417,6 +430,7 @@ Security:
 
 - steam-sync refresh tokens are full Steam account access; `deploy itch steam-logout` deletes local creds.
 - Meta's tool takes the app secret only as an argument, so other users of the same computer can see it while the upload runs. Use a computer or runner of your own.
+- Store keys come only from the environment, or from `blazium-deploy.yml` through `${NAME}`. No command takes one as an argument, and none is printed.
 - Create a publisher Web API key just for the CLI; it is only used to list/authorize apps.
 - CI uses `BLAZIUM_STEAM_*` / `BLAZIUM_BUTLER_API_KEY`. Do not run `guard setup` on a runner.
 - Write down the Steam revocation code before Finalize. Losing it and the maFile can lock the builder account.
