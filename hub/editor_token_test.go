@@ -43,8 +43,18 @@ func TestBuildEditorArgsWithoutToken(t *testing.T) {
 }
 
 func TestEnvironWithToken(t *testing.T) {
-	got := environWithToken([]string{"A=1", EditorTokenEnv + "=old", "B=2"}, "new")
+	got := editorEnviron([]string{"A=1", EditorTokenEnv + "=old", "B=2"}, "new", false)
 	if strings.Join(got, " ") != "A=1 B=2 "+EditorTokenEnv+"=new" {
+		t.Errorf("env = %v", got)
+	}
+}
+
+func TestNoCrashReporterReachesTheEditor(t *testing.T) {
+	if got := editorEnviron([]string{"A=1"}, "", false); got != nil {
+		t.Errorf("env = %v, want the inherited one", got)
+	}
+	got := editorEnviron([]string{"A=1", CrashReportsEnv + "=1"}, "tok", true)
+	if strings.Join(got, " ") != "A=1 "+EditorTokenEnv+"=tok "+CrashReportsEnv+"=0" {
 		t.Errorf("env = %v", got)
 	}
 }
