@@ -19,6 +19,23 @@ itch:
       target: user/game
       branch: ${BLAZIUM_STEAM_BRANCH:-public}
 
+google_play:
+  package: com.example.game
+  service_account: ${BLAZIUM_GOOGLE_PLAY_SERVICE_ACCOUNT}
+  track: internal
+
+meta:
+  app_id: "1234567890"
+  app_secret: ${BLAZIUM_META_APP_SECRET}
+  channel: alpha
+  age_group: TEENS_AND_ADULTS
+
+poki:
+  game: your-game-id
+
+sidequest:
+  webhook: ${BLAZIUM_SIDEQUEST_WEBHOOK}
+
 games:
   access_token: ${BLAZIUM_ACCESS_TOKEN}
   secret_key: ${BLAZIUM_SECRET_KEY}

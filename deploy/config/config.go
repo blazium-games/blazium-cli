@@ -15,11 +15,12 @@ var FileNames = []string{"blazium-deploy.yml", "blazium-deploy.yaml"}
 
 // Config is the project deploy YAML after expansion.
 type Config struct {
-	Steam    SteamConfig `yaml:"steam"`
-	Itch     ItchConfig  `yaml:"itch"`
-	Games    GamesConfig `yaml:"games"`
-	Path     string      `yaml:"-"`
-	envNames []string    `yaml:"-"`
+	Steam    SteamConfig  `yaml:"steam"`
+	Itch     ItchConfig   `yaml:"itch"`
+	Games    GamesConfig  `yaml:"games"`
+	Stores   StoresConfig `yaml:",inline"`
+	Path     string       `yaml:"-"`
+	envNames []string     `yaml:"-"`
 }
 
 type SteamConfig struct {
@@ -57,6 +58,27 @@ type SteamSyncItem struct {
 	Branch string            `yaml:"branch"`
 	Skip   []string          `yaml:"skip"`
 	Map    map[string]string `yaml:"map"`
+}
+
+// StoresConfig holds the stores that need only a few settings.
+type StoresConfig struct {
+	GooglePlay struct {
+		Package        string `yaml:"package"`
+		ServiceAccount string `yaml:"service_account"`
+		Track          string `yaml:"track"`
+	} `yaml:"google_play"`
+	Meta struct {
+		AppID     string `yaml:"app_id"`
+		AppSecret string `yaml:"app_secret"`
+		Channel   string `yaml:"channel"`
+		AgeGroup  string `yaml:"age_group"`
+	} `yaml:"meta"`
+	Poki struct {
+		Game string `yaml:"game"`
+	} `yaml:"poki"`
+	SideQuest struct {
+		Webhook string `yaml:"webhook"`
+	} `yaml:"sidequest"`
 }
 
 type GamesConfig struct {
@@ -134,6 +156,13 @@ func LoadOptional(start string) (*Config, error) {
 	return LoadFile(p)
 }
 
+// FromEnv returns the settings of a project without a deploy YAML.
+func FromEnv() *Config {
+	var cfg Config
+	applyEnvDefaults(&cfg, nil)
+	return &cfg
+}
+
 func applyEnvDefaults(cfg *Config, names *[]string) {
 	set := func(dst *string, env string) {
 		if strings.TrimSpace(*dst) != "" {
@@ -166,6 +195,12 @@ func applyEnvDefaults(cfg *Config, names *[]string) {
 	set(&cfg.Games.SecretKey, "BLAZIUM_SECRET_KEY")
 	set(&cfg.Games.APIURL, "BLAZIUM_API_URL")
 	set(&cfg.Games.UploadURL, "BLAZIUM_UPLOAD_URL")
+	set(&cfg.Stores.GooglePlay.Package, "BLAZIUM_GOOGLE_PLAY_PACKAGE")
+	set(&cfg.Stores.GooglePlay.ServiceAccount, "BLAZIUM_GOOGLE_PLAY_SERVICE_ACCOUNT")
+	set(&cfg.Stores.Meta.AppID, "BLAZIUM_META_APP_ID")
+	set(&cfg.Stores.Meta.AppSecret, "BLAZIUM_META_APP_SECRET")
+	set(&cfg.Stores.Poki.Game, "BLAZIUM_POKI_GAME_ID")
+	set(&cfg.Stores.SideQuest.Webhook, "BLAZIUM_SIDEQUEST_WEBHOOK")
 }
 
 // FirstNonEmpty returns the first non-empty string.
@@ -245,6 +280,19 @@ func (c *Config) Redacted() map[string]any {
 			"api_url":      c.Games.APIURL,
 			"upload_url":   c.Games.UploadURL,
 		},
+		"google_play": map[string]any{
+			"package":         c.Stores.GooglePlay.Package,
+			"service_account": redactIfSet(c.Stores.GooglePlay.ServiceAccount),
+			"track":           c.Stores.GooglePlay.Track,
+		},
+		"meta": map[string]any{
+			"app_id":     c.Stores.Meta.AppID,
+			"app_secret": redactIfSet(c.Stores.Meta.AppSecret),
+			"channel":    c.Stores.Meta.Channel,
+			"age_group":  c.Stores.Meta.AgeGroup,
+		},
+		"poki":      map[string]any{"game": c.Stores.Poki.Game},
+		"sidequest": map[string]any{"webhook": redactIfSet(c.Stores.SideQuest.Webhook)},
 	}
 }
 
@@ -274,6 +322,14 @@ var knownEnvNames = []string{
 	"BLAZIUM_SECRET_KEY",
 	"BLAZIUM_API_URL",
 	"BLAZIUM_UPLOAD_URL",
+	"BLAZIUM_GOOGLE_PLAY_PACKAGE",
+	"BLAZIUM_GOOGLE_PLAY_SERVICE_ACCOUNT",
+	"BLAZIUM_META_APP_ID",
+	"BLAZIUM_META_APP_SECRET",
+	"BLAZIUM_OVR_PLATFORM_UTIL",
+	"BLAZIUM_POKI_GAME_ID",
+	"BLAZIUM_POKI_CLI",
+	"BLAZIUM_SIDEQUEST_WEBHOOK",
 	"BUTLER_API_KEY",
 	"BUTLER_STEAM_REFRESH_TOKEN",
 	"BUTLER_STEAM_ACCOUNT_NAME",

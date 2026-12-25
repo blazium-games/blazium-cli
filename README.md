@@ -12,7 +12,7 @@
 
 # Blazium CLI
 
-`blazium-cli` is the command-line companion to the [Blazium Engine](https://blazium.app). It installs and switches editors, downloads project starters, keeps a list of your projects and opens each one in the right editor. It can also talk to an editor that is already running, so scripts, CI jobs and AI agents can do what you would otherwise do by hand. Steam and itch.io uploads are built in too.
+`blazium-cli` is the command-line companion to the [Blazium Engine](https://blazium.app). It installs and switches editors, downloads project starters, keeps a list of your projects and opens each one in the right editor. It can also talk to an editor that is already running, so scripts, CI jobs and AI agents can do what you would otherwise do by hand. Uploads to Steam, itch.io and other stores are built in too.
 
 It is free and open source under the MIT license, for Windows and Linux. The [Blazium Hub](https://blazium.app/download/hub) installer includes it.
 
@@ -108,9 +108,9 @@ The CLI installs named skill packs directly under the client's skills folder. Cl
 
 Blazium Games uses separate [hosted MCP servers](https://docs.blazium.games/docs/mcp) for store and player accounts. Sign in with OAuth. Never send an editor token to a hosted server.
 
-### Ship to Steam and itch.io
+### Ship to stores
 
-`blazium-cli deploy` uploads builds to Steam and itch.io. It reads an optional `blazium-deploy.yml` next to your game, so the same command works on your machine and in CI. Blazium Games uploads use [chauffeur](https://docs.blazium.games/docs/cli/), which `blazium-cli games` calls for you.
+`blazium-cli deploy` uploads builds to Steam, itch.io, Google Play, the Meta Horizon Store and Poki, and tells SideQuest about a new version. It reads an optional `blazium-deploy.yml` next to your game, so the same command works on your machine and in CI. Blazium Games uploads use [chauffeur](https://docs.blazium.games/docs/cli/), which `blazium-cli games` calls for you.
 
 ### Stay up to date
 
@@ -378,7 +378,7 @@ CLI prefs: `%APPDATA%\blazium\cli.json` / `~/.config/blazium/cli.json`.
 3. `.../details.json` (export template manager bundle)
 4. Blazium templates API `GET /api/v1/templates/{deploy_type}/{version}` on `https://blazium.app` (override base URL with `BLAZIUM_CEREBRO_URL`)
 
-### Deploy (Steam / itch.io)
+### Deploy (stores)
 
 Steam and itch.io deploys live in this CLI. Blazium Games uploads live in [chauffeur](https://docs.blazium.games/docs/cli/), not here. `blazium-toolchain steam setup` only pin-fetches steamcmd. itch.io push and steam-sync use [itchio/butler](https://github.com/itchio/butler) as a Go module (no broth download). Steam Guard is in-process (no steamguard-cli / node-steam-totp).
 
@@ -396,13 +396,27 @@ blazium-cli deploy itch login
 blazium-cli deploy itch push ./build --target user/game:windows
 blazium-cli deploy itch steam-sync --dry-run
 blazium-cli deploy itch steam-logout
+blazium-cli deploy google-play upload game.aab --package com.example.game --dry-run
+blazium-cli deploy meta upload game.apk --app-id ID --channel alpha --age-group TEENS_AND_ADULTS
+blazium-cli deploy poki upload ./build --game GAME_ID --wait
+blazium-cli deploy sidequest notify --version-code 12 --url https://example.com/game.apk
 ```
+
+| Store | What it uses | What you need first |
+|---|---|---|
+| Google Play | The [Play Developer API](https://developers.google.com/android-publisher). A release is a `draft` on the `internal` track unless you pass `--track` and `--status`. A review that is running is not cancelled unless you pass `--cancel-review` | The first bundle uploaded by hand in Play Console, and a service account with release rights. `BLAZIUM_GOOGLE_PLAY_SERVICE_ACCOUNT` holds its JSON key or the path of that file |
+| Meta Horizon Store | Meta's [ovr-platform-util](https://developers.meta.com/vr/resources/publish-reference-platform-command-line-utility/), from `PATH` or `BLAZIUM_OVR_PLATFORM_UTIL`. The channel `store` needs `--production` | The app in Meta's dashboard, and `BLAZIUM_META_APP_SECRET` |
+| Poki | Poki's [official CLI](https://github.com/poki/poki-cli) in a fixed version through `npx`, or your own with `BLAZIUM_POKI_CLI`. It creates a version and does not make it live | Node.js 20.7 or newer, a game that Poki accepted, and one sign-in in a browser: `npx @poki/cli@0.3.0 auth login` |
+| SideQuest | The [version webhook](https://sidequestvr.com/github-releases). It does not upload a file, `--url` says where the APK is. SideQuest then replaces the APK address of the listing | A listing, and `BLAZIUM_SIDEQUEST_WEBHOOK` with the release webhook address from App Studio |
+
+`--dry-run` checks your files and settings and shows the plan. It contacts no store and starts no tool.
 
 Example CI: [docs/deploy.example.yml](docs/deploy.example.yml).
 
 Security:
 
 - steam-sync refresh tokens are full Steam account access; `deploy itch steam-logout` deletes local creds.
+- Meta's tool takes the app secret only as an argument, so other users of the same computer can see it while the upload runs. Use a computer or runner of your own.
 - Create a publisher Web API key just for the CLI; it is only used to list/authorize apps.
 - CI uses `BLAZIUM_STEAM_*` / `BLAZIUM_BUTLER_API_KEY`. Do not run `guard setup` on a runner.
 - Write down the Steam revocation code before Finalize. Losing it and the maFile can lock the builder account.
