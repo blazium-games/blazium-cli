@@ -85,6 +85,13 @@ type StoresConfig struct {
 		KeyID    string `yaml:"key_id"`
 		IssuerID string `yaml:"issuer_id"`
 	} `yaml:"app_store"`
+	Epic struct {
+		Organization string `yaml:"organization_id"`
+		Product      string `yaml:"product_id"`
+		Artifact     string `yaml:"artifact_id"`
+		ClientID     string `yaml:"client_id"`
+		ClientSecret string `yaml:"client_secret"`
+	} `yaml:"epic"`
 	Microsoft struct {
 		AppID string `yaml:"app_id"`
 	} `yaml:"microsoft_store"`
@@ -228,6 +235,11 @@ func applyEnvDefaults(cfg *Config, names *[]string) {
 	set(&cfg.Stores.AppStore.Key, "BLAZIUM_APP_STORE_KEY")
 	set(&cfg.Stores.AppStore.KeyID, "BLAZIUM_APP_STORE_KEY_ID")
 	set(&cfg.Stores.AppStore.IssuerID, "BLAZIUM_APP_STORE_ISSUER_ID")
+	set(&cfg.Stores.Epic.Organization, "BLAZIUM_EPIC_ORGANIZATION_ID")
+	set(&cfg.Stores.Epic.Product, "BLAZIUM_EPIC_PRODUCT_ID")
+	set(&cfg.Stores.Epic.Artifact, "BLAZIUM_EPIC_ARTIFACT_ID")
+	set(&cfg.Stores.Epic.ClientID, "BLAZIUM_EPIC_CLIENT_ID")
+	set(&cfg.Stores.Epic.ClientSecret, "BLAZIUM_EPIC_CLIENT_SECRET")
 	set(&cfg.Stores.Microsoft.AppID, "BLAZIUM_MICROSOFT_STORE_APP_ID")
 	set(&cfg.Stores.Galaxy.ContentID, "BLAZIUM_GALAXY_STORE_CONTENT_ID")
 	set(&cfg.Stores.Galaxy.Account, "BLAZIUM_GALAXY_STORE_ACCOUNT")
@@ -335,6 +347,13 @@ func (c *Config) Redacted() map[string]any {
 			"key_id":    redactIfSet(c.Stores.AppStore.KeyID),
 			"issuer_id": redactIfSet(c.Stores.AppStore.IssuerID),
 		},
+		"epic": map[string]any{
+			"organization_id": c.Stores.Epic.Organization,
+			"product_id":      c.Stores.Epic.Product,
+			"artifact_id":     c.Stores.Epic.Artifact,
+			"client_id":       redactIfSet(c.Stores.Epic.ClientID),
+			"client_secret":   redactIfSet(c.Stores.Epic.ClientSecret),
+		},
 		"microsoft_store": map[string]any{"app_id": c.Stores.Microsoft.AppID},
 		"galaxy_store": map[string]any{
 			"content_id": c.Stores.Galaxy.ContentID,
@@ -391,6 +410,12 @@ var knownEnvNames = []string{
 	"BLAZIUM_APP_STORE_KEY",
 	"BLAZIUM_APP_STORE_KEY_ID",
 	"BLAZIUM_APP_STORE_ISSUER_ID",
+	"BLAZIUM_EPIC_ORGANIZATION_ID",
+	"BLAZIUM_EPIC_PRODUCT_ID",
+	"BLAZIUM_EPIC_ARTIFACT_ID",
+	"BLAZIUM_EPIC_CLIENT_ID",
+	"BLAZIUM_EPIC_CLIENT_SECRET",
+	"BLAZIUM_EPIC_BUILDPATCHTOOL",
 	"BLAZIUM_MICROSOFT_STORE_APP_ID",
 	"BLAZIUM_MSSTORE_CLI",
 	"BLAZIUM_GALAXY_STORE_CONTENT_ID",
