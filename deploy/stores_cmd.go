@@ -146,6 +146,7 @@ func storeCommands(opts Options, configPath *string) []*cobra.Command {
 		group("poki", "Poki uploads", pokiCmd),
 		group("sidequest", "SideQuest listing updates", questCmd),
 		group("app-store", "App Store and Mac App Store uploads through the App Store Connect API", appStoreCommand(opts, configPath)),
+		group("epic", "Epic Games Store uploads", epicCommand(opts, configPath)),
 		group("microsoft-store", "Microsoft Store uploads", microsoftCommand(opts, configPath)),
 		group("galaxy-store", "Samsung Galaxy Store uploads", galaxyCommand(opts, configPath)),
 		group("appgallery", "Huawei AppGallery uploads", appGalleryCommand(opts, configPath)),
@@ -187,6 +188,26 @@ func appStoreCommand(opts Options, configPath *string) *cobra.Command {
 	cmd.Flags().StringVar(&in.Build, "build", "", "Build number. Only a .pkg needs it")
 	cmd.Flags().BoolVar(&in.Wait, "wait", false, "Wait until Apple has processed the build")
 	cmd.Flags().BoolVar(&in.DryRun, "dry-run", false, "Check the file and settings without contacting Apple")
+	return cmd
+}
+
+func epicCommand(opts Options, configPath *string) *cobra.Command {
+	var in stores.EpicInput
+	cmd := uploadCommand(opts, configPath, "upload <dir>", "Upload a desktop build with Epic's BuildPatch Tool (does not release it)",
+		func(cmd *cobra.Command, dir string, s *config.StoresConfig) (any, error) {
+			in.Dir, in.Organization = dir, config.FirstNonEmpty(in.Organization, s.Epic.Organization)
+			in.Product, in.Artifact = config.FirstNonEmpty(in.Product, s.Epic.Product), config.FirstNonEmpty(in.Artifact, s.Epic.Artifact)
+			in.ClientID, in.Secret = s.Epic.ClientID, s.Epic.ClientSecret
+			in.Tool, in.Progress = os.Getenv("BLAZIUM_EPIC_BUILDPATCHTOOL"), cmd.ErrOrStderr()
+			return stores.Epic(cmd.Context(), in)
+		})
+	cmd.Flags().StringVar(&in.Organization, "organization", "", "Organization id from the Developer Portal")
+	cmd.Flags().StringVar(&in.Product, "product", "", "Product id from Product Settings")
+	cmd.Flags().StringVar(&in.Artifact, "artifact", "", "Artifact id from Artifacts and Binaries")
+	cmd.Flags().StringVar(&in.Version, "version", "", "Name of this build, new for every upload and platform, such as 1.2.0-windows")
+	cmd.Flags().StringVar(&in.Launch, "launch", "", "Program inside the folder that players start, such as game.exe")
+	cmd.Flags().StringVar(&in.LaunchArgs, "launch-args", "", "Arguments for that program")
+	cmd.Flags().BoolVar(&in.DryRun, "dry-run", false, "Show the command without starting it")
 	return cmd
 }
 

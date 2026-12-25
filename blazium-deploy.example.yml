@@ -42,6 +42,13 @@ app_store:
   key_id: ${BLAZIUM_APP_STORE_KEY_ID}
   issuer_id: ${BLAZIUM_APP_STORE_ISSUER_ID}
 
+epic:
+  organization_id: o-example
+  product_id: example-product
+  artifact_id: example-artifact
+  client_id: ${BLAZIUM_EPIC_CLIENT_ID}
+  client_secret: ${BLAZIUM_EPIC_CLIENT_SECRET}
+
 microsoft_store:
   app_id: 9NBLGGH4R315
 

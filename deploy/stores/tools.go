@@ -51,6 +51,9 @@ func run(ctx context.Context, progress io.Writer, env []string, secret string, c
 	}
 	cmd := exec.CommandContext(ctx, path, command[1:]...)
 	cmd.Env = append(os.Environ(), env...)
+	if slices.Contains(command, "-mode=UploadBinary") {
+		unrealArgs(cmd)
+	}
 	var out, warnings strings.Builder
 	cmd.Stdout, cmd.Stderr = &out, &warnings
 	err = cmd.Run()
