@@ -110,14 +110,17 @@ func crashReporterFileExists(path string) bool {
 }
 
 // BuildEditorArgs builds argv for editor mode: --path, then --editor, then remote and sidecar flags.
+// An empty remoteToken means that the editor gets the token through EditorTokenEnv.
 func BuildEditorArgs(projectPath string, remotePort int, remoteToken string, enableRemote bool, mcpPort int, enableMCP bool, crashReporterPath string) []string {
 	args := []string{"--path", projectPath, "--editor"}
 	if enableRemote {
 		args = append(args,
 			"--enable-remote-control",
 			fmt.Sprintf("--remote-control-port=%d", remotePort),
-			fmt.Sprintf("--remote-control-token=%s", remoteToken),
 		)
+		if remoteToken != "" {
+			args = append(args, fmt.Sprintf("--remote-control-token=%s", remoteToken))
+		}
 	}
 	if enableMCP && mcpPort > 0 {
 		args = append(args, "--enable-mcp", "--mcp-port", fmt.Sprintf("%d", mcpPort))
@@ -266,13 +269,17 @@ func LaunchEditor(opts LaunchOptions) (LaunchResult, error) {
 	}
 
 	crashPath := resolvedCrashPath(opts)
-	args := BuildEditorArgs(opts.ProjectPath, remotePort, token, enableRemote, mcpPort, enableMCP, crashPath)
+	argToken, envToken := token, ""
+	if enableRemote && editorReadsTokenFromEnv(opts.EditorPath) {
+		argToken, envToken = "", token
+	}
+	args := BuildEditorArgs(opts.ProjectPath, remotePort, argToken, enableRemote, mcpPort, enableMCP, crashPath)
 	if opts.Headless {
 		args = append([]string{"--headless"}, args...)
 	}
 	args = AppendAnalyticsArgs(args, opts.AnalyticsConsent, opts.AnalyticsMode)
 	args = appendExtraLaunchArgs(args, opts.RenderingDriver, opts.ExtraArgs)
-	pid, err := startEditorProcess(opts.EditorPath, args)
+	pid, err := startEditorProcess(opts.EditorPath, args, envToken)
 	if err != nil {
 		return LaunchResult{}, err
 	}
@@ -371,7 +378,7 @@ func launchProjectManager(opts LaunchOptions) (LaunchResult, error) {
 }
 
 func startDetached(opts LaunchOptions, args []string, mode string) (LaunchResult, error) {
-	pid, err := startEditorProcess(opts.EditorPath, args)
+	pid, err := startEditorProcess(opts.EditorPath, args, "")
 	if err != nil {
 		return LaunchResult{}, err
 	}
@@ -400,7 +407,7 @@ func editorOutput(stream *os.File) io.Writer {
 	return stream
 }
 
-func startEditorProcess(editorPath string, args []string) (int, error) {
+func startEditorProcess(editorPath string, args []string, envToken string) (int, error) {
 	var cmd *exec.Cmd
 	if strings.HasSuffix(strings.ToLower(editorPath), ".app") {
 		openArgs := []string{"-a", editorPath, "--args"}
@@ -408,6 +415,9 @@ func startEditorProcess(editorPath string, args []string) (int, error) {
 		cmd = exec.Command("open", openArgs...)
 	} else {
 		cmd = exec.Command(editorPath, args...)
+	}
+	if envToken != "" {
+		cmd.Env = environWithToken(os.Environ(), envToken)
 	}
 	cmd.Stdout = editorOutput(os.Stdout)
 	cmd.Stderr = editorOutput(os.Stderr)
