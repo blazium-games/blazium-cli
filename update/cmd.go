@@ -292,6 +292,8 @@ func newReplaceBinCommand(opts Options) *cobra.Command {
 	var to string
 	var versionFile string
 	var version string
+	var cli bool
+	var sha string
 	cmd := &cobra.Command{
 		Use:    "replace-bin",
 		Short:  "Replace a CLI binary from a local file (internal / elevated helper)",
@@ -319,7 +321,11 @@ func newReplaceBinCommand(opts Options) *cobra.Command {
 				if st, err := os.Stat(fromAbs); err != nil || st.IsDir() {
 					return fmt.Errorf("source binary not found: %s", fromAbs)
 				}
-				if err := upgrade.ReplaceExecutable(toAbs, fromAbs); err != nil {
+				replace := upgrade.ReplaceExecutable
+				if cli {
+					replace = func(dest, newPath string) error { return upgrade.ReplaceCLI(dest, newPath, sha) }
+				}
+				if err := replace(toAbs, fromAbs); err != nil {
 					return err
 				}
 				result["from"] = fromAbs
@@ -346,5 +352,7 @@ func newReplaceBinCommand(opts Options) *cobra.Command {
 	cmd.Flags().StringVar(&to, "to", "", "Destination blazium-cli path")
 	cmd.Flags().StringVar(&versionFile, "version-file", "", "Optional sidecar version file to write after replace")
 	cmd.Flags().StringVar(&version, "version", "", "Contents written to --version-file")
+	cmd.Flags().BoolVar(&cli, "cli", false, "The file is blazium-cli: replace the installed one only if the new one starts")
+	cmd.Flags().StringVar(&sha, "sha256", "", "Expected checksum of --from, used with --cli")
 	return cmd
 }

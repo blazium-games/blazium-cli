@@ -1,6 +1,7 @@
 package upgrade
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -193,9 +194,13 @@ func DownloadTempPath(version string) (string, error) {
 	return name, nil
 }
 
+// errNewVersion means that the downloaded program is not usable, so administrator rights
+// would not help.
+var errNewVersion = errors.New("the new version was not installed, the installed one is unchanged")
+
 // IsPermissionError reports whether err is an access/permission denial.
 func IsPermissionError(err error) bool {
-	if err == nil {
+	if err == nil || errors.Is(err, errNewVersion) {
 		return false
 	}
 	if errors.Is(err, os.ErrPermission) {
@@ -251,12 +256,12 @@ func Apply(plan Plan) error {
 		return fmt.Errorf("sha256 mismatch: got %s want %s", sum, plan.SHA256)
 	}
 
-	if err := ReplaceExecutable(plan.DestPath, tmp); err != nil {
+	if err := ReplaceCLI(plan.DestPath, tmp, plan.SHA256); err != nil {
 		if !IsPermissionError(err) {
 			_ = os.Remove(tmp)
 			return err
 		}
-		if err2 := ElevateReplace(tmp, plan.DestPath); err2 != nil {
+		if err2 := elevateReplaceCLI(tmp, plan.DestPath, plan.SHA256); err2 != nil {
 			_ = os.Remove(tmp)
 			return err2
 		}
@@ -265,68 +270,142 @@ func Apply(plan Plan) error {
 	return nil
 }
 
-// ReplaceExecutable swaps newPath into dest (Windows: rename-aside the running exe).
-// When dest does not exist yet (first install), newPath is installed in place.
-// When newPath is on another volume, falls back to copy.
+// ReplaceExecutable installs newPath at dest, also when dest does not exist yet.
 func ReplaceExecutable(dest, newPath string) error {
-	dest = filepath.Clean(dest)
-	newPath = filepath.Clean(newPath)
-	if _, err := os.Stat(dest); err != nil {
-		if !os.IsNotExist(err) {
-			return err
-		}
-		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
-			return err
-		}
-		if err := os.Rename(newPath, dest); err != nil {
-			if err2 := copyFile(newPath, dest); err2 != nil {
-				return err2
-			}
-			_ = os.Remove(newPath)
-		}
-		return nil
-	}
-	backup := dest + ".bak." + time.Now().Format("20060102150405")
-	if runtime.GOOS == "windows" {
-		// On Windows, the running exe may be locked; rename aside then swap.
-		_ = os.Remove(dest + ".old")
-		if err := os.Rename(dest, dest+".old"); err != nil {
-			if err := copyFile(newPath, dest); err != nil {
+	return replaceExecutable(dest, newPath, nil)
+}
+
+// ReplaceCLI is ReplaceExecutable for blazium-cli itself. The installed program is only
+// replaced when the new one has the expected checksum (if given) and starts.
+func ReplaceCLI(dest, newPath, sha string) error {
+	return replaceExecutable(dest, newPath, func(staged string) error {
+		if sha != "" {
+			sum, err := fileSHA256(staged)
+			if err != nil {
 				return err
 			}
-			_ = os.Remove(newPath)
-			return nil
-		}
-		if err := os.Rename(newPath, dest); err != nil {
-			// Cross-volume rename fails; copy into the vacated path.
-			if err2 := copyFile(newPath, dest); err2 != nil {
-				_ = os.Rename(dest+".old", dest)
-				return err2
+			if !strings.EqualFold(sum, sha) {
+				return fmt.Errorf("sha256 mismatch: got %s want %s", sum, sha)
 			}
-			_ = os.Remove(newPath)
-			return nil
 		}
-		return nil
-	}
-	if err := os.Rename(dest, backup); err != nil {
+		return checkStarts(staged)
+	})
+}
+
+// replaceExecutable copies newPath next to dest, checks the copy, and then renames it to
+// dest. Until that rename, the installed program stays as it is.
+func replaceExecutable(dest, newPath string, check func(staged string) error) error {
+	dest = filepath.Clean(dest)
+	newPath = filepath.Clean(newPath)
+	dir := filepath.Dir(dest)
+	mode := os.FileMode(0o755)
+	like := dir
+	installed := true
+	if info, err := os.Stat(dest); err == nil {
+		mode |= info.Mode().Perm()
+		like = dest
+	} else if os.IsNotExist(err) {
+		installed = false
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+	} else {
 		return err
 	}
-	if err := os.Rename(newPath, dest); err != nil {
-		if err2 := copyFile(newPath, dest); err2 != nil {
-			_ = os.Rename(backup, dest)
-			return err2
-		}
-		_ = os.Remove(newPath)
-		_ = os.Remove(backup)
-		return nil
+
+	staged, err := stage(newPath, dir, like, mode)
+	if err != nil {
+		return err
 	}
-	_ = os.Remove(backup)
+	defer os.Remove(staged)
+	if check != nil {
+		if err := check(staged); err != nil {
+			return fmt.Errorf("%w: %v", errNewVersion, err)
+		}
+	}
+
+	if runtime.GOOS == "windows" && installed {
+		// A running program cannot be overwritten, but it can be renamed.
+		old := dest + ".old"
+		_ = os.Remove(old)
+		if err := os.Rename(dest, old); err != nil {
+			return err
+		}
+		if err := os.Rename(staged, dest); err != nil {
+			_ = os.Rename(old, dest)
+			return err
+		}
+	} else if err := os.Rename(staged, dest); err != nil {
+		return err
+	}
+	_ = os.Remove(newPath)
 	return nil
+}
+
+// stage copies src into dir with the given mode, and returns the path of the copy.
+func stage(src, dir, like string, mode os.FileMode) (string, error) {
+	in, err := os.Open(src)
+	if err != nil {
+		return "", err
+	}
+	defer in.Close()
+	pattern := ".blazium-new-*"
+	if runtime.GOOS == "windows" {
+		pattern += ".exe"
+	}
+	out, err := os.CreateTemp(dir, pattern)
+	if err != nil {
+		return "", err
+	}
+	name := out.Name()
+	_, err = io.Copy(out, in)
+	if closeErr := out.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		err = takeOwner(name, like)
+	}
+	if err == nil {
+		err = os.Chmod(name, mode)
+	}
+	if err != nil {
+		_ = os.Remove(name)
+		return "", err
+	}
+	return name, nil
+}
+
+// checkStarts runs "<path> --version".
+func checkStarts(path string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, path, "--version").CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("the new version does not start: %v %s", err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+func fileSHA256(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
 // ElevateReplace re-runs replace-bin with admin/root privileges.
 func ElevateReplace(from, to string) error {
 	return ElevateReplaceWithSidecar(from, to, "", "")
+}
+
+func elevateReplaceCLI(from, to, sha string) error {
+	return elevateReplace(from, to, "", "", "--cli", "--sha256", sha)
 }
 
 // ElevateWriteFile writes contents to path with admin/root privileges.
@@ -336,6 +415,10 @@ func ElevateWriteFile(path, contents string) error {
 
 // ElevateReplaceWithSidecar elevates replace-bin, optionally writing a sidecar file.
 func ElevateReplaceWithSidecar(from, to, sidecarPath, sidecarContents string) error {
+	return elevateReplace(from, to, sidecarPath, sidecarContents)
+}
+
+func elevateReplace(from, to, sidecarPath, sidecarContents string, extra ...string) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
@@ -363,11 +446,12 @@ func ElevateReplaceWithSidecar(from, to, sidecarPath, sidecarContents string) er
 		}
 	}
 
+	args := append(replaceBinArgs(from, to, sidecarPath, sidecarContents), extra...)
 	switch runtime.GOOS {
 	case "windows":
-		return elevateReplaceWindows(exe, from, to, sidecarPath, sidecarContents)
+		return elevateReplaceWindows(exe, to, args)
 	case "linux":
-		return elevateReplaceLinux(exe, from, to, sidecarPath, sidecarContents)
+		return elevateReplaceLinux(exe, to, args)
 	default:
 		return fmt.Errorf("cannot elevate CLI replace on %s; install to a user-writable path or re-run as root", runtime.GOOS)
 	}
@@ -384,8 +468,7 @@ func replaceBinArgs(from, to, sidecarPath, sidecarContents string) []string {
 	return args
 }
 
-func elevateReplaceWindows(exe, from, to, sidecarPath, sidecarContents string) error {
-	raw := replaceBinArgs(from, to, sidecarPath, sidecarContents)
+func elevateReplaceWindows(exe, to string, raw []string) error {
 	quoted := make([]string, 0, len(raw))
 	for _, a := range raw {
 		quoted = append(quoted, psQuote(a))
@@ -409,8 +492,8 @@ func elevateReplaceWindows(exe, from, to, sidecarPath, sidecarContents string) e
 	return nil
 }
 
-func elevateReplaceLinux(exe, from, to, sidecarPath, sidecarContents string) error {
-	args := append([]string{exe}, replaceBinArgs(from, to, sidecarPath, sidecarContents)...)
+func elevateReplaceLinux(exe, to string, raw []string) error {
+	args := append([]string{exe}, raw...)
 	var cmd *exec.Cmd
 	if _, err := exec.LookPath("pkexec"); err == nil {
 		cmd = exec.Command("pkexec", args...)
@@ -429,22 +512,4 @@ func elevateReplaceLinux(exe, from, to, sidecarPath, sidecarContents string) err
 
 func psQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", "''") + "'"
-}
-
-func copyFile(src, dst string) error {
-	in, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
-	if err != nil {
-		return err
-	}
-	_, copyErr := io.Copy(out, in)
-	closeErr := out.Close()
-	if copyErr != nil {
-		return copyErr
-	}
-	return closeErr
 }
