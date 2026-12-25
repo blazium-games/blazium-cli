@@ -274,6 +274,15 @@ type EnsureHubResult struct {
 	Launched bool
 }
 
+// hubLaunchArgs leaves the token out: every user of the computer can read the arguments of a
+// running program. The Hub reads the token from the same hub_remote.json as LoadHubRemote.
+func hubLaunchArgs(secret HubRemoteFile) []string {
+	return []string{
+		"--enable-remote-control",
+		fmt.Sprintf("--remote-control-port=%d", secret.Port),
+	}
+}
+
 // EnsureHub returns a healthy authenticated Hub remote_control client,
 // launching Hub when necessary and waiting until /v1/health succeeds.
 func EnsureHub(wait time.Duration) (EnsureHubResult, error) {
@@ -293,12 +302,7 @@ func EnsureHub(wait time.Duration) (EnsureHubResult, error) {
 	if err != nil {
 		return EnsureHubResult{}, err
 	}
-	args := []string{
-		"--enable-remote-control",
-		fmt.Sprintf("--remote-control-port=%d", secret.Port),
-		fmt.Sprintf("--remote-control-token=%s", secret.Token),
-	}
-	cmd := exec.Command(hubExe, args...)
+	cmd := exec.Command(hubExe, hubLaunchArgs(secret)...)
 	if err := cmd.Start(); err != nil {
 		return EnsureHubResult{}, fmt.Errorf("launch Hub: %w", err)
 	}

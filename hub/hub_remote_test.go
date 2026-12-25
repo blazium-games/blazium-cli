@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -185,5 +186,15 @@ func TestHandleURIHubFocusesLiveHub(t *testing.T) {
 	}
 	if out["ok"] != true || out["action"] != "hub" || out["uri"] != "blazium://hub" {
 		t.Fatalf("%#v", out)
+	}
+}
+
+func TestHubLaunchArgsKeepTheTokenSecret(t *testing.T) {
+	args := strings.Join(hubLaunchArgs(HubRemoteFile{Port: 39218, Token: "secret-token"}), " ")
+	if strings.Contains(args, "secret-token") {
+		t.Fatalf("token in the process list: %s", args)
+	}
+	if !strings.Contains(args, "--remote-control-port=39218") {
+		t.Fatalf("port missing: %s", args)
 	}
 }
