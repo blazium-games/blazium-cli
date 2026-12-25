@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -134,5 +135,36 @@ func TestEvalDefaultEnvOverridesFile(t *testing.T) {
 	rel, relErr := filepath.Rel(dir, path)
 	if relErr != nil || strings.HasPrefix(rel, "..") {
 		t.Fatalf("config path not under temp dir: %s", path)
+	}
+}
+
+func TestSaveCLIFileIsPrivate(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows has no mode bits for this")
+	}
+	t.Setenv("HOME", t.TempDir())
+	path, err := ConfigPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, old := range []bool{false, true} {
+		if old { // Written by an earlier version.
+			if err := os.Chmod(path, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := SaveCLIFile(CLIFile{}); err != nil {
+			t.Fatal(err)
+		}
+		st, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st.Mode().Perm() != 0o600 {
+			t.Fatalf("existing file %v: mode %v", old, st.Mode().Perm())
+		}
 	}
 }

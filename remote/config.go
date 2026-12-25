@@ -122,7 +122,11 @@ func SaveCLIFile(cfg CLIFile) error {
 		return err
 	}
 	data = append(data, '\n')
-	return os.WriteFile(path, data, 0o644)
+	// The file holds the tokens of running editors. WriteFile keeps the mode of an existing file.
+	if err := os.Chmod(path, 0o600); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return os.WriteFile(path, data, 0o600)
 }
 
 // EnableOnOpen reports whether open/load should enable remote_control (default true).
