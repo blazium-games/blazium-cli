@@ -57,8 +57,8 @@ Info:
 Remote control (running editor):
   remote status|list|exec|eval|logs|debugger|failed-run|autowork|instances|config|enable|doctor
 
-Deploy (Steam / itch.io):
-  deploy tools|steam|itch
+Deploy (stores):
+  deploy tools|steam|itch|google-play|meta|poki|sidequest
 
 Games service (formerly chauffeur):
   games build|addfiles|genbuild|addchangelog|setfiles

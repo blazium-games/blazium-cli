@@ -42,7 +42,7 @@ func NewCommand(opts Options) *cobra.Command {
 	var configPath string
 	cmd := &cobra.Command{
 		Use:   "deploy",
-		Short: "Steam, itch.io, and tool setup for store deploys",
+		Short: "Uploads to Steam, itch.io, Google Play, Meta Horizon, Poki and SideQuest",
 		Long: `Store deploy commands. Secrets stay in BLAZIUM_* env or ${NAME} references in blazium-deploy.yml.
 
 steam-sync login tokens are full Steam account access; use deploy itch steam-logout to delete local creds.
@@ -55,6 +55,7 @@ CI should set BLAZIUM_STEAM_* / BLAZIUM_BUTLER_API_KEY rather than running guard
 	cmd.AddCommand(toolsCommands(opts))
 	cmd.AddCommand(itchCommands(opts, &configPath))
 	cmd.AddCommand(steamCommands(opts, &configPath))
+	cmd.AddCommand(storeCommands(opts, &configPath)...)
 	return cmd
 }
 
