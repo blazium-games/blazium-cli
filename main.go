@@ -59,7 +59,7 @@ Remote control (running editor):
 
 Deploy (stores):
   deploy tools|steam|itch|google-play|app-store|epic|microsoft-store|
-         galaxy-store|appgallery|amazon|meta|poki|sidequest
+         galaxy-store|appgallery|amazon|meta|poki|nimble-fox|sidequest
 
 Games service (formerly chauffeur):
   games build|addfiles|genbuild|addchangelog|setfiles

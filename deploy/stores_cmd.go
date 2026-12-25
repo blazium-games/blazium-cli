@@ -144,6 +144,7 @@ func storeCommands(opts Options, configPath *string) []*cobra.Command {
 		group("google-play", "Google Play uploads through the Play Developer API", playCmd),
 		group("meta", "Meta Horizon Store uploads", metaCmd),
 		group("poki", "Poki uploads", pokiCmd),
+		group("nimble-fox", "Nimble Fox uploads", nimbleFoxCommand(opts, configPath)),
 		group("sidequest", "SideQuest listing updates", questCmd),
 		group("app-store", "App Store and Mac App Store uploads through the App Store Connect API", appStoreCommand(opts, configPath)),
 		group("epic", "Epic Games Store uploads", epicCommand(opts, configPath)),
@@ -207,6 +208,20 @@ func epicCommand(opts Options, configPath *string) *cobra.Command {
 	cmd.Flags().StringVar(&in.Version, "version", "", "Name of this build, new for every upload and platform, such as 1.2.0-windows")
 	cmd.Flags().StringVar(&in.Launch, "launch", "", "Program inside the folder that players start, such as game.exe")
 	cmd.Flags().StringVar(&in.LaunchArgs, "launch-args", "", "Arguments for that program")
+	cmd.Flags().BoolVar(&in.DryRun, "dry-run", false, "Show the command without starting it")
+	return cmd
+}
+
+func nimbleFoxCommand(opts Options, configPath *string) *cobra.Command {
+	var in stores.NimbleFoxInput
+	cmd := uploadCommand(opts, configPath, "upload <dir>", "Upload a Web build with Nimble Fox's official CLI. It is released at once",
+		func(cmd *cobra.Command, dir string, _ *config.StoresConfig) (any, error) {
+			in.Dir, in.Tool, in.Progress = dir, os.Getenv("BLAZIUM_NIMBLEFOX_CLI"), cmd.ErrOrStderr()
+			return stores.NimbleFox(cmd.Context(), in)
+		})
+	cmd.Flags().StringVar(&in.Title, "title", "", "Title of the game")
+	cmd.Flags().StringVar(&in.Description, "description", "", "One sentence about the game")
+	cmd.Flags().StringVar(&in.Visibility, "visibility", "", "private, unlisted or public. Nimble Fox reviews a public listing (default: as it is)")
 	cmd.Flags().BoolVar(&in.DryRun, "dry-run", false, "Show the command without starting it")
 	return cmd
 }
