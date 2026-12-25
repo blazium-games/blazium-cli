@@ -26,6 +26,7 @@ var (
 	metaBuild    = regexp.MustCompile(`(?i)build\s*id\D{0,10}(\d+)`)
 	sideQuestURL = regexp.MustCompile(`^https://sdq\.st/(?:release-webhook|version-webhook/[^/]+)/([A-Za-z0-9._~%-]+)/?$`)
 	sideQuestAPI = "https://sdq.st"
+	microsoftID  = regexp.MustCompile(`^[A-Za-z0-9]{12}$`)
 )
 
 // ToolResult is the run, or the plan, of an official upload tool.
@@ -243,4 +244,61 @@ func SideQuest(ctx context.Context, in SideQuestInput) (map[string]any, error) {
 	}
 	plan["answer"] = text
 	return plan, nil
+}
+
+// MicrosoftInput describes one MSIX package for the Microsoft Store.
+type MicrosoftInput struct {
+	Package  string
+	AppID    string
+	Flight   string
+	Rollout  float64
+	Tool     string // Path of msstore.
+	Submit   bool
+	DryRun   bool
+	Progress io.Writer
+}
+
+// Microsoft uploads a package with Microsoft's own tool. The tool keeps its sign-in itself.
+func Microsoft(ctx context.Context, in MicrosoftInput) (*ToolResult, error) {
+	if !microsoftID.MatchString(in.AppID) {
+		return nil, fmt.Errorf("validation: --app-id must be the 12 characters of the Store ID in Partner Center, such as 9NBLGGH4R315")
+	}
+	// The tool compares the ending exactly.
+	if info, err := os.Stat(in.Package); err != nil || info.IsDir() || !slices.Contains([]string{".msix", ".msixbundle", ".msixupload"}, filepath.Ext(in.Package)) {
+		return nil, fmt.Errorf("validation: %s is not an .msix, .msixbundle or .msixupload file. An .exe has to be packed as MSIX first", in.Package)
+	}
+	if strings.HasPrefix(in.Flight, "-") {
+		return nil, fmt.Errorf("validation: --flight must be the id of a package flight")
+	}
+	if in.Rollout < 0 || in.Rollout > 100 {
+		return nil, fmt.Errorf("validation: --rollout must be between 0 and 100")
+	}
+	file, err := filepath.Abs(in.Package)
+	if err != nil {
+		return nil, err
+	}
+	command := []string{"msstore"}
+	if in.Tool != "" {
+		command = []string{in.Tool}
+	}
+	command = append(command, "publish", file, "--appId", in.AppID)
+	if in.Flight != "" {
+		command = append(command, "--flightId", in.Flight)
+	}
+	if in.Rollout > 0 {
+		command = append(command, "--packageRolloutPercentage", strconv.FormatFloat(in.Rollout, 'f', -1, 64))
+	}
+	if !in.Submit {
+		command = append(command, "--noCommit")
+	}
+	res := &ToolResult{Command: command, DryRun: in.DryRun}
+	if in.DryRun {
+		return res, nil
+	}
+	out, err := run(ctx, in.Progress, nil, "", command)
+	if err != nil {
+		return nil, fmt.Errorf("%w. Sign in once with: msstore reconfigure", err)
+	}
+	res.Answer = strings.TrimSpace(out)
+	return res, nil
 }

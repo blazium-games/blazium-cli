@@ -5,14 +5,8 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
-	"crypto"
-	"crypto/rand"
 	"crypto/rsa"
-	"crypto/sha256"
-	"crypto/x509"
-	"encoding/base64"
 	"encoding/json"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -78,13 +72,6 @@ type playClient struct {
 	token string
 }
 
-type playError struct {
-	status int
-	text   string
-}
-
-func (e *playError) Error() string { return e.text }
-
 // GooglePlay uploads an app bundle and puts it on a track, in one edit.
 // Nothing changes on Google Play unless the edit is committed at the end.
 func GooglePlay(ctx context.Context, in PlayInput) (*PlayResult, error) {
@@ -147,7 +134,7 @@ func GooglePlay(ctx context.Context, in PlayInput) (*PlayResult, error) {
 		query.Set("changesNotSentForReview", "true")
 	}
 	if err := c.call(ctx, http.MethodPost, path+":commit?"+query.Encode(), nil, nil); err != nil {
-		var refused *playError
+		var refused *httpError
 		if !errors.As(err, &refused) || refused.status >= 500 {
 			return nil, fmt.Errorf("outcome_unknown: the last step got no clear answer, look in Play Console before you upload again: %w", err)
 		}
@@ -228,32 +215,22 @@ func readPlayKey(value string) (*playKey, *rsa.PrivateKey, error) {
 	if json.Unmarshal(raw, &key) != nil || key.Type != "service_account" || key.Email == "" {
 		return nil, nil, fmt.Errorf("validation: the service account key is not valid JSON of the type service_account")
 	}
-	block, _ := pem.Decode([]byte(key.PrivateKey))
-	if block == nil {
-		return nil, nil, fmt.Errorf("validation: the service account key has no private key")
-	}
-	parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes)
-	signer, ok := parsed.(*rsa.PrivateKey)
-	if err != nil || !ok {
-		return nil, nil, fmt.Errorf("validation: the private key of the service account is not an RSA key")
+	signer, err := parseKey[*rsa.PrivateKey](key.PrivateKey)
+	if err != nil {
+		return nil, nil, fmt.Errorf("validation: the private key of the service account cannot be used: %w", err)
 	}
 	return &key, signer, nil
 }
 
 func (c *playClient) signIn(ctx context.Context, key *playKey, signer *rsa.PrivateKey) error {
 	now := time.Now()
-	header, _ := json.Marshal(map[string]string{"alg": "RS256", "typ": "JWT", "kid": key.KeyID})
-	claims, _ := json.Marshal(map[string]any{
+	assertion, err := signToken(signer, "RS256", key.KeyID, map[string]any{
 		"iss": key.Email, "scope": playScope, "aud": playTokens, "iat": now.Unix(), "exp": now.Add(time.Hour).Unix(),
 	})
-	encode := base64.RawURLEncoding.EncodeToString
-	text := encode(header) + "." + encode(claims)
-	sum := sha256.Sum256([]byte(text))
-	signature, err := rsa.SignPKCS1v15(rand.Reader, signer, crypto.SHA256, sum[:])
 	if err != nil {
 		return err
 	}
-	form := url.Values{"grant_type": {"urn:ietf:params:oauth:grant-type:jwt-bearer"}, "assertion": {text + "." + encode(signature)}}
+	form := url.Values{"grant_type": {"urn:ietf:params:oauth:grant-type:jwt-bearer"}, "assertion": {assertion}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, playTokens, strings.NewReader(form.Encode()))
 	if err != nil {
 		return err
@@ -299,7 +276,7 @@ func (c *playClient) do(req *http.Request, timeout time.Duration, answer any) er
 		return err
 	}
 	defer resp.Body.Close()
-	return readPlay(resp, answer)
+	return readAnswer(resp, answer)
 }
 
 func (c *playClient) send(req *http.Request) (*http.Response, error) {
@@ -307,17 +284,6 @@ func (c *playClient) send(req *http.Request) (*http.Response, error) {
 		req.Header.Set("Authorization", "Bearer "+c.token)
 	}
 	return c.http.Do(req)
-}
-
-func readPlay(resp *http.Response, answer any) error {
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return &playError{resp.StatusCode, fmt.Sprintf("HTTP %d: %s", resp.StatusCode, strings.Join(strings.Fields(string(body)), " "))}
-	}
-	if err != nil || answer == nil {
-		return err
-	}
-	return json.Unmarshal(body, answer)
 }
 
 // upload sends the bundle in one resumable session and continues after a lost connection.
@@ -332,7 +298,7 @@ func (c *playClient) upload(ctx context.Context, path, file string, size int64) 
 	if err != nil {
 		return 0, err
 	}
-	err = readPlay(resp, nil)
+	err = readAnswer(resp, nil)
 	resp.Body.Close()
 	if err != nil {
 		return 0, err
@@ -355,7 +321,7 @@ func (c *playClient) upload(ctx context.Context, path, file string, size int64) 
 		if err == nil && version > 0 {
 			return version, nil
 		}
-		var refused *playError
+		var refused *httpError
 		if ctx.Err() != nil || errors.As(err, &refused) && refused.status < 500 {
 			return 0, err
 		}
@@ -420,11 +386,11 @@ func (c *playClient) part(ctx context.Context, session string, bundle io.ReaderA
 	var answer struct {
 		VersionCode int64 `json:"versionCode"`
 	}
-	if err := readPlay(resp, &answer); err != nil {
+	if err := readAnswer(resp, &answer); err != nil {
 		return 0, 0, err
 	}
 	if answer.VersionCode <= 0 {
-		return 0, 0, &playError{resp.StatusCode, "Google Play took the bundle but sent no version code"}
+		return 0, 0, &httpError{resp.StatusCode, "Google Play took the bundle but sent no version code"}
 	}
 	return answer.VersionCode, 0, nil
 }

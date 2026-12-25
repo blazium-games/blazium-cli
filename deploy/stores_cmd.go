@@ -145,5 +145,109 @@ func storeCommands(opts Options, configPath *string) []*cobra.Command {
 		group("meta", "Meta Horizon Store uploads", metaCmd),
 		group("poki", "Poki uploads", pokiCmd),
 		group("sidequest", "SideQuest listing updates", questCmd),
+		group("app-store", "App Store and Mac App Store uploads through the App Store Connect API", appStoreCommand(opts, configPath)),
+		group("microsoft-store", "Microsoft Store uploads", microsoftCommand(opts, configPath)),
+		group("galaxy-store", "Samsung Galaxy Store uploads", galaxyCommand(opts, configPath)),
+		group("appgallery", "Huawei AppGallery uploads", appGalleryCommand(opts, configPath)),
+		group("amazon", "Amazon Appstore uploads", amazonCommand(opts, configPath)),
 	}
+}
+
+// uploadCommand is a command that takes one file and the settings of a store.
+func uploadCommand(opts Options, configPath *string, use, short string, run func(cmd *cobra.Command, file string, s *config.StoresConfig) (any, error)) *cobra.Command {
+	return &cobra.Command{
+		Use:   use,
+		Short: short,
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			cfg, err := storeSettings(*configPath)
+			if err != nil {
+				return err
+			}
+			res, err := run(cmd, args[0], &cfg.Stores)
+			if err != nil {
+				return err
+			}
+			return output.Write(formatOf(opts), res)
+		},
+	}
+}
+
+func appStoreCommand(opts Options, configPath *string) *cobra.Command {
+	var in stores.AppStoreInput
+	cmd := uploadCommand(opts, configPath, "upload <game.ipa|game.pkg>", "Upload a signed build to App Store Connect and TestFlight (does not send it to review)",
+		func(cmd *cobra.Command, file string, s *config.StoresConfig) (any, error) {
+			in.File, in.AppID = file, config.FirstNonEmpty(in.AppID, s.AppStore.AppID)
+			in.Key, in.KeyID, in.IssuerID = s.AppStore.Key, s.AppStore.KeyID, s.AppStore.IssuerID
+			in.Progress = cmd.ErrOrStderr()
+			return stores.AppStore(cmd.Context(), in)
+		})
+	cmd.Flags().StringVar(&in.AppID, "app-id", "", "Apple ID of the app, a number from App Information")
+	cmd.Flags().StringVar(&in.Version, "version", "", "Version, such as 1.2.0. Only a .pkg needs it")
+	cmd.Flags().StringVar(&in.Build, "build", "", "Build number. Only a .pkg needs it")
+	cmd.Flags().BoolVar(&in.Wait, "wait", false, "Wait until Apple has processed the build")
+	cmd.Flags().BoolVar(&in.DryRun, "dry-run", false, "Check the file and settings without contacting Apple")
+	return cmd
+}
+
+func microsoftCommand(opts Options, configPath *string) *cobra.Command {
+	var in stores.MicrosoftInput
+	cmd := uploadCommand(opts, configPath, "upload <game.msix>", "Upload an MSIX package with msstore. It replaces a draft that is open (default: stays a draft)",
+		func(cmd *cobra.Command, file string, s *config.StoresConfig) (any, error) {
+			in.Package, in.AppID = file, config.FirstNonEmpty(in.AppID, s.Microsoft.AppID)
+			in.Tool, in.Progress = os.Getenv("BLAZIUM_MSSTORE_CLI"), cmd.ErrOrStderr()
+			return stores.Microsoft(cmd.Context(), in)
+		})
+	cmd.Flags().StringVar(&in.AppID, "app-id", "", "Store ID from Partner Center, such as 9NBLGGH4R315")
+	cmd.Flags().StringVar(&in.Flight, "flight", "", "Id of a package flight")
+	cmd.Flags().Float64Var(&in.Rollout, "rollout", 0, "Percentage of players for a gradual rollout")
+	cmd.Flags().BoolVar(&in.Submit, "submit", false, "Send the update to certification")
+	cmd.Flags().BoolVar(&in.DryRun, "dry-run", false, "Show the command without starting it")
+	return cmd
+}
+
+func galaxyCommand(opts Options, configPath *string) *cobra.Command {
+	var in stores.GalaxyInput
+	cmd := uploadCommand(opts, configPath, "upload <game.apk|game.aab>", "Add a build to the update of an app (default: stays a draft)",
+		func(cmd *cobra.Command, file string, s *config.StoresConfig) (any, error) {
+			in.File, in.ContentID = file, config.FirstNonEmpty(in.ContentID, s.Galaxy.ContentID)
+			in.AccountID, in.Key = s.Galaxy.Account, s.Galaxy.Key
+			return stores.GalaxyStore(cmd.Context(), in)
+		})
+	cmd.Flags().StringVar(&in.ContentID, "content-id", "", "12 digits of the app in Seller Portal")
+	cmd.Flags().BoolVar(&in.GMS, "google-services", false, "The game uses Google services (default: as in the newest build)")
+	cmd.Flags().BoolVar(&in.Submit, "submit", false, "Send the update to review")
+	cmd.Flags().BoolVar(&in.DryRun, "dry-run", false, "Check the file and settings without contacting Samsung")
+	return cmd
+}
+
+func appGalleryCommand(opts Options, configPath *string) *cobra.Command {
+	var in stores.AppGalleryInput
+	cmd := uploadCommand(opts, configPath, "upload <game.apk|game.aab>", "Upload the package of the next version (default: stays a draft)",
+		func(cmd *cobra.Command, file string, s *config.StoresConfig) (any, error) {
+			in.File, in.AppID = file, config.FirstNonEmpty(in.AppID, s.AppGallery.AppID)
+			in.ServiceAccount, in.Progress = s.AppGallery.ServiceAccount, cmd.ErrOrStderr()
+			return stores.AppGallery(cmd.Context(), in)
+		})
+	cmd.Flags().StringVar(&in.AppID, "app-id", "", "Number of the app in AppGallery Connect")
+	cmd.Flags().BoolVar(&in.China, "mainland-china", false, "Distribute the package on the Chinese mainland")
+	cmd.Flags().BoolVar(&in.Submit, "submit", false, "Send the version to review. Huawei needs some minutes before that")
+	cmd.Flags().BoolVar(&in.DryRun, "dry-run", false, "Check the file and settings without contacting Huawei")
+	return cmd
+}
+
+func amazonCommand(opts Options, configPath *string) *cobra.Command {
+	var in stores.AmazonInput
+	cmd := uploadCommand(opts, configPath, "upload <game.apk>", "Replace the APK in the upcoming version of an app (default: stays a draft)",
+		func(cmd *cobra.Command, file string, s *config.StoresConfig) (any, error) {
+			in.File, in.AppID = file, config.FirstNonEmpty(in.AppID, s.Amazon.AppID)
+			in.ClientID, in.ClientSecret = s.Amazon.ClientID, s.Amazon.ClientSecret
+			return stores.Amazon(cmd.Context(), in)
+		})
+	cmd.Flags().StringVar(&in.AppID, "app-id", "", "Package name, or app id from the developer console")
+	cmd.Flags().StringVar(&in.APK, "apk", "", "Id of the APK to replace, when the app has several")
+	cmd.Flags().BoolVar(&in.UseOpen, "use-open", false, "Put the build into the upcoming version that is already open")
+	cmd.Flags().BoolVar(&in.Submit, "submit", false, "Send the version to review")
+	cmd.Flags().BoolVar(&in.DryRun, "dry-run", false, "Check the file and settings without contacting Amazon")
+	return cmd
 }
