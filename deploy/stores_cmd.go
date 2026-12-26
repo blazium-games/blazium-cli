@@ -152,6 +152,7 @@ func storeCommands(opts Options, configPath *string) []*cobra.Command {
 		group("galaxy-store", "Samsung Galaxy Store uploads", galaxyCommand(opts, configPath)),
 		group("appgallery", "Huawei AppGallery uploads", appGalleryCommand(opts, configPath)),
 		group("amazon", "Amazon Appstore uploads", amazonCommand(opts, configPath)),
+		group("nexus-mods", "Nexus Mods uploads", nexusCommand(opts, configPath)),
 	}
 }
 
@@ -269,6 +270,24 @@ func appGalleryCommand(opts Options, configPath *string) *cobra.Command {
 	cmd.Flags().BoolVar(&in.China, "mainland-china", false, "Distribute the package on the Chinese mainland")
 	cmd.Flags().BoolVar(&in.Submit, "submit", false, "Send the version to review. Huawei needs some minutes before that")
 	cmd.Flags().BoolVar(&in.DryRun, "dry-run", false, "Check the file and settings without contacting Huawei")
+	return cmd
+}
+
+func nexusCommand(opts Options, configPath *string) *cobra.Command {
+	var in stores.NexusInput
+	cmd := uploadCommand(opts, configPath, "upload <mod.zip>", "Add a version to a file on a mod page. Players can download it at once",
+		func(cmd *cobra.Command, file string, s *config.StoresConfig) (any, error) {
+			in.File, in.FileID, in.Key = file, config.FirstNonEmpty(in.FileID, s.Nexus.FileID), s.Nexus.Key
+			return stores.Nexus(cmd.Context(), in)
+		})
+	cmd.Flags().StringVar(&in.FileID, "file-id", "", "Id of the file on the mod page, not of the mod")
+	cmd.Flags().StringVar(&in.Version, "version", "", "Version, such as 1.2.0")
+	cmd.Flags().StringVar(&in.Name, "name", "", "Name that players see (default: the name of the archive)")
+	cmd.Flags().StringVar(&in.Description, "description", "", "What is new, up to 255 characters")
+	cmd.Flags().StringVar(&in.Category, "category", "main", "main, optional or miscellaneous")
+	cmd.Flags().BoolVar(&in.Archive, "archive-old", false, "Move the version before this one to the archived files")
+	cmd.Flags().BoolVar(&in.ModVersion, "set-mod-version", false, "Show this version on the mod page too")
+	cmd.Flags().BoolVar(&in.DryRun, "dry-run", false, "Check the file and settings without contacting Nexus Mods")
 	return cmd
 }
 

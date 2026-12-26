@@ -66,6 +66,10 @@ amazon:
   client_id: ${BLAZIUM_AMAZON_CLIENT_ID}
   client_secret: ${BLAZIUM_AMAZON_CLIENT_SECRET}
 
+nexus_mods:
+  file_id: "12345"
+  key: ${BLAZIUM_NEXUS_API_KEY}
+
 games:
   access_token: ${BLAZIUM_ACCESS_TOKEN}
   secret_key: ${BLAZIUM_SECRET_KEY}

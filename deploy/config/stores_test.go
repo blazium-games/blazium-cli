@@ -39,6 +39,7 @@ func TestStoreSettings(t *testing.T) {
 	env("BLAZIUM_APPGALLERY_SERVICE_ACCOUNT", func(c *Config) *string { return &c.Stores.AppGallery.ServiceAccount })
 	env("BLAZIUM_EPIC_CLIENT_SECRET", func(c *Config) *string { return &c.Stores.Epic.ClientSecret })
 	env("BLAZIUM_AMAZON_CLIENT_SECRET", func(c *Config) *string { return &c.Stores.Amazon.ClientSecret })
+	env("BLAZIUM_NEXUS_API_KEY", func(c *Config) *string { return &c.Stores.Nexus.Key })
 	for name, got := range secrets {
 		if *got != "secret-"+name {
 			t.Errorf("%s is not read", name)

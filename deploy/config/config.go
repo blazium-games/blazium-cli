@@ -109,6 +109,10 @@ type StoresConfig struct {
 		ClientID     string `yaml:"client_id"`
 		ClientSecret string `yaml:"client_secret"`
 	} `yaml:"amazon"`
+	Nexus struct {
+		FileID string `yaml:"file_id"`
+		Key    string `yaml:"key"`
+	} `yaml:"nexus_mods"`
 }
 
 type GamesConfig struct {
@@ -249,6 +253,8 @@ func applyEnvDefaults(cfg *Config, names *[]string) {
 	set(&cfg.Stores.Amazon.AppID, "BLAZIUM_AMAZON_APP_ID")
 	set(&cfg.Stores.Amazon.ClientID, "BLAZIUM_AMAZON_CLIENT_ID")
 	set(&cfg.Stores.Amazon.ClientSecret, "BLAZIUM_AMAZON_CLIENT_SECRET")
+	set(&cfg.Stores.Nexus.FileID, "BLAZIUM_NEXUS_FILE_ID")
+	set(&cfg.Stores.Nexus.Key, "BLAZIUM_NEXUS_API_KEY")
 }
 
 // FirstNonEmpty returns the first non-empty string.
@@ -369,6 +375,7 @@ func (c *Config) Redacted() map[string]any {
 			"client_id":     redactIfSet(c.Stores.Amazon.ClientID),
 			"client_secret": redactIfSet(c.Stores.Amazon.ClientSecret),
 		},
+		"nexus_mods": map[string]any{"file_id": c.Stores.Nexus.FileID, "key": redactIfSet(c.Stores.Nexus.Key)},
 	}
 }
 
@@ -427,6 +434,8 @@ var knownEnvNames = []string{
 	"BLAZIUM_AMAZON_APP_ID",
 	"BLAZIUM_AMAZON_CLIENT_ID",
 	"BLAZIUM_AMAZON_CLIENT_SECRET",
+	"BLAZIUM_NEXUS_FILE_ID",
+	"BLAZIUM_NEXUS_API_KEY",
 	"BUTLER_API_KEY",
 	"BUTLER_STEAM_REFRESH_TOKEN",
 	"BUTLER_STEAM_ACCOUNT_NAME",
