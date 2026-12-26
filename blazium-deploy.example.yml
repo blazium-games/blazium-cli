@@ -77,6 +77,12 @@ nexus_mods:
   file_id: "12345"
   key: ${BLAZIUM_NEXUS_API_KEY}
 
+stove:
+  game: GM-20A5-67F4E943_IND
+  user: ${BLAZIUM_STOVE_USER}
+  password: ${BLAZIUM_STOVE_PASSWORD}
+  caller_detail: ${BLAZIUM_STOVE_CALLER_DETAIL}
+
 games:
   access_token: ${BLAZIUM_ACCESS_TOKEN}
   secret_key: ${BLAZIUM_SECRET_KEY}

@@ -411,6 +411,7 @@ blazium-cli deploy galaxy-store upload game.apk --content-id 000012345678
 blazium-cli deploy appgallery upload game.aab --app-id 123456789
 blazium-cli deploy amazon upload game.apk --app-id com.example.game
 blazium-cli deploy nexus-mods upload mod.zip --file-id 12345 --version 1.2.0 --dry-run
+blazium-cli deploy stove upload ./build --game GM-20A5-67F4E943_IND --description "Version 1.2.0" --dry-run
 ```
 
 | Store | What it uses | What you need first |
@@ -429,6 +430,7 @@ blazium-cli deploy nexus-mods upload mod.zip --file-id 12345 --version 1.2.0 --d
 | Huawei AppGallery | The [Publishing API](https://developer.huawei.com/consumer/en/doc/AppGallery-connect-References/agcapi-app-file-info-0000001111685202). `--submit` waits some minutes, because Huawei reads the package first | The app in AppGallery Connect with its countries set, and `BLAZIUM_APPGALLERY_SERVICE_ACCOUNT` with the JSON of a service account or its path |
 | Amazon Appstore | The [App Submission API](https://developer.amazon.com/docs/app-submission-api/overview.html), APK only. An upcoming version that is already open is used only with `--use-open` | A live app, and a security profile: `BLAZIUM_AMAZON_CLIENT_ID` and `BLAZIUM_AMAZON_CLIENT_SECRET` |
 | Nexus Mods | The [Nexus Mods API](https://github.com/Nexus-Mods/upload-action), the same steps as their official upload action. It adds a version to a file that is already on a mod page. **Players can download it at once.** `--archive-old` archives the version before | A mod page with one file uploaded by hand, the id of that file (Files tab, Advanced switched on), and your personal API key in `BLAZIUM_NEXUS_API_KEY` |
+| STOVE | STOVE's [CLI Uploader](https://studiodocs.onstove.com/en/build-management/uploader-cli), a beta tool for Windows and Linux, from `PATH` or `BLAZIUM_STOVE_UPLOADER`. You set up the build and send it to review in STOVE Studio | The product in STOVE Studio and its game id. An account that signs in with an email address and password: `BLAZIUM_STOVE_USER` and `BLAZIUM_STOVE_PASSWORD`. The key from store.support@smilegate.com in `BLAZIUM_STOVE_CALLER_DETAIL` |
 
 The Microsoft, Samsung, Huawei and Amazon commands leave a draft. `--submit` sends it to review.
 
@@ -440,6 +442,7 @@ Security:
 
 - steam-sync refresh tokens are full Steam account access; `deploy itch steam-logout` deletes local creds.
 - Meta's tool takes the app secret only as an argument, and GOG's tool takes its passwords that way. Other users of the same computer can see them while the upload runs. Use a computer or runner of your own.
+- STOVE's tool works only with an account that has no mobile OTP. Invite a second account to your Studio group just for uploads, and give it rights to that product only.
 - Store keys come only from the environment, or from `blazium-deploy.yml` through `${NAME}`. No command takes one as an argument, and none is printed.
 - Create a publisher Web API key just for the CLI; it is only used to list/authorize apps.
 - CI uses `BLAZIUM_STEAM_*` / `BLAZIUM_BUTLER_API_KEY`. Do not run `guard setup` on a runner.
