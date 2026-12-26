@@ -165,11 +165,20 @@ func (opts LaunchOptions) resolvedMode() string {
 	return opts.Mode
 }
 
+// CrashReporterAuto as --crash-reporter value means: the one that the Hub installed.
+const CrashReporterAuto = "auto"
+
+// resolvedCrashPath never picks a crash reporter by itself. Somebody has to ask for it,
+// with --crash-reporter or through the crash report choice in the Hub.
 func resolvedCrashPath(opts LaunchOptions) string {
-	if opts.SkipCrashReporter {
+	p := strings.TrimSpace(opts.CrashReporterPath)
+	if opts.SkipCrashReporter || p == "" {
 		return ""
 	}
-	return ResolveCrashReporterPath(opts.CrashReporterPath)
+	if p == CrashReporterAuto {
+		p = ""
+	}
+	return ResolveCrashReporterPath(p)
 }
 
 // NormalizeAnalyticsConsent maps Hub/CLI consent values to accepted|declined.

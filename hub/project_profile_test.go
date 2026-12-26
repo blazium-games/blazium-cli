@@ -248,6 +248,32 @@ func TestAppendAnalyticsArgs(t *testing.T) {
 	}
 }
 
+func TestLaunchPicksNoCrashReporterByItself(t *testing.T) {
+	t.Setenv("BLAZIUM", t.TempDir())
+	dest := DefaultCrashReporterDest()
+	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dest, []byte("ok"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		opts LaunchOptions
+		want string
+	}{
+		{LaunchOptions{}, ""},
+		{LaunchOptions{CrashReporterPath: "  "}, ""},
+		{LaunchOptions{CrashReporterPath: CrashReporterAuto}, dest},
+		{LaunchOptions{CrashReporterPath: dest}, dest},
+		{LaunchOptions{CrashReporterPath: dest, SkipCrashReporter: true}, ""},
+		{LaunchOptions{CrashReporterPath: CrashReporterAuto, SkipCrashReporter: true}, ""},
+	} {
+		if got := resolvedCrashPath(c.opts); got != c.want {
+			t.Errorf("%q skip=%v: got %q want %q", c.opts.CrashReporterPath, c.opts.SkipCrashReporter, got, c.want)
+		}
+	}
+}
+
 func TestResolveCrashReporterPathFallback(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("BLAZIUM", root)
