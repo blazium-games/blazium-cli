@@ -355,7 +355,7 @@ index 60a4ce5..ed359e6 100644
  	void add_breadcrumb(const String &p_message);
  	void set_preview_consent(bool p_accepted);
 diff --git a/modules/crash_reporter/crash_reporter_util.cpp b/modules/crash_reporter/crash_reporter_util.cpp
-index 67abcb0..3002f3a 100644
+index 67abcb0..57aca2d 100644
 --- a/modules/crash_reporter/crash_reporter_util.cpp
 +++ b/modules/crash_reporter/crash_reporter_util.cpp
 @@ -199,8 +199,19 @@ struct LocalReport {
@@ -407,13 +407,15 @@ index 67abcb0..3002f3a 100644
  			continue;
  		}
  		if (p_max_pending > 0 && found[report.is_script] >= p_max_pending) {
-@@ -303,6 +320,11 @@ bool has_unseen_crash(const TypedArray<Dictionary> &p_pending) {
+@@ -303,6 +320,13 @@ bool has_unseen_crash(const TypedArray<Dictionary> &p_pending) {
  void prune_old_reports(const String &p_crash_dir, int p_max_pending, int p_retain_days) {
  	int kept[2] = { 0, 0 };
  	for (const LocalReport &report : list_local_reports(p_crash_dir)) {
-+		// Another copy of the game may be writing it right now.
-+		if (report.unfinished && is_older_than(report, 60)) {
-+			discard_report_files(report.path);
++		if (report.unfinished) {
++			// Another copy of the game may be writing it right now.
++			if (is_older_than(report, 60)) {
++				discard_report_files(report.path);
++			}
 +			continue;
 +		}
  		if (is_expired(report, p_retain_days) || (p_max_pending > 0 && kept[report.is_script] >= p_max_pending)) {
@@ -478,7 +480,7 @@ index 4e315ee..ab44a0c 100644
  		<member name="privacy/collected_data/performance_data/collection_purposes" type="int" setter="" getter="">
  			The reasons your app collects performance data. See [url=https://developer.apple.com/documentation/bundleresources/privacy_manifest_files/describing_data_use_in_privacy_manifests]Describing data use in privacy manifests[/url].
 diff --git a/thirdparty/breakpad/patches/0001-macos-reports.patch b/thirdparty/breakpad/patches/0001-macos-reports.patch
-index ea9a69f..a4e4771 100644
+index ea9a69f..f7fafc2 100644
 --- a/thirdparty/breakpad/patches/0001-macos-reports.patch
 +++ b/thirdparty/breakpad/patches/0001-macos-reports.patch
 @@ -28,7 +28,7 @@ index 68a5069..da14dbe 100644
@@ -486,7 +488,7 @@ index ea9a69f..a4e4771 100644
   #include <mach-o/loader.h>
  diff --git a/src/client/mac/handler/exception_handler.cc b/src/client/mac/handler/exception_handler.cc
 -index 1c08e58..be76811 100644
-+index 1c08e58..dec287b 100644
++index 1c08e58..e363349 100644
  --- a/src/client/mac/handler/exception_handler.cc
  +++ b/src/client/mac/handler/exception_handler.cc
  @@ -33,10 +33,14 @@
@@ -689,7 +691,7 @@ index ea9a69f..a4e4771 100644
         mach_thread_self(),
         true,
         true);
-@@ -284,13 +312,12 @@ index 1c08e58..be76811 100644
+@@ -284,13 +312,21 @@ index 1c08e58..be76811 100644
  +  // Blazium: abort() ends the process by itself, but raise() and a signal from
  +  // another program do not. Send it again to the handler that was there before.
  +  handler->UninstallHandler(true);
@@ -700,30 +702,39 @@ index ea9a69f..a4e4771 100644
     if (gBreakpadAllocator)
       gBreakpadAllocator->Protect();
 -@@ -706,7 +831,11 @@ bool ExceptionHandler::UninstallHandler(bool in_exception) {
-+@@ -706,7 +847,11 @@ bool ExceptionHandler::UninstallHandler(bool in_exception) {
++@@ -643,6 +784,8 @@ bool ExceptionHandler::InstallHandler() {
++   if (gProtectedData.handler != nullptr) {
++     return false;
++   }
+++  // Blazium: a program can survive abort() with a handler of its own.
+++  gGuardFatal.store(false);
++   if (!IsOutOfProcess()) {
++     struct sigaction sa;
++     memset(&sa, 0, sizeof(sa));
++@@ -706,7 +849,11 @@ bool ExceptionHandler::UninstallHandler(bool in_exception) {
       mprotect(gProtectedData.protected_buffer, PAGE_SIZE,
           PROT_READ | PROT_WRITE);
   #endif
-@@ -303,7 +330,7 @@ index 1c08e58..be76811 100644
+@@ -303,7 +339,7 @@ index 1c08e58..be76811 100644
       gProtectedData.handler = nullptr;
     }
   
 -@@ -742,6 +871,7 @@ bool ExceptionHandler::UninstallHandler(bool in_exception) {
-+@@ -742,6 +887,7 @@ bool ExceptionHandler::UninstallHandler(bool in_exception) {
++@@ -742,6 +889,7 @@ bool ExceptionHandler::UninstallHandler(bool in_exception) {
   bool ExceptionHandler::Setup(bool install_handler) {
     if (pthread_mutex_init(&minidump_write_mutex_, nullptr))
       return false;
-@@ -311,7 +338,7 @@ index 1c08e58..be76811 100644
+@@ -311,7 +347,7 @@ index 1c08e58..be76811 100644
   
     // Create a receive right
     mach_port_t current_task = mach_task_self();
 -@@ -834,32 +964,21 @@ bool ExceptionHandler::SuspendThreads() {
-+@@ -834,32 +980,21 @@ bool ExceptionHandler::SuspendThreads() {
++@@ -834,32 +982,21 @@ bool ExceptionHandler::SuspendThreads() {
     if (task_threads(mach_task_self(), &threads_for_task, &thread_count))
       return false;
   
 diff --git a/thirdparty/breakpad/src/client/mac/handler/exception_handler.cc b/thirdparty/breakpad/src/client/mac/handler/exception_handler.cc
-index be76811..dec287b 100644
+index be76811..e363349 100644
 --- a/thirdparty/breakpad/src/client/mac/handler/exception_handler.cc
 +++ b/thirdparty/breakpad/src/client/mac/handler/exception_handler.cc
 @@ -102,6 +102,9 @@ using std::map;
@@ -832,3 +843,12 @@ index be76811..dec287b 100644
    ReportEnds();
    raise(sig);
  #if USE_PROTECTED_ALLOCATIONS
+@@ -768,6 +784,8 @@ bool ExceptionHandler::InstallHandler() {
+   if (gProtectedData.handler != nullptr) {
+     return false;
+   }
++  // Blazium: a program can survive abort() with a handler of its own.
++  gGuardFatal.store(false);
+   if (!IsOutOfProcess()) {
+     struct sigaction sa;
+     memset(&sa, 0, sizeof(sa));
