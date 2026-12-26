@@ -1,0 +1,77 @@
+name: mac without breakpad_nlist_64
+on: push
+permissions: {contents: read}
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - {arch: arm64, target: template_release}
+          - {arch: x86_64, target: template_release}
+          - {arch: arm64, target: template_debug}
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          git clone -q --filter=blob:none --no-checkout https://github.com/blazium-games/blazium e && cd e
+          git fetch -q --depth 1 origin 54a24b7e5363ff5a205976b250a04c789e13b15b && git checkout -q FETCH_HEAD && git submodule update -q --init --recursive --depth 1
+          git apply --whitespace=nowarn ../new.patch && git status --short | head -60; git diff --quiet HEAD -- modules/crash_reporter/SCsub && exit 7; test ! -e thirdparty/breakpad/src/client/mac/handler/breakpad_nlist_64.cc
+          [ ${{ matrix.target }} = template_release ] || python3 ../t/slow.py
+          pip3 install --break-system-packages scons
+          [ "${{ matrix.target }}" = template_release ] && T=tests=yes || T=tests=no
+          M=""; [ ${{ matrix.arch }} = x86_64 ] && M="metal=no"
+          scons platform=macos target=${{ matrix.target }} arch=${{ matrix.arch }} crash_reporter=yes debug_symbols=yes $T $M vulkan=no angle=no accesskit=no module_text_server_fb_enabled=yes warnings=extra werror=yes -j4 2>&1 | grep -v "^Compiling\|^\[" | tail -60; ls -la bin
+          test -f bin/blazium.macos.${{ matrix.target }}.${{ matrix.arch }}
+          cd bin; f=blazium.macos.${{ matrix.target }}.${{ matrix.arch }}
+          if [ ${{ matrix.target }} = template_release ]; then if [ $(uname -m) = ${{ matrix.arch }} ]; then ./$f --headless --test --test-case="*Crash*" --test-case-exclude="*YAML*" 2>&1 | tail -8; fi; fi
+          dsymutil $f -o $f.dSYM; nm $f | grep -i 'breakpad_nlist' && exit 8; echo 'no breakpad_nlist in the binary'; strip $f; ls -la; mkdir ../o; tar -czf ../o/$f.tgz $f $f.dSYM; cp -r ../misc/dist/macos_template.app ../o/ 
+      - uses: actions/upload-artifact@v4
+        with: {name: "${{ matrix.target }}-${{ matrix.arch }}", path: e/o, retention-days: 3}
+  export:
+    needs: build
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {path: a}
+      - run: |
+          mkdir b; for f in a/*/*.tgz; do tar -xzf $f -C b; done; ls b
+          cp -r a/template_release-arm64/macos_template.app m.app; mkdir -p m.app/Contents/MacOS
+          lipo -create b/blazium.macos.template_release.arm64 b/blazium.macos.template_release.x86_64 -output m.app/Contents/MacOS/blazium_macos_release.universal
+          cp b/blazium.macos.template_debug.arm64 m.app/Contents/MacOS/blazium_macos_debug.universal
+          chmod +x m.app/Contents/MacOS/*; mv m.app macos_template.app; zip -qry macos.zip macos_template.app; ls -la macos.zip
+          mkdir up; mv macos.zip up; cp -r b/*template_release*.dSYM up/
+      - uses: actions/upload-artifact@v4
+        with: {name: tpl, path: up, retention-days: 3}
+  pack:
+    needs: export
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: tpl, path: tpl}
+      - run: |
+          cp tpl/macos.zip /tmp/macos.zip
+          curl -fsSL -o ed.zip https://github.com/blazium-games/blazium/releases/download/v0.9.142/BlaziumEditor_v0.9.142_linux.x86_64.zip && unzip -q ed.zip -d ed; E=$(find ed -type f -size +50M | head -1); chmod +x "$E"
+          "$E" --headless --path game --import 2>&1 | tail -5
+          mkdir out; "$E" --headless --path game --export-release mac $PWD/out/rel.zip 2>&1 | tail -15; "$E" --headless --path game --export-debug mac $PWD/out/dbg.zip 2>&1 | tail -5; ls -la out; unzip -l out/rel.zip
+      - uses: actions/upload-artifact@v4
+        with: {name: game, path: out, retention-days: 3}
+  play:
+    needs: pack
+    strategy: {fail-fast: false, max-parallel: 1, matrix: {os: [macos-15, macos-15-intel]}}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: game, path: game-out}
+      - uses: actions/download-artifact@v4
+        with: {name: tpl, path: tpl}
+      - run: bash t/play.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: "dumps-${{ matrix.os }}", path: keep, retention-days: 3}
