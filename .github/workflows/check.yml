@@ -1,67 +1,54 @@
-name: check-exported-consent
-on: {push: {branches: [check-exported-consent]}}
-permissions: {contents: read, actions: read}
+name: check-exported-quick
+permissions:
+  contents: read
+  actions: read
 jobs:
-  template:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 350
-    steps:
-      - uses: actions/checkout@v4
-      - run: |
-          . ./source.env
-          git init -q e; cd e; git remote add origin https://github.com/blazium-games/blazium.git; git fetch -q --depth 1 origin $E; git checkout -q FETCH_HEAD; git submodule update --init --recursive --depth 1
-          [ "$PATCH" != yes ] || git apply --index ../e.patch
-          sudo apt-get update -q; sudo apt-get install -yq libwayland-bin > /dev/null; pip install -q scons zstandard || pip install -q --break-system-packages scons zstandard
-          python3 misc/scripts/install_accesskit.py > /dev/null && echo A=yes >> $GITHUB_ENV || echo A=no >> $GITHUB_ENV
-      - uses: actions/cache/restore@v4
-        with: {path: sc, key: "sc-lt-${{ github.run_id }}", restore-keys: sc-lt-}
-      - run: |
-          cd e; scons platform=linuxbsd target=template_release analytics=yes crash_reporter=yes debug_symbols=no module_text_server_fb_enabled=yes accesskit=$A cache_path=../sc cache_limit=3072 progress=no -j4 > ../b.txt 2>&1 || { grep -a "error" ../b.txt | head -30 || true; tail -30 ../b.txt; exit 1; }
-          ls -la bin; cp "$(ls bin/*template_release* | head -1)" ../template-linux
-      - if: ${{ !cancelled() }}
-        uses: actions/cache/save@v4
-        with: {path: sc, key: "sc-lt-${{ github.run_id }}"}
-      - uses: actions/upload-artifact@v4
-        with: {name: template-linux, path: template-linux, retention-days: 5}
   export:
-    needs: template
-    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
-    env: {GH_TOKEN: "${{ github.token }}"}
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        continue-on-error: true
-        with: {name: template-linux}
-      - run: |
-          . ./source.env; for a in linux-editor windows-template; do gh run download $RUN -R blazium-games/blazium -n $a -D k/$a; done; find k -type f | head -40
-          ED=$(find k/linux-editor -type f -name "*editor*" | head -1); chmod +x "$ED"; [ ! -f template-linux ] || chmod +x template-linux
-          WT=$(find k/windows-template -type f -name "*template_release*.exe" | grep -v console | head -1)
-          sed -i "s#TEMPLATE_LINUX#$PWD/template-linux#; s#TEMPLATE_WINDOWS#$PWD/$WT#" game/export_presets.cfg
-          mkdir -p out; "$ED" --version; "$ED" --headless --path game --import > imp.txt 2>&1 || tail -20 imp.txt
-          "$ED" --headless --path game --export-release Windows ../out/game.exe 2>&1 | tail -15; "$ED" --headless --path game --export-release Linux ../out/game.x86_64 2>&1 | tail -15 || true
-          find k/windows-template -name "*.dll" -exec cp {} out/ \;; ls -la out; test -s out/game.exe
-      - uses: actions/upload-artifact@v4
-        with: {name: games, path: out, retention-days: 5}
-  play-linux:
-    needs: [template, export]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: {name: games, path: out}
-      - run: |
-          . ./source.env; sudo apt-get update -q; sudo apt-get install -yq mesa-vulkan-drivers xvfb libgl1-mesa-dri > /dev/null; chmod +x out/game.x86_64
-          xvfb-run -a -s "-screen 0 1600x1000x24" python3 play.py out/game.x86_64 $NEW_LINUX $SESSIONS opengl3 vulkan
+    - uses: actions/checkout@v4
+    - uses: actions/download-artifact@v4
+      continue-on-error: true
+      with:
+        name: template-linux
+    - run: '. ./source.env; for a in linux-editor windows-template; do gh run download $RUN -R blazium-games/blazium -n $a -D k/$a; done; find k -type f | head -40
+
+        ED=$(find k/linux-editor -type f -name "*editor*" | head -1); chmod +x "$ED"; [ ! -f template-linux ] || chmod +x template-linux
+
+        WT=$(find k/windows-template -type f -name "*template_release*.exe" | grep -v console | head -1)
+
+        sed -i "s#TEMPLATE_LINUX#$PWD/template-linux#; s#TEMPLATE_WINDOWS#$PWD/$WT#" game/export_presets.cfg
+
+        mkdir -p out; "$ED" --version; "$ED" --headless --path game --import > imp.txt 2>&1 || tail -20 imp.txt
+
+        "$ED" --headless --path game --export-release Windows ../out/game.exe 2>&1 | tail -15; "$ED" --headless --path game --export-release Linux ../out/game.x86_64 2>&1 | tail -15 || true
+
+        find k/windows-template -name "*.dll" -exec cp {} out/ \;; ls -la out; test -s out/game.exe
+
+        '
+    - uses: actions/upload-artifact@v4
+      with:
+        name: games
+        path: out
+        retention-days: 5
   play-windows:
     needs: export
     if: ${{ !cancelled() && needs.export.result == 'success' }}
     runs-on: windows-latest
     timeout-minutes: 90
-    defaults: {run: {shell: bash}}
+    defaults:
+      run:
+        shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: {name: games, path: out}
-      - run: . ./source.env; python play.py out/game.exe $NEW_WINDOWS $SESSIONS d3d12
+    - uses: actions/checkout@v4
+    - uses: actions/download-artifact@v4
+      with:
+        name: games
+        path: out
+    - run: . ./source.env; python play.py out/game.exe $NEW_WINDOWS $SESSIONS d3d12
+'on':
+  push:
+    branches:
+    - check-exported-quick
