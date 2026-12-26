@@ -2,34 +2,7 @@ name: ios crash
 on: push
 permissions: {contents: read, actions: read}
 jobs:
-  lib:
-    runs-on: macos-26
-    timeout-minutes: 150
-    steps:
-      - uses: actions/checkout@v4
-      - run: |
-          git clone -q --filter=blob:none --no-checkout https://github.com/blazium-games/blazium e && cd e
-          git fetch -q --depth 1 origin 2fe76f5c49db914f4886d779064d1045dcc8ff6d && git checkout -q FETCH_HEAD && git submodule update -q --init --recursive --depth 1
-          git apply --whitespace=nowarn ../853-854.patch && git apply --whitespace=nowarn ../855.patch
-          pip3 install --break-system-packages scons
-          scons platform=ios target=template_release arch=arm64 simulator=yes crash_reporter=yes debug_symbols=yes vulkan=no accesskit=no module_text_server_fb_enabled=yes warnings=extra werror=yes -j4 2>&1 | grep -v "^Compiling\|^\[" | tail -60; ls bin/libgodot*.a
-          mkdir ../o; cp bin/libgodot*.a ../o/; cp -r misc/dist/apple_embedded_xcode ../o/
-      - uses: actions/upload-artifact@v4
-        with: {name: "lib-yes", path: o, retention-days: 2}
-  unit:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 240
-    steps:
-      - uses: actions/checkout@v4
-      - run: |
-          git clone -q --filter=blob:none --no-checkout https://github.com/blazium-games/blazium e && cd e
-          git fetch -q --depth 1 origin 2fe76f5c49db914f4886d779064d1045dcc8ff6d && git checkout -q FETCH_HEAD && git submodule update -q --init --recursive --depth 1
-          git apply --whitespace=nowarn ../853-854.patch && git apply --whitespace=nowarn ../855.patch
-          pip3 install --break-system-packages scons; sudo apt-get update -q && sudo apt-get install -yq pkg-config libx11-dev libxcursor-dev libxinerama-dev libgl1-mesa-dev libglu1-mesa-dev libasound2-dev libpulse-dev libudev-dev libxi-dev libxrandr-dev libwayland-dev > /dev/null
-          scons platform=linuxbsd target=editor tests=yes accesskit=no debug_symbols=no -j4 2>&1 | grep -v "^Compiling\|^\[" | tail -40
-          ./bin/blazium.linuxbsd.editor.x86_64 --headless --test --test-case="*CrashReporter*"
   pack:
-    needs: lib
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -37,7 +10,7 @@ jobs:
         with: {path: a, run-id: 51967425215, github-token: "${{ github.token }}"}
       - run: rm -rf a/lib-yes
       - uses: actions/download-artifact@v4
-        with: {name: lib-yes, path: a/lib-yes}
+        with: {name: lib-yes, path: a/lib-yes, run-id: 51980704673, github-token: "${{ github.token }}"}
       - run: |
           T=a/lib-yes/apple_embedded_xcode
           for x in "yes ios-arm64_x86_64-simulator" "no ios-arm64"; do set -- $x; for l in libgodot libgodot_camera; do f=$(ls a/lib-$1/$l.ios.*.a) && mv $f $T/$l.ios.release.xcframework/$2/$l.a; done; done
@@ -62,3 +35,14 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: {name: dumps, path: keep, retention-days: 2}
+  before:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: project, run-id: 51976660958, github-token: "${{ github.token }}"}
+      - run: |
+          mkdir p; tar -xzf project.tgz -C p
+          xcodebuild -project p/IosCrash.xcodeproj -scheme IosCrash -configuration Release -sdk iphonesimulator -arch arm64 -derivedDataPath dd CODE_SIGNING_ALLOWED=NO DEBUG_INFORMATION_FORMAT=dwarf-with-dsym build 2>&1 | tail -3
+          bash t/play.sh stop

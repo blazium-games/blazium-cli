@@ -1,10 +1,15 @@
 extends Node
+func _send(id: String) -> void:
+	print("asked about freeze ", id)
+	# Another report may be on its way.
+	while Engine.get_singleton("CrashReporter").upload_report(id) == ERR_BUSY:
+		await get_tree().create_timer(0.2).timeout
 func _ready() -> void:
 	var mode := OS.get_environment("MODE")
 	print("game started, mode ", mode)
 	var cr = Engine.get_singleton("CrashReporter")
 	print("breakpad ", cr.is_breakpad_enabled(), " pending ", cr.get_pending_reports().size(), " freezes ", cr.get_freeze_reports().size())
-	cr.freeze_report_ready.connect(func(id): print("asked about freeze ", id); cr.upload_report(id))
+	cr.freeze_report_ready.connect(_send)
 	cr.upload_succeeded.connect(func(id, code): print("sent ", id, " ", code))
 	cr.add_breadcrumb("before the crash")
 	cr.set_tag("level", "three")

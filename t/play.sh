@@ -27,6 +27,12 @@ bad+=[w for w in ("before the crash","three",'"scene": "Main"') if w not in t]
 print("details", "ok" if not bad else "MISSING "+str(bad)); sys.exit(bool(bad))
 P
   done; }
+count() { A=0; B=0; for f in "$(dir)"/*.dmp; do [ -f "$f" ] || continue; cp "$f" keep/$1-$(basename "$f"); if [ "$(head -c 4 "$f")" = MDMP ] && [ -s "${f%.dmp}.json" ]; then A=$((A+1)); else B=$((B+1)); fi; done; echo "$1: finished $A, unfinished $B"; }
+timer() { ( sleep 45; xcrun simctl terminate $DEV $ID; kill $P ) 2>/dev/null & K=$!; disown $K; wait $P; kill $K 2>/dev/null; }
+# The first start on a new simulator is slow.
+go none "" warm-up 0 0
+for i in 1 2 3 4 5; do rm -f "$(dir)"/*; start thread accepted stop-$i; python3 t/stop.py "$(dir)" keep/stop-$i.txt; timer; count stop-$i; [ "$A $B" = "1 0" ] || { echo "WRONG stop-$i"; FAIL=1; }; go none accepted stop-$i-next 0 1; done
+[ "$1" = stop ] && { cat keep/server.txt; exit $FAIL; }
 go crash declined refused 0 0; go crash "" unset 0 0
 go crash accepted crash 1 0; show crash crash; go none accepted crash-next 0 1; go none accepted crash-again 0 0
 for m in abort thread; do rm -f "$(dir)"/*; go $m accepted $m 1 0; show $m crash; go none accepted $m-next 0 1; done
@@ -34,8 +40,7 @@ for m in abort thread; do rm -f "$(dir)"/*; go $m accepted $m 1 0; show $m crash
 rm -f "$(dir)"/*; L=""; for i in $(seq 12); do yes > /dev/null & L="$L $!"; done; for i in 1 2 3 4; do (while :; do find /Applications -type f -size +200k -exec cat {} + > /dev/null; done) & L="$L $!"; done
 date; go thread accepted thread-slow 1 0; date; kill $L; show thread-slow crash; go none accepted thread-slow-next 0 1
 # A crash while a freeze report is written: only finished reports are sent.
-for at in 5000 5150 5300 5600; do rm -f "$(dir)"/*; export SIMCTL_CHILD_AT=$at; start race accepted race-$at; ( sleep 60; xcrun simctl terminate $DEV $ID; kill $P ) 2>/dev/null & K=$!; disown $K; wait $P; kill $K 2>/dev/null
-  A=0; B=0; for f in "$(dir)"/*.dmp; do [ -f "$f" ] || continue; cp "$f" keep/race-$at-$(basename "$f"); if [ "$(head -c 4 "$f")" = MDMP ]; then A=$((A+1)); grep -h '"kind"' "${f%.dmp}.json" | cut -c1-60; else B=$((B+1)); fi; done; echo "race $at: finished $A, unfinished $B"; [ $A -ge 1 ] || { echo "WRONG no finished report"; FAIL=1; }
+for at in 5000 5150 5300 5600; do rm -f "$(dir)"/*; export SIMCTL_CHILD_AT=$at; start race accepted race-$at; timer; count race-$at; [ $A -ge 1 ] || { echo "WRONG no finished report"; FAIL=1; }
   go none accepted race-$at-next $B $A; done
 rm -f "$(dir)"/*; go hang accepted hang 1 0; show hang hang; go none accepted hang-next 0 1
 rm -f "$(dir)"/*; start stay accepted closed; sleep 15; xcrun simctl terminate $DEV $ID; wait $P; check closed 0 0
