@@ -16,4 +16,5 @@ crash_reporter/retry_count=0
 file_logging/enable_file_logging=true
 [rendering]
 renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true

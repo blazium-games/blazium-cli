@@ -27,7 +27,7 @@ jobs:
         with: {name: project}
       - run: |
           mkdir p; tar -xzf project.tgz -C p
-          xcodebuild -project p/IosCrash.xcodeproj -scheme IosCrash -configuration Release -sdk iphonesimulator -arch arm64 -derivedDataPath dd CODE_SIGNING_ALLOWED=NO DEBUG_INFORMATION_FORMAT=dwarf-with-dsym build 2>&1 | tail -30
+          xcodebuild -project p/IosCrash.xcodeproj -scheme IosCrash -configuration Release -sdk iphonesimulator -arch arm64 -derivedDataPath dd CODE_SIGNING_ALLOWED=NO DEBUG_INFORMATION_FORMAT=dwarf-with-dsym build 2>&1 | tail -3
           bash t/play.sh
       - if: always()
         uses: actions/upload-artifact@v4
