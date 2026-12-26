@@ -1,0 +1,5 @@
+config_version=5
+[application]
+config/name="Install check"
+[editor_plugins]
+enabled=PackedStringArray("res://addons/blazium_games/plugin.cfg")

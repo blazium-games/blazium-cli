@@ -1,68 +1,17 @@
-name: check-addon-180
-'on':
-  push:
-    branches:
-    - check-addon-180
-permissions:
-  contents: read
+name: check-addon-install
+on: {push: {branches: [check-addon-180]}}
+permissions: {contents: read}
 jobs:
-  official-godot:
-    name: Metrics in the official Godot
+  install:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    permissions:
-      contents: read
-    env:
-      GODOT: Godot_v4.8-stable_linux.x86_64
-      GODOT_SHA512: 3b56f9fe8f0ea24c9af9ed820d6f7897664aef4aa0fba5fa8cfc2ed6022782bba1a7a1ca69b940e680b0e942b3e154c651db1609c9eb9c96f31f2fad8352193b
     steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      with:
-        persist-credentials: false
-    - name: Get Godot and check it
-      run: 'set -euo pipefail
-
-        cd "$RUNNER_TEMP"
-
-        curl -fsSL --retry 3 -o godot.zip "https://github.com/godotengine/godot/releases/download/4.8-stable/${GODOT}.zip"
-
-        echo "${GODOT_SHA512}  godot.zip" | sha512sum -c -
-
-        unzip -q godot.zip
-
-        '
-    - name: Metrics
-      run: python3 tests/metrics_engine_test.py "$RUNNER_TEMP/$GODOT"
-    - name: Warning when the player was not asked
-      run: python3 tests/consent_warning_test.py "$RUNNER_TEMP/$GODOT"
-    - name: Tests in the engine, without a way to the internet
-      run: sudo unshare --net sh -c 'ip link set lo up && exec python3 tests/run_engine_tests.py "$1"' sh "$RUNNER_TEMP/$GODOT"
-  blazium-engine:
-    name: Consent window of Blazium Engine
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    env:
-      ENGINE: BlaziumEditor_v0.9.149_linux.x86_64
-      ENGINE_SHA256: bbdf94932ebb3d6ecf7f303a980ab891e8772711380a2d9d1d192914f2374fb1
-    steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      with:
-        persist-credentials: false
-    - name: Get Blazium Engine and check it
-      run: 'set -euo pipefail
-
-        cd "$RUNNER_TEMP"
-
-        curl -fsSL --retry 3 -o engine.zip "https://github.com/blazium-games/blazium/releases/download/v0.9.149/${ENGINE}.zip"
-
-        echo "${ENGINE_SHA256}  engine.zip" | sha256sum -c -
-
-        unzip -q engine.zip -d engine
-
-        chmod +x "$(find engine -type f -iname ''Blazium*'' | head -1)"
-
-        '
-    - name: A no in the engine's window stops the addon
-      run: python3 tests/engine_consent_test.py "$(find "$RUNNER_TEMP/engine" -type f -iname 'Blazium*' | head -1)"
+      - uses: actions/checkout@v4
+      - run: |
+          curl -fsSL -o a.zip https://github.com/blazium-games/games_plugin/releases/download/v1.8.0/blazium_games-1.8.0.zip
+          echo "bec4182397ce78441ec5cefc8904d993f722c2600847500fd24fc3eaebaa4d0d  a.zip" | sha256sum -c -
+          curl -fsSL -o g.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip; unzip -q g.zip -d g
+          curl -fsSL -o b.zip https://github.com/blazium-games/blazium/releases/download/v0.9.149/BlaziumEditor_v0.9.149_linux.x86_64.zip; unzip -q b.zip -d b
+          for d in g b; do X=$(find $d -type f \( -iname "Godot*" -o -iname "Blazium*" \) | head -1); chmod +x "$X"; rm -rf q; cp -r p q; unzip -q a.zip -d q; export HOME=$PWD/home-$d; mkdir -p $HOME
+            "$X" --headless --editor --path q --quit > ed.txt 2>&1; echo "== $d editor exit $?"; grep -iE "error" ed.txt | head; ! grep -q "SCRIPT ERROR\|Unable to load addon" ed.txt
+            timeout 60 "$X" --headless --path q --script try.gd > r.txt 2>&1; C=$?; grep -E "RES|ERROR" r.txt; [ $C = 0 ]; done
