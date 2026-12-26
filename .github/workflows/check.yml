@@ -1,5 +1,5 @@
-name: check-exported-consent
-on: {push: {branches: [check-exported-consent]}}
+name: check-combined-consent
+on: {push: {branches: [check-combined-consent]}}
 permissions: {contents: read, actions: read}
 jobs:
   template:
@@ -34,7 +34,7 @@ jobs:
         continue-on-error: true
         with: {name: template-linux}
       - run: |
-          . ./source.env; for a in linux-editor windows-template; do gh run download $RUN -R blazium-games/blazium -n $a -D k/$a; done; find k -type f | head -40
+          . ./source.env; for a in linux-editor windows-template; do for i in $(seq 100); do gh run download $RUN -R blazium-games/blazium -n $a -D k/$a 2>/dev/null && break; sleep 180; done; done; find k -type f | head -40
           ED=$(find k/linux-editor -type f -name "*editor*" | head -1); chmod +x "$ED"; [ ! -f template-linux ] || chmod +x template-linux
           WT=$(find k/windows-template -type f -name "*template_release*.exe" | grep -v console | head -1)
           sed -i "s#TEMPLATE_LINUX#$PWD/template-linux#; s#TEMPLATE_WINDOWS#$PWD/$WT#" game/export_presets.cfg
