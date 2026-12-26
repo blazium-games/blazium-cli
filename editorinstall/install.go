@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -186,25 +187,57 @@ func templateShortVersion(version string) string {
 	return TemplateShortVersion(version)
 }
 
-// InstallTemplateFiles copies downloaded template zips into destRoot/engineVersion/.
+// TemplateTarget says where the editor looks for a template from the CDN: in
+// the folder of its version, and for .NET in the one that ends in ".mono". On
+// the CDN, .NET templates carry ".mono" in their own name instead, and Linux
+// templates are packed because they have no file extension.
+func TemplateTarget(engineVersion, filename string) (version, name string) {
+	version, name = engineVersion, strings.Replace(filename, ".mono", "", 1)
+	if name != filename && !strings.HasSuffix(version, ".mono") {
+		version += ".mono"
+	}
+	if strings.HasPrefix(name, "linux_") {
+		name = strings.TrimSuffix(name, ".zip")
+	}
+	return version, name
+}
+
+// InstallTemplateFiles puts downloaded templates where the editor looks for them.
 func InstallTemplateFiles(destRoot, engineVersion string, files []string) error {
 	if len(files) == 0 {
 		return fmt.Errorf("no template files to install")
 	}
-	templateDir := filepath.Join(destRoot, engineVersion)
-	if err := os.MkdirAll(templateDir, 0o755); err != nil {
-		return fmt.Errorf("mkdir template dir: %w", err)
-	}
+	var versions []string
 	for _, src := range files {
 		base := filepath.Base(src)
 		if base == "" || base == "." {
 			return fmt.Errorf("invalid template file path: %s", src)
 		}
-		dst := filepath.Join(templateDir, base)
-		if err := copyFile(src, dst); err != nil {
+		version, name := TemplateTarget(engineVersion, base)
+		if !slices.Contains(versions, version) {
+			versions = append(versions, version)
+			if err := os.MkdirAll(filepath.Join(destRoot, version), 0o755); err != nil {
+				return fmt.Errorf("mkdir template dir: %w", err)
+			}
+		}
+		install := copyFile
+		if strings.HasSuffix(base, ".zip") && !strings.HasSuffix(name, ".zip") {
+			install = extractOnlyFile
+		}
+		if err := install(src, filepath.Join(destRoot, version, name)); err != nil {
 			return fmt.Errorf("install %s: %w", base, err)
 		}
 	}
+	for _, version := range versions {
+		if err := finishTemplateDir(destRoot, version); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func finishTemplateDir(destRoot, engineVersion string) error {
+	templateDir := filepath.Join(destRoot, engineVersion)
 	versionFile := filepath.Join(templateDir, "version.txt")
 	if _, err := os.Stat(versionFile); os.IsNotExist(err) {
 		if err := os.WriteFile(versionFile, []byte(engineVersion), 0o644); err != nil {
@@ -212,6 +245,19 @@ func InstallTemplateFiles(destRoot, engineVersion string, files []string) error 
 		}
 	}
 	return ensureTemplateAlias(destRoot, engineVersion)
+}
+
+// extractOnlyFile unpacks an archive that holds one file.
+func extractOnlyFile(src, dst string) error {
+	r, err := zip.OpenReader(src)
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	if len(r.File) != 1 {
+		return fmt.Errorf("expected one file in the archive, found %d", len(r.File))
+	}
+	return extractZipFile(r.File[0], dst)
 }
 
 func copyFile(src, dst string) error {

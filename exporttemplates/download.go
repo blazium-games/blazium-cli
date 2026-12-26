@@ -86,8 +86,9 @@ func alreadyInstalled(templatesDest, engineVersion, filename string) bool {
 	if templatesDest == "" {
 		return false
 	}
-	for _, dir := range versionDirs(templatesDest, engineVersion) {
-		if _, err := os.Stat(filepath.Join(dir, filename)); err == nil {
+	version, name := editorinstall.TemplateTarget(engineVersion, filename)
+	for _, dir := range versionDirs(templatesDest, version) {
+		if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
 			return true
 		}
 	}

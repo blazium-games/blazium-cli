@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -79,14 +80,62 @@ func TestInstallTemplateFilesAlias(t *testing.T) {
 	dir := t.TempDir()
 	destRoot := filepath.Join(dir, "export_templates")
 	src := filepath.Join(dir, "linux_release.x86_64.zip")
-	if err := os.WriteFile(src, []byte("linux"), 0o644); err != nil {
+	if err := writeFixtureTPZ(src, map[string][]byte{"linux_release.x86_64": []byte("linux")}); err != nil {
 		t.Fatal(err)
 	}
 	if err := InstallTemplateFiles(destRoot, "0.6.707 stable (4.3.2.stable.custom_build).abc123", []string{src}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(destRoot, "0.6.707/linux_release.x86_64.zip")); err != nil {
+	if _, err := os.Stat(filepath.Join(destRoot, "0.6.707/linux_release.x86_64")); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The editor finds only templates with its own names, in the folder of its version.
+func TestInstallTemplateFilesNames(t *testing.T) {
+	dir := t.TempDir()
+	want := map[string]string{
+		"linux_release.x86_64.zip":        "0.9.142.release/linux_release.x86_64",
+		"linux_release.x86_64.mono.zip":   "0.9.142.release.mono/linux_release.x86_64",
+		"windows_release_x86_64.exe":      "0.9.142.release/windows_release_x86_64.exe",
+		"windows_release_x86_64.mono.exe": "0.9.142.release.mono/windows_release_x86_64.exe",
+		"android_release.apk.mono":        "0.9.142.release.mono/android_release.apk",
+		"web_release.zip":                 "0.9.142.release/web_release.zip",
+		"macos.mono.zip":                  "0.9.142.release.mono/macos.zip",
+	}
+	var files []string
+	for name := range want {
+		src := filepath.Join(dir, name)
+		if err := writeFixtureTPZ(src, map[string][]byte{"linux_release.x86_64": []byte(name)}); err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, src)
+	}
+	root := filepath.Join(dir, "export_templates")
+	if err := InstallTemplateFiles(root, "0.9.142.release", files); err != nil {
+		t.Fatal(err)
+	}
+	for name, path := range want {
+		got, err := os.ReadFile(filepath.Join(root, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.HasPrefix(name, "linux_") && string(got) != name {
+			t.Errorf("%s is still packed", path)
+		}
+	}
+	for dir, version := range map[string]string{"0.9.142.release": "0.9.142.release", "0.9.142.release.mono": "0.9.142.release.mono"} {
+		if got, _ := os.ReadFile(filepath.Join(root, dir, "version.txt")); string(got) != version {
+			t.Errorf("version.txt in %s says %q", dir, got)
+		}
+	}
+
+	two := filepath.Join(dir, "linux_debug.x86_64.zip")
+	if err := writeFixtureTPZ(two, map[string][]byte{"a": nil, "b": nil}); err != nil {
+		t.Fatal(err)
+	}
+	if err := InstallTemplateFiles(root, "0.9.142.release", []string{two}); err == nil {
+		t.Error("an archive with two files was installed as a template")
 	}
 }
 
