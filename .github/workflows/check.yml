@@ -1,47 +1,47 @@
-name: check-consent-words
-on: {push: {branches: [check-consent-words]}}
-permissions: {contents: read}
-env: {E: dd58a5ff363cf7aaa572b131466858710ce501ff}
+name: check-consent-words-win
+'on':
+  push:
+    branches:
+    - check-consent-words-win
+permissions:
+  contents: read
+env:
+  E: dd58a5ff363cf7aaa572b131466858710ce501ff
 jobs:
-  linux:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 350
-    steps:
-      - uses: actions/checkout@v4
-      - run: |
-          git init -q e; cd e; git remote add origin https://github.com/blazium-games/blazium.git; git fetch -q --depth 1 origin $E; git checkout -q FETCH_HEAD; git submodule update --init --recursive --depth 1; git apply --index ../e.patch
-          sudo apt-get update -q; sudo apt-get install -yq libwayland-bin mesa-vulkan-drivers xvfb libgl1-mesa-dri > /dev/null; pip install -q scons || pip install -q --break-system-packages scons
-          python3 misc/scripts/install_accesskit.py > /dev/null && echo A=yes >> $GITHUB_ENV || echo A=no >> $GITHUB_ENV
-      - run: |
-          cd e; scons platform=linuxbsd target=editor tests=yes debug_symbols=no warnings=extra werror=yes module_text_server_fb_enabled=yes strict_checks=yes accesskit=$A progress=no -j4 > ../b.txt 2>&1 || { grep -a "error" ../b.txt | head -30; tail -30 ../b.txt; exit 1; }
-          ls bin; cp "$(ls bin/*editor* | head -1)" ../blazium
-      - run: ./blazium --headless --test --test-case="*Analytics*,*nalytics*,*onsent*,*erformance*,*RashReporter*,*CrashReporter*" 2>&1 | tail -30
-      - if: ${{ !cancelled() }}
-        run: cd e; xvfb-run ../blazium --doctool --headless 2>&1 | tail -3; git diff --stat; git diff | head -60; git diff --quiet
-      - if: ${{ !cancelled() }}
-        run: python3 tests/engine_consent_test.py ./blazium 2>&1 | tail -170
-      - if: ${{ !cancelled() }}
-        run: xvfb-run -a -s "-screen 0 1600x1000x24" python3 drive.py ./blazium opengl3 vulkan
-      - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
-        with: {name: shots-linux, path: shots, retention-days: 3}
   windows:
     runs-on: windows-latest
     timeout-minutes: 350
-    defaults: {run: {shell: bash}}
+    defaults:
+      run:
+        shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - run: |
-          git config --global core.autocrlf false; git config --global core.longpaths true
-          git init -q e; cd e; git remote add origin https://github.com/blazium-games/blazium.git; git fetch -q --depth 1 origin $E; git checkout -q FETCH_HEAD; git submodule update --init --recursive --depth 1; git apply --index --ignore-whitespace ../e.patch
-          pip install -q scons; python misc/scripts/install_d3d12_sdk_windows.py | tail -2; python misc/scripts/install_accesskit.py > /dev/null && echo A=yes >> $GITHUB_ENV || echo A=no >> $GITHUB_ENV
-      - run: |
-          cd e; B="$GITHUB_WORKSPACE/e/bin/build_deps"; ls bin/build_deps
-          scons platform=windows target=editor tests=yes debug_symbols=no use_mingw=no windows_subsystem=console warnings=extra werror=yes strict_checks=yes module_xbox_module_enabled=no d3d12=yes angle=no accesskit=$A mesa_libs="$B/mesa" accesskit_sdk_path="$B/accesskit" pix_path="$B/pix" agility_sdk_path="$B/agility_sdk" progress=no -j4 > ../b.txt 2>&1 || { grep -a "error" ../b.txt | head -30; tail -30 ../b.txt; exit 1; }
-          ls bin; cp "$(ls bin/*editor*.exe | grep -v console | head -1)" ../blazium.exe; cp bin/*.dll .. 2>/dev/null; cp -r bin/x86_64 .. 2>/dev/null; true
-      - run: ./blazium.exe --headless --test --test-case="*nalytics*,*onsent*,*erformance*" 2>&1 | tail -30
-      - if: ${{ !cancelled() }}
-        run: python drive.py ./blazium.exe d3d12
-      - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
-        with: {name: shots-windows, path: shots, retention-days: 3}
+    - uses: actions/checkout@v4
+    - run: 'git config --global core.autocrlf false; git config --global core.longpaths true
+
+        git init -q e; cd e; git remote add origin https://github.com/blazium-games/blazium.git; git fetch -q --depth 1 origin $E; git checkout -q FETCH_HEAD; git submodule update --init --recursive --depth 1; git apply --index --ignore-whitespace ../e.patch
+
+        pip install -q scons; python misc/scripts/install_d3d12_sdk_windows.py | tail -2; python misc/scripts/install_accesskit.py > /dev/null && echo A=yes >> $GITHUB_ENV || echo A=no >> $GITHUB_ENV
+
+        '
+    - uses: ilammy/msvc-dev-cmd@v1
+      with:
+        arch: x64
+    - shell: pwsh
+      run: choco install nasm -y --no-progress | Select-Object -Last 3; "C:\Program Files\NASM" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+    - run: 'cd e; B="$GITHUB_WORKSPACE/e/bin/build_deps"; ls bin/build_deps
+
+        scons platform=windows target=editor tests=yes debug_symbols=no use_mingw=no windows_subsystem=console warnings=extra werror=yes strict_checks=yes module_xbox_module_enabled=no d3d12=yes angle=no accesskit=$A mesa_libs="$B/mesa" accesskit_sdk_path="$B/accesskit" pix_path="$B/pix" agility_sdk_path="$B/agility_sdk" progress=no -j4 > ../b.txt 2>&1 || { grep -a "error" ../b.txt | head -30 || true; tail -30 ../b.txt; exit 1; }
+
+        ls bin; cp "$(ls bin/*editor*.exe | grep -v console | head -1)" ../blazium.exe; cp bin/*.dll .. 2>/dev/null; cp -r bin/x86_64 .. 2>/dev/null; true
+
+        '
+      timeout-minutes: 330
+    - run: ./blazium.exe --headless --test --test-case="*nalytics*,*onsent*,*erformance*" 2>&1 | tail -30
+    - if: ${{ !cancelled() }}
+      run: python drive.py ./blazium.exe d3d12
+    - if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: shots-windows
+        path: shots
+        retention-days: 3
