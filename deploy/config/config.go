@@ -121,6 +121,12 @@ type StoresConfig struct {
 		FileID string `yaml:"file_id"`
 		Key    string `yaml:"key"`
 	} `yaml:"nexus_mods"`
+	Stove struct {
+		Game         string `yaml:"game"`
+		User         string `yaml:"user"`
+		Password     string `yaml:"password"`
+		CallerDetail string `yaml:"caller_detail"`
+	} `yaml:"stove"`
 }
 
 type GamesConfig struct {
@@ -269,6 +275,10 @@ func applyEnvDefaults(cfg *Config, names *[]string) {
 	set(&cfg.Stores.Amazon.ClientSecret, "BLAZIUM_AMAZON_CLIENT_SECRET")
 	set(&cfg.Stores.Nexus.FileID, "BLAZIUM_NEXUS_FILE_ID")
 	set(&cfg.Stores.Nexus.Key, "BLAZIUM_NEXUS_API_KEY")
+	set(&cfg.Stores.Stove.Game, "BLAZIUM_STOVE_GAME")
+	set(&cfg.Stores.Stove.User, "BLAZIUM_STOVE_USER")
+	set(&cfg.Stores.Stove.Password, "BLAZIUM_STOVE_PASSWORD")
+	set(&cfg.Stores.Stove.CallerDetail, "BLAZIUM_STOVE_CALLER_DETAIL")
 }
 
 // FirstNonEmpty returns the first non-empty string.
@@ -400,6 +410,12 @@ func (c *Config) Redacted() map[string]any {
 			"client_secret": redactIfSet(c.Stores.Amazon.ClientSecret),
 		},
 		"nexus_mods": map[string]any{"file_id": c.Stores.Nexus.FileID, "key": redactIfSet(c.Stores.Nexus.Key)},
+		"stove": map[string]any{
+			"game":          c.Stores.Stove.Game,
+			"user":          redactIfSet(c.Stores.Stove.User),
+			"password":      redactIfSet(c.Stores.Stove.Password),
+			"caller_detail": redactIfSet(c.Stores.Stove.CallerDetail),
+		},
 	}
 }
 
@@ -468,6 +484,11 @@ var knownEnvNames = []string{
 	"BLAZIUM_AMAZON_CLIENT_SECRET",
 	"BLAZIUM_NEXUS_FILE_ID",
 	"BLAZIUM_NEXUS_API_KEY",
+	"BLAZIUM_STOVE_GAME",
+	"BLAZIUM_STOVE_USER",
+	"BLAZIUM_STOVE_PASSWORD",
+	"BLAZIUM_STOVE_CALLER_DETAIL",
+	"BLAZIUM_STOVE_UPLOADER",
 	"BUTLER_API_KEY",
 	"BUTLER_STEAM_REFRESH_TOKEN",
 	"BUTLER_STEAM_ACCOUNT_NAME",

@@ -154,6 +154,7 @@ func storeCommands(opts Options, configPath *string) []*cobra.Command {
 		group("appgallery", "Huawei AppGallery uploads", appGalleryCommand(opts, configPath)),
 		group("amazon", "Amazon Appstore uploads", amazonCommand(opts, configPath)),
 		group("nexus-mods", "Nexus Mods uploads", nexusCommand(opts, configPath)),
+		group("stove", "STOVE uploads", stoveCommand(opts, configPath)),
 	}
 }
 
@@ -303,6 +304,21 @@ func nexusCommand(opts Options, configPath *string) *cobra.Command {
 	cmd.Flags().BoolVar(&in.Archive, "archive-old", false, "Move the version before this one to the archived files")
 	cmd.Flags().BoolVar(&in.ModVersion, "set-mod-version", false, "Show this version on the mod page too")
 	cmd.Flags().BoolVar(&in.DryRun, "dry-run", false, "Check the file and settings without contacting Nexus Mods")
+	return cmd
+}
+
+func stoveCommand(opts Options, configPath *string) *cobra.Command {
+	var in stores.StoveInput
+	cmd := uploadCommand(opts, configPath, "upload <dir>", "Upload a Windows build with STOVE's CLI Uploader (does not send it to review)",
+		func(cmd *cobra.Command, dir string, s *config.StoresConfig) (any, error) {
+			in.Dir, in.Game = dir, config.FirstNonEmpty(in.Game, s.Stove.Game)
+			in.User, in.Password, in.CallerDetail = s.Stove.User, s.Stove.Password, s.Stove.CallerDetail
+			in.Tool, in.Progress = os.Getenv("BLAZIUM_STOVE_UPLOADER"), cmd.ErrOrStderr()
+			return stores.Stove(cmd.Context(), in)
+		})
+	cmd.Flags().StringVar(&in.Game, "game", "", "Game id from STOVE Studio, such as GM-20A5-67F4E943_IND")
+	cmd.Flags().StringVar(&in.Description, "description", "", "What this build is, up to 60 characters, such as \"Version 1.2.0\"")
+	cmd.Flags().BoolVar(&in.DryRun, "dry-run", false, "Show the command without starting it")
 	return cmd
 }
 

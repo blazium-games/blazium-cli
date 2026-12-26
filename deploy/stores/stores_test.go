@@ -29,6 +29,10 @@ func TestMain(m *testing.M) {
 	if os.Getenv("FAKE_STORE_TOOL") != "" {
 		args, _ := json.Marshal(os.Args[1:])
 		_ = os.WriteFile(os.Getenv("FAKE_STORE_TOOL"), args, 0o600)
+		if i := slices.Index(os.Args, "--config"); i > 0 {
+			config, _ := os.ReadFile(os.Args[i+1])
+			_ = os.WriteFile(os.Getenv("FAKE_STORE_TOOL")+".config", config, 0o600)
+		}
 		fmt.Fprintln(os.Stderr, "uploading with "+strings.Join(os.Args[1:], " "))
 		if os.Getenv("FAKE_STORE_FAIL") != "" {
 			fmt.Println("refused " + strings.Join(os.Args[1:], " "))

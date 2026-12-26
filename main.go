@@ -58,8 +58,9 @@ Remote control (running editor):
   remote status|list|exec|eval|logs|debugger|failed-run|autowork|instances|config|enable|doctor
 
 Deploy (stores):
-  deploy tools|steam|itch|google-play|app-store|epic|microsoft-store|
-         galaxy-store|appgallery|amazon|nexus-mods|meta|poki|nimble-fox|sidequest
+  deploy tools|steam|itch|google-play|app-store|epic|gog|microsoft-store|
+         galaxy-store|appgallery|amazon|nexus-mods|stove|meta|poki|nimble-fox|
+         sidequest
 
 Games service (formerly chauffeur):
   games build|addfiles|genbuild|addchangelog|setfiles
