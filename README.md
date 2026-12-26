@@ -408,6 +408,7 @@ blazium-cli deploy microsoft-store upload game.msix --app-id 9NBLGGH4R315
 blazium-cli deploy galaxy-store upload game.apk --content-id 000012345678
 blazium-cli deploy appgallery upload game.aab --app-id 123456789
 blazium-cli deploy amazon upload game.apk --app-id com.example.game
+blazium-cli deploy nexus-mods upload mod.zip --file-id 12345 --version 1.2.0 --dry-run
 ```
 
 | Store | What it uses | What you need first |
@@ -423,6 +424,7 @@ blazium-cli deploy amazon upload game.apk --app-id com.example.game
 | Samsung Galaxy Store | The [Content Publish API](https://developer.samsung.com/galaxy-store/galaxy-store-developer-api/content-publish-api.html). The new build goes to the same devices as the newest one | The app in Seller Portal, and a service account: `BLAZIUM_GALAXY_STORE_ACCOUNT` and `BLAZIUM_GALAXY_STORE_KEY` with the private key or its path |
 | Huawei AppGallery | The [Publishing API](https://developer.huawei.com/consumer/en/doc/AppGallery-connect-References/agcapi-app-file-info-0000001111685202). `--submit` waits some minutes, because Huawei reads the package first | The app in AppGallery Connect with its countries set, and `BLAZIUM_APPGALLERY_SERVICE_ACCOUNT` with the JSON of a service account or its path |
 | Amazon Appstore | The [App Submission API](https://developer.amazon.com/docs/app-submission-api/overview.html), APK only. An upcoming version that is already open is used only with `--use-open` | A live app, and a security profile: `BLAZIUM_AMAZON_CLIENT_ID` and `BLAZIUM_AMAZON_CLIENT_SECRET` |
+| Nexus Mods | The [Nexus Mods API](https://github.com/Nexus-Mods/upload-action), the same steps as their official upload action. It adds a version to a file that is already on a mod page. **Players can download it at once.** `--archive-old` archives the version before | A mod page with one file uploaded by hand, the id of that file (Files tab, Advanced switched on), and your personal API key in `BLAZIUM_NEXUS_API_KEY` |
 
 The Microsoft, Samsung, Huawei and Amazon commands leave a draft. `--submit` sends it to review.
 
