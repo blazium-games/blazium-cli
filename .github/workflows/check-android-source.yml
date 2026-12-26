@@ -1,7 +1,7 @@
 name: check-android-source
 on: {push: {branches: [check-android-source]}}
 permissions: {contents: read}
-env: {E: 155026c9d525b52efbb86cc8e40dc9b73de9f198, V: v0.9.142, R: https://github.com/blazium-games/blazium/releases/download, GODOT_ANDROID_KEYSTORE_RELEASE_PATH: /tmp/k.jks, GODOT_ANDROID_KEYSTORE_RELEASE_USER: test, GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: testtest}
+env: {E: 9f4eb5d8f069458d95e715225825893d031bdd68, V: v0.9.142, R: https://github.com/blazium-games/blazium/releases/download, GODOT_ANDROID_KEYSTORE_RELEASE_PATH: /tmp/k.jks, GODOT_ANDROID_KEYSTORE_RELEASE_USER: test, GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: testtest}
 jobs:
   compile:
     runs-on: ubuntu-latest
@@ -12,7 +12,7 @@ jobs:
         with: {path: t}
       - run: |
           git init -q e; cd e; git remote add origin https://github.com/blazium-games/blazium.git; git fetch -q --depth 1 origin $E; git checkout -q FETCH_HEAD; git submodule update --init --recursive --depth 1
-          git apply --stat --apply ../t/fix.patch; git log -1 --format=%H
+          git log -1 --format=%H
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: 17}
       - run: |
@@ -42,16 +42,18 @@ jobs:
           printf 'export/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\n' "$JAVA_HOME_17_X64" "$ANDROID_HOME" >> "$F"
           keytool -genkeypair -keystore /tmp/k.jks -alias test -storepass testtest -keypass testtest -keyalg RSA -keysize 2048 -validity 9000 -dname "CN=Test" 2>/dev/null
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
-          curl -sSfL -o /tmp/t.tpz $R/$V/Blazium_${V}_export_templates.tpz; unzip -q -j /tmp/t.tpz '*version.txt' '*android_source.zip' -d /tmp/v; rm /tmp/t.tpz; TV=$(cat /tmp/v/version.txt)
+          curl -sSfL -o /tmp/t.tpz $R/$V/Blazium_${V}_export_templates.tpz; unzip -q -j /tmp/t.tpz '*version.txt' '*android_source.zip' -d /tmp/v; rm /tmp/t.tpz; TV=$($X --version | tail -1 | cut -d' ' -f1); echo "templates $TV"
           D="ed/editor_data/export_templates/$TV"; mkdir -p "$D"; cp ed/android_release.apk ed/android_source.zip "$D"; cp ed/android_release.apk "$D/android_debug.apk"; echo -n "$TV" > "$D/version.txt"
           e() { $X --headless --path game "$@" 2>&1 | tail -400 > out/log.txt; grep -i "error\|FAIL" out/log.txt | grep -v "adb\|EditorSettings" | head -6; }
           echo "== plain"; e --export-release Android ../out/plain.apk
           echo "== gradle"; e --install-android-build-template --export-release AndroidGradle ../out/gradle.apk
           echo "== aab"; e --export-release AndroidAAB ../out/new.aab
           CP=$(find ~/.gradle -name "*.jar" | tr '\n' ':'); $JAVA_HOME_17_X64/bin/java -cp $CP com.android.tools.build.bundletool.BundleToolMain build-apks --bundle=out/new.aab --output=out/g.apks --mode=universal --aapt2=$BT/aapt2 --ks=/tmp/k.jks --ks-key-alias=test --ks-pass=pass:testtest --key-pass=pass:testtest && unzip -q -j out/g.apks universal.apk -d /tmp && mv /tmp/universal.apk out/aab.apk
-          echo "== project with the template of 0.9.142"; rm -rf game/android; cp /tmp/v/android_source.zip "$D/"; e --install-android-build-template --export-release AndroidGradle ../out/old.apk; grep -rn "BlaziumApp" game/android/build/src --include=AndroidManifest.xml | cut -c1-230
+          echo "== project that still has the installed template of 0.9.142"; rm -rf game/android; mkdir -p game/android/build; unzip -q /tmp/v/android_source.zip -d game/android/build; touch game/android/build/.gdignore; echo 0.9.142.release > game/android/.build_version
+          $X --headless --path game --export-release AndroidGradle ../out/stale.apk 2>&1 | grep -i "error\|directory\|template" | head -6; cat game/android/.build_version; ls out/stale.apk
+          echo "== 0.9.142 template chosen as custom template"; rm -rf game/android; sed -i 's#^gradle_build/export_format=0#gradle_build/export_format=0\ngradle_build/android_source_template="/tmp/v/android_source.zip"#' game/export_presets.cfg; e --install-android-build-template --export-release AndroidGradle ../out/old.apk
           for a in out/*.apk; do echo "=== $a"; python3 check_android_manifest.py $a; $BT/zipalign -c -P 16 4 $a && echo zipalign ok
-            $BT/aapt2 dump badging $a | grep "application-label:\|launchable\|^application:\|targetSdk"; $BT/aapt2 dump xmltree --file AndroidManifest.xml $a | grep -A3 "E: activity" | grep "E: \|:name\|targetAct"; done
+            $BT/aapt2 dump badging $a | grep "application-label:\|application-label-de\|application-label-fr\|launchable\|^application:\|targetSdk"; $BT/aapt2 dump xmltree --file AndroidManifest.xml $a | grep -A3 "E: activity" | grep "E: \|:name\|targetAct"; done
       - uses: actions/upload-artifact@v4
         with: {name: apks, path: "out/*.apk\nout/*.txt\n", retention-days: 3}
   start:
@@ -73,9 +75,10 @@ jobs:
           for i in $(seq 100); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 4; done
           adb root; sleep 5; timeout 60 adb wait-for-device; adb shell setprop bionic.linker.16kb.app_compat.enabled false; adb shell setprop pm.16kb.app_compat.disabled true
           echo "PAGE_SIZE $(adb shell getconf PAGE_SIZE)"; P=app.blazium.pagesize
-          for a in plain gradle aab old; do echo "=== $a"; [ -f out/$a.apk ] || { echo missing; continue; }
+          for a in plain gradle aab stale old; do echo "=== $a"; [ -f out/$a.apk ] || { echo missing; continue; }
             adb logcat -c; adb install -r out/$a.apk | tail -1
             echo "launcher entries:"; adb shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER $P | grep "/"
+            [ $a = gradle ] && { adb shell cmd locale set-app-locales $P --locales de-DE; adb shell dumpsys package $P | grep -i "versionName" | head -1; }
             adb shell monkey -p $P -c android.intent.category.LAUNCHER 1 | tail -1
             for i in $(seq 25); do adb logcat -d | grep -q "T348 frame 120\|FATAL EXCEPTION" && break; sleep 3; done
             adb shell input tap 900 500; adb shell input keyevent KEYCODE_B; sleep 5; adb exec-out screencap -p > shots/$a.png; adb logcat -d > shots/$a.log

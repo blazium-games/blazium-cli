@@ -1,6 +1,10 @@
 config_version=5
 [application]
 config/name="Page Size Test"
+config/name_localized={
+"de": "Seitentest",
+"fr": "Test de page"
+}
 config/version="1.0.0"
 run/main_scene="res://main.tscn"
 config/icon="res://icon.svg"
