@@ -83,6 +83,9 @@ stove:
   password: ${BLAZIUM_STOVE_PASSWORD}
   caller_detail: ${BLAZIUM_STOVE_CALLER_DETAIL}
 
+aptoide:
+  key: ${BLAZIUM_APTOIDE_API_KEY}
+
 games:
   access_token: ${BLAZIUM_ACCESS_TOKEN}
   secret_key: ${BLAZIUM_SECRET_KEY}

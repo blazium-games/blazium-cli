@@ -45,6 +45,7 @@ func TestStoreSettings(t *testing.T) {
 	env("BLAZIUM_STOVE_USER", func(c *Config) *string { return &c.Stores.Stove.User })
 	env("BLAZIUM_STOVE_PASSWORD", func(c *Config) *string { return &c.Stores.Stove.Password })
 	env("BLAZIUM_STOVE_CALLER_DETAIL", func(c *Config) *string { return &c.Stores.Stove.CallerDetail })
+	env("BLAZIUM_APTOIDE_API_KEY", func(c *Config) *string { return &c.Stores.Aptoide.Key })
 	for name, got := range secrets {
 		if *got != "secret-"+name {
 			t.Errorf("%s is not read", name)

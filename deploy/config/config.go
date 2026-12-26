@@ -127,6 +127,9 @@ type StoresConfig struct {
 		Password     string `yaml:"password"`
 		CallerDetail string `yaml:"caller_detail"`
 	} `yaml:"stove"`
+	Aptoide struct {
+		Key string `yaml:"key"`
+	} `yaml:"aptoide"`
 }
 
 type GamesConfig struct {
@@ -279,6 +282,7 @@ func applyEnvDefaults(cfg *Config, names *[]string) {
 	set(&cfg.Stores.Stove.User, "BLAZIUM_STOVE_USER")
 	set(&cfg.Stores.Stove.Password, "BLAZIUM_STOVE_PASSWORD")
 	set(&cfg.Stores.Stove.CallerDetail, "BLAZIUM_STOVE_CALLER_DETAIL")
+	set(&cfg.Stores.Aptoide.Key, "BLAZIUM_APTOIDE_API_KEY")
 }
 
 // FirstNonEmpty returns the first non-empty string.
@@ -416,6 +420,7 @@ func (c *Config) Redacted() map[string]any {
 			"password":      redactIfSet(c.Stores.Stove.Password),
 			"caller_detail": redactIfSet(c.Stores.Stove.CallerDetail),
 		},
+		"aptoide": map[string]any{"key": redactIfSet(c.Stores.Aptoide.Key)},
 	}
 }
 
@@ -489,6 +494,7 @@ var knownEnvNames = []string{
 	"BLAZIUM_STOVE_PASSWORD",
 	"BLAZIUM_STOVE_CALLER_DETAIL",
 	"BLAZIUM_STOVE_UPLOADER",
+	"BLAZIUM_APTOIDE_API_KEY",
 	"BUTLER_API_KEY",
 	"BUTLER_STEAM_REFRESH_TOKEN",
 	"BUTLER_STEAM_ACCOUNT_NAME",

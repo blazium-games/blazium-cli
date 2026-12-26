@@ -412,6 +412,8 @@ blazium-cli deploy appgallery upload game.aab --app-id 123456789
 blazium-cli deploy amazon upload game.apk --app-id com.example.game
 blazium-cli deploy nexus-mods upload mod.zip --file-id 12345 --version 1.2.0 --dry-run
 blazium-cli deploy stove upload ./build --game GM-20A5-67F4E943_IND --description "Version 1.2.0" --dry-run
+blazium-cli deploy aptoide upload game.apk --release-notes "en=New levels"
+blazium-cli deploy altstore source game.ipa --url https://example.com/game-1.2.0.ipa --developer "My Studio" --description "A small game" --icon https://example.com/icon.png
 ```
 
 | Store | What it uses | What you need first |
@@ -431,8 +433,10 @@ blazium-cli deploy stove upload ./build --game GM-20A5-67F4E943_IND --descriptio
 | Amazon Appstore | The [App Submission API](https://developer.amazon.com/docs/app-submission-api/overview.html), APK only. An upcoming version that is already open is used only with `--use-open` | A live app, and a security profile: `BLAZIUM_AMAZON_CLIENT_ID` and `BLAZIUM_AMAZON_CLIENT_SECRET` |
 | Nexus Mods | The [Nexus Mods API](https://github.com/Nexus-Mods/upload-action), the same steps as their official upload action. It adds a version to a file that is already on a mod page. **Players can download it at once.** `--archive-old` archives the version before | A mod page with one file uploaded by hand, the id of that file (Files tab, Advanced switched on), and your personal API key in `BLAZIUM_NEXUS_API_KEY` |
 | STOVE | STOVE's [CLI Uploader](https://studiodocs.onstove.com/en/build-management/uploader-cli), a beta tool for Windows and Linux, from `PATH` or `BLAZIUM_STOVE_UPLOADER`. You set up the build and send it to review in STOVE Studio | The product in STOVE Studio and its game id. An account that signs in with an email address and password: `BLAZIUM_STOVE_USER` and `BLAZIUM_STOVE_PASSWORD`. The key from store.support@smilegate.com in `BLAZIUM_STOVE_CALLER_DETAIL` |
+| Aptoide | The [Submission API](https://docs.connect.aptoide.com/apis/android-app-version-submission-api), APK and OBB only. The version waits for your approval in Aptoide Connect, or goes to review with `--submit` | An account of the type Developer with its subscription, and `BLAZIUM_APTOIDE_API_KEY`. Upload the first version by hand, unless the game is on Google Play |
+| AltStore, SideStore and Feather | Nothing online. The command writes the [source file](https://faq.altstore.io/developers/make-a-source) that players add to their app. It reads the version, the entitlements and the privacy texts from the `.ipa` | A place on the internet for the `.ipa`, the icon and the source file. AltStore PAL also needs Apple's notarization and package: give the address of its `manifest.json` as `--url`, and set `--marketplace-id` and `--size` |
 
-The Microsoft, Samsung, Huawei and Amazon commands leave a draft. `--submit` sends it to review.
+The Microsoft, Samsung, Huawei, Amazon and Aptoide commands leave a draft. `--submit` sends it to review.
 
 `--dry-run` checks your files and settings and shows the plan. It contacts no store and starts no tool.
 
