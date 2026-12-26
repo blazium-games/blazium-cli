@@ -1,0 +1,40 @@
+name: Trial MSIX
+on:
+  push:
+    branches: [trial/msix]
+permissions:
+  contents: read
+jobs:
+  msix:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.26" }
+      - run: go test ./deploy/... -run "MSIX|GOG|Store|Microsoft" -v
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          mkdir build | Out-Null
+          go build -o build/game.exe ./trial/game
+          'data' | Set-Content 'build/Größe 日本.pck'
+          Add-Type -AssemblyName System.Drawing
+          $b = New-Object Drawing.Bitmap 256,256; $b.Save("$pwd/logo.png")
+          $subject = 'CN=01234567-89AB-CDEF-0123-456789ABCDEF'
+          go run . deploy microsoft-store pack build --launch game.exe --version 1.2.0 --logo logo.png --title 'Cats & Dogs' --identity-name 12345Studio.Cats --publisher $subject --publisher-name 'My Studio' --out game.msix
+          if ($LASTEXITCODE) { throw 'pack failed' }
+          $c = New-SelfSignedCertificate -Type Custom -Subject $subject -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3','2.5.29.19={text}')
+          Export-Certificate $c -FilePath t.cer | Out-Null
+          Import-Certificate t.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          $sign = (Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\10.*\x64\signtool.exe' | Sort-Object FullName)[-1].FullName
+          & $sign sign /fd SHA256 /sha1 $c.Thumbprint game.msix
+          if ($LASTEXITCODE) { throw 'sign failed' }
+          Add-AppxPackage game.msix
+          $p = Get-AppxPackage 12345Studio.Cats
+          $p | Format-List Name, Version, Architecture, InstallLocation
+          Start-Process "shell:AppsFolder\$($p.PackageFamilyName)!Game"
+          foreach ($i in 1..30) { if (Test-Path $env:PUBLIC\msix-trial.txt) { break }; Start-Sleep 1 }
+          Get-Content $env:PUBLIC\msix-trial.txt
+          Get-ChildItem $p.InstallLocation -Recurse | Select-Object -Expand FullName
+          Remove-AppxPackage $p.PackageFullName
