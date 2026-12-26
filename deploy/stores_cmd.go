@@ -155,6 +155,8 @@ func storeCommands(opts Options, configPath *string) []*cobra.Command {
 		group("amazon", "Amazon Appstore uploads", amazonCommand(opts, configPath)),
 		group("nexus-mods", "Nexus Mods uploads", nexusCommand(opts, configPath)),
 		group("stove", "STOVE uploads", stoveCommand(opts, configPath)),
+		group("aptoide", "Aptoide uploads", aptoideCommand(opts, configPath)),
+		group("altstore", "The source file for AltStore, SideStore and Feather", altStoreCommand(opts, configPath)),
 	}
 }
 
@@ -319,6 +321,42 @@ func stoveCommand(opts Options, configPath *string) *cobra.Command {
 	cmd.Flags().StringVar(&in.Game, "game", "", "Game id from STOVE Studio, such as GM-20A5-67F4E943_IND")
 	cmd.Flags().StringVar(&in.Description, "description", "", "What this build is, up to 60 characters, such as \"Version 1.2.0\"")
 	cmd.Flags().BoolVar(&in.DryRun, "dry-run", false, "Show the command without starting it")
+	return cmd
+}
+
+func aptoideCommand(opts Options, configPath *string) *cobra.Command {
+	var in stores.AptoideInput
+	cmd := uploadCommand(opts, configPath, "upload <game.apk>", "Upload a new version of an app (default: waits for your approval in the console)",
+		func(cmd *cobra.Command, file string, s *config.StoresConfig) (any, error) {
+			in.APK, in.Key = file, s.Aptoide.Key
+			return stores.Aptoide(cmd.Context(), in)
+		})
+	cmd.Flags().StringArrayVar(&in.OBBs, "obb", nil, "OBB file that belongs to the APK (repeatable)")
+	cmd.Flags().StringArrayVar(&in.Notes, "release-notes", nil, "Notes as <language>=<text>, such as en=New levels (repeatable)")
+	cmd.Flags().StringVar(&in.Billing, "billing", "none", "none, or aptoide-sdk when the game sells with Aptoide's SDK")
+	cmd.Flags().BoolVar(&in.Submit, "submit", false, "Send the version to review")
+	cmd.Flags().BoolVar(&in.DryRun, "dry-run", false, "Check the files and settings without contacting Aptoide")
+	return cmd
+}
+
+func altStoreCommand(opts Options, configPath *string) *cobra.Command {
+	var in stores.AltStoreInput
+	cmd := uploadCommand(opts, configPath, "source <game.ipa>", "Add a version to a source file, or make the file (contacts nobody)",
+		func(_ *cobra.Command, file string, _ *config.StoresConfig) (any, error) {
+			in.IPA = file
+			return stores.AltStore(in)
+		})
+	cmd.Flags().StringVar(&in.Source, "source", "source.json", "The source file")
+	cmd.Flags().StringVar(&in.URL, "url", "", "https address where players download this version")
+	cmd.Flags().StringVar(&in.Name, "name", "", "Name of the source (default for a new source: the developer)")
+	cmd.Flags().StringVar(&in.Developer, "developer", "", "Name of the developer. A new app needs it")
+	cmd.Flags().StringVar(&in.Description, "description", "", "Text about the game. A new app needs it")
+	cmd.Flags().StringVar(&in.Icon, "icon", "", "https address of the icon. A new app needs it")
+	cmd.Flags().StringVar(&in.Category, "category", "", "Category of the app (default for a new app: games)")
+	cmd.Flags().StringVar(&in.Notes, "notes", "", "What is new in this version")
+	cmd.Flags().StringVar(&in.MarketplaceID, "marketplace-id", "", "AltStore PAL: Apple ID of the app, a number from App Store Connect")
+	cmd.Flags().Int64Var(&in.Size, "size", 0, "AltStore PAL: bytes of one file in the folder variant of Apple's package")
+	cmd.Flags().BoolVar(&in.DryRun, "dry-run", false, "Show what the source would say without writing it")
 	return cmd
 }
 
