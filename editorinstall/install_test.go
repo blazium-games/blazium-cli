@@ -196,3 +196,18 @@ func createZip(zipPath string, src map[string]string) error {
 	}
 	return f.Close()
 }
+
+func TestTemplatesGoWhereTheEditorLooks(t *testing.T) {
+	data := t.TempDir()
+	t.Setenv("BLAZIUM_EXPORT_TEMPLATES_DIR", "")
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	t.Setenv("APPDATA", data)
+	t.Setenv("XDG_DATA_HOME", data)
+	name := "blazium"
+	if os.PathSeparator == '\\' {
+		name = "Blazium"
+	}
+	if got, want := DefaultTemplatesDest(), filepath.Join(data, name, "export_templates"); got != want {
+		t.Fatalf("templates go to %q, the editor looks in %q", got, want)
+	}
+}
