@@ -1,4 +1,4 @@
-From b083d18bbf87cecbf23a2138451a46273ffc5cdb Mon Sep 17 00:00:00 2001
+From 6a8f5a85c619cdc2b1e367da495499fb45b4bc50 Mon Sep 17 00:00:00 2001
 From: Bioblaze <368680626+blazikin-dev@users.noreply.github.com>
 Date: Sat, 26 Dec 2026 11:05:56 -0700
 Subject: [PATCH] Consent window: say what is sent, remember which words the
@@ -10,7 +10,7 @@ Subject: [PATCH] Consent window: say what is sent, remember which words the
  doc/classes/ProjectSettings.xml               |  3 +
  .../d3d12/rendering_device_driver_d3d12.cpp   |  8 +++
  drivers/d3d12/rendering_device_driver_d3d12.h |  1 +
- .../vulkan/rendering_device_driver_vulkan.cpp |  5 ++
+ .../vulkan/rendering_device_driver_vulkan.cpp | 16 +++++
  .../vulkan/rendering_device_driver_vulkan.h   |  2 +
  modules/analytics/analytics.cpp               |  7 ++-
  modules/analytics/analytics.h                 |  1 +
@@ -25,7 +25,7 @@ Subject: [PATCH] Consent window: say what is sent, remember which words the
  servers/rendering/rendering_device.cpp        |  4 ++
  servers/rendering/rendering_device.h          |  1 +
  servers/rendering/rendering_device_driver.h   |  1 +
- 20 files changed, 211 insertions(+), 10 deletions(-)
+ 20 files changed, 222 insertions(+), 10 deletions(-)
 
 diff --git a/core/config/telemetry_consent.cpp b/core/config/telemetry_consent.cpp
 index c9d25e41..38539aa4 100644
@@ -176,10 +176,10 @@ index 5ef967f7..e9135abf 100644
  
  	static void set_restricted_session(bool p_restricted);
 diff --git a/doc/classes/ProjectSettings.xml b/doc/classes/ProjectSettings.xml
-index 0693fc5d..749a2c3d 100644
+index 8ec6fcfd..e44ecc8f 100644
 --- a/doc/classes/ProjectSettings.xml
 +++ b/doc/classes/ProjectSettings.xml
-@@ -390,6 +390,9 @@
+@@ -278,6 +278,9 @@
  		<member name="application/analytics/performance/frame_window_sec" type="int" setter="" getter="" default="60">
  			How many seconds of frames are added up before they are stored. A new scene always starts a new window.
  		</member>
@@ -190,10 +190,10 @@ index 0693fc5d..749a2c3d 100644
  			How many seconds of everything but frames are added up before they are stored. These values are read once a second and change slowly, so a longer window than [member application/analytics/performance/frame_window_sec] saves data.
  		</member>
 diff --git a/drivers/d3d12/rendering_device_driver_d3d12.cpp b/drivers/d3d12/rendering_device_driver_d3d12.cpp
-index db01f0b3..29f3939f 100644
+index c7eab6bf..31138674 100644
 --- a/drivers/d3d12/rendering_device_driver_d3d12.cpp
 +++ b/drivers/d3d12/rendering_device_driver_d3d12.cpp
-@@ -6160,6 +6160,14 @@ String RenderingDeviceDriverD3D12::get_api_version() const {
+@@ -6334,6 +6334,14 @@ String RenderingDeviceDriverD3D12::get_api_version() const {
  	return vformat("%d_%d", feature_level / 10, feature_level % 10);
  }
  
@@ -209,30 +209,58 @@ index db01f0b3..29f3939f 100644
  	return pipeline_cache_id;
  }
 diff --git a/drivers/d3d12/rendering_device_driver_d3d12.h b/drivers/d3d12/rendering_device_driver_d3d12.h
-index 2a6da985..4e7b97e1 100644
+index 1a88429e..26a0c5c3 100644
 --- a/drivers/d3d12/rendering_device_driver_d3d12.h
 +++ b/drivers/d3d12/rendering_device_driver_d3d12.h
-@@ -953,6 +953,7 @@ public:
- 	virtual const FragmentDensityMapCapabilities &get_fragment_density_map_capabilities() override final;
+@@ -1009,6 +1009,7 @@ public:
+ 	virtual const MultiviewCapabilities &get_multiview_capabilities() override final;
  	virtual String get_api_name() const override final;
  	virtual String get_api_version() const override final;
 +	virtual String get_driver_version() const override final;
  	virtual String get_pipeline_cache_uuid() const override final;
  	virtual const Capabilities &get_capabilities() const override final;
- 	virtual const RenderingShaderContainerFormat &get_shader_container_format() const override final;
+ 
 diff --git a/drivers/vulkan/rendering_device_driver_vulkan.cpp b/drivers/vulkan/rendering_device_driver_vulkan.cpp
-index 0fb94844..437ebd44 100644
+index 4a711b26..a88b9c33 100644
 --- a/drivers/vulkan/rendering_device_driver_vulkan.cpp
 +++ b/drivers/vulkan/rendering_device_driver_vulkan.cpp
-@@ -778,6 +778,7 @@ void RenderingDeviceDriverVulkan::_get_device_properties() {
+@@ -512,6 +512,7 @@ Error RenderingDeviceDriverVulkan::_initialize_device_extensions() {
  
- 		functions.GetPhysicalDeviceProperties2(physical_device, &device_props);
- 		physical_device_properties = device_props.properties;
-+		driver_info = String::utf8(driver_props.driverInfo);
+ 	_register_requested_device_extension(VK_KHR_SWAPCHAIN_EXTENSION_NAME, true);
+ 	_register_requested_device_extension(VK_KHR_MULTIVIEW_EXTENSION_NAME, false);
++	_register_requested_device_extension(VK_KHR_DRIVER_PROPERTIES_EXTENSION_NAME, false);
+ 	_register_requested_device_extension(VK_KHR_FRAGMENT_SHADING_RATE_EXTENSION_NAME, false);
+ 	_register_requested_device_extension(VK_KHR_CREATE_RENDERPASS_2_EXTENSION_NAME, false);
+ 	_register_requested_device_extension(VK_KHR_SHADER_FLOAT16_INT8_EXTENSION_NAME, false);
+@@ -810,6 +811,7 @@ Error RenderingDeviceDriverVulkan::_check_device_capabilities() {
+ 		VkPhysicalDeviceMultiviewProperties multiview_properties = {};
+ 		VkPhysicalDeviceSubgroupProperties subgroup_properties = {};
+ 		VkPhysicalDeviceSubgroupSizeControlProperties subgroup_size_control_properties = {};
++		VkPhysicalDeviceDriverPropertiesKHR driver_properties = {};
+ 		VkPhysicalDeviceProperties2 physical_device_properties_2 = {};
  
- 		_check_driver_workarounds(physical_device_properties, &driver_props);
+ 		const bool use_1_1_properties = physical_device_properties.apiVersion >= VK_API_VERSION_1_1;
+@@ -838,9 +840,19 @@ Error RenderingDeviceDriverVulkan::_check_device_capabilities() {
+ 			next_properties = &vrs_properties;
+ 		}
  
-@@ -7542,6 +7543,10 @@ String RenderingDeviceDriverVulkan::get_api_version() const {
++		const bool use_driver_properties = enabled_device_extension_names.has(VK_KHR_DRIVER_PROPERTIES_EXTENSION_NAME);
++		if (use_driver_properties) {
++			driver_properties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES_KHR;
++			driver_properties.pNext = next_properties;
++			next_properties = &driver_properties;
++		}
++
+ 		physical_device_properties_2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+ 		physical_device_properties_2.pNext = next_properties;
+ 		functions.GetPhysicalDeviceProperties2(physical_device, &physical_device_properties_2);
++		if (use_driver_properties) {
++			driver_info = String::utf8(driver_properties.driverInfo);
++		}
+ 
+ 		subgroup_capabilities.size = subgroup_properties.subgroupSize;
+ 		subgroup_capabilities.min_size = subgroup_properties.subgroupSize;
+@@ -5214,6 +5226,10 @@ String RenderingDeviceDriverVulkan::get_api_version() const {
  	return vformat("%d.%d.%d", VK_API_VERSION_MAJOR(api_version), VK_API_VERSION_MINOR(api_version), VK_API_VERSION_PATCH(api_version));
  }
  
@@ -244,10 +272,10 @@ index 0fb94844..437ebd44 100644
  	return pipeline_cache_id;
  }
 diff --git a/drivers/vulkan/rendering_device_driver_vulkan.h b/drivers/vulkan/rendering_device_driver_vulkan.h
-index d123f312..67a940b3 100644
+index 0b3ef456..1c01ef22 100644
 --- a/drivers/vulkan/rendering_device_driver_vulkan.h
 +++ b/drivers/vulkan/rendering_device_driver_vulkan.h
-@@ -145,6 +145,7 @@ class RenderingDeviceDriverVulkan : public RenderingDeviceDriver {
+@@ -114,6 +114,7 @@ class RenderingDeviceDriverVulkan : public RenderingDeviceDriver {
  	uint32_t frame_count = 1;
  	VkPhysicalDevice physical_device = VK_NULL_HANDLE;
  	VkPhysicalDeviceProperties physical_device_properties = {};
@@ -255,16 +283,16 @@ index d123f312..67a940b3 100644
  	VkPhysicalDeviceFeatures physical_device_features = {};
  	VkPhysicalDeviceFeatures requested_device_features = {};
  	HashMap<CharString, bool> requested_device_extensions;
-@@ -803,6 +804,7 @@ public:
- 	virtual const FragmentDensityMapCapabilities &get_fragment_density_map_capabilities() override final;
+@@ -643,6 +644,7 @@ public:
+ 	virtual const MultiviewCapabilities &get_multiview_capabilities() override final;
  	virtual String get_api_name() const override final;
  	virtual String get_api_version() const override final;
 +	virtual String get_driver_version() const override final;
  	virtual String get_pipeline_cache_uuid() const override final;
  	virtual const Capabilities &get_capabilities() const override final;
- 	virtual const RenderingShaderContainerFormat &get_shader_container_format() const override final;
+ 
 diff --git a/modules/analytics/analytics.cpp b/modules/analytics/analytics.cpp
-index 37b4e416..0f7e69e3 100644
+index fb3aaace..f12e0e02 100644
 --- a/modules/analytics/analytics.cpp
 +++ b/modules/analytics/analytics.cpp
 @@ -1388,8 +1388,13 @@ Dictionary Analytics::get_telemetry_consent() const {
@@ -295,7 +323,7 @@ index a5b1783b..8243bf6a 100644
  	Error set_category_consent(const String &p_category, bool p_accepted);
  	bool has_consent_choice() const;
 diff --git a/modules/analytics/analytics_project_settings.cpp b/modules/analytics/analytics_project_settings.cpp
-index c23c36fb..428579aa 100644
+index a331c0d2..f4ab3d89 100644
 --- a/modules/analytics/analytics_project_settings.cpp
 +++ b/modules/analytics/analytics_project_settings.cpp
 @@ -90,6 +90,7 @@ void analytics_register_project_settings() {
@@ -307,7 +335,7 @@ index c23c36fb..428579aa 100644
  	GLOBAL_DEF(PropertyInfo(Variant::INT, "application/analytics/performance/level_window_sec", PROPERTY_HINT_RANGE, "10,3600,1,suffix:s"), 300);
  }
 diff --git a/modules/analytics/doc_classes/TelemetryConsentDialog.xml b/modules/analytics/doc_classes/TelemetryConsentDialog.xml
-index 6bb06162..cb4c6b8b 100644
+index 9cb25153..a6386594 100644
 --- a/modules/analytics/doc_classes/TelemetryConsentDialog.xml
 +++ b/modules/analytics/doc_classes/TelemetryConsentDialog.xml
 @@ -6,6 +6,7 @@
@@ -337,15 +365,15 @@ index 6bb06162..cb4c6b8b 100644
  			<return type="void" />
  			<param index="0" name="settings_mode" type="bool" default="false" />
 diff --git a/modules/analytics/performance_metrics.cpp b/modules/analytics/performance_metrics.cpp
-index 9d9ff8d2..50a855f3 100644
+index 50015726..c90a6d6d 100644
 --- a/modules/analytics/performance_metrics.cpp
 +++ b/modules/analytics/performance_metrics.cpp
 @@ -53,6 +53,7 @@
  #include "scene/main/scene_tree.h"
  #include "scene/main/window.h"
- #include "servers/display/display_server.h"
+ #include "servers/display_server.h"
 +#include "servers/rendering/rendering_device.h"
- #include "servers/rendering/rendering_server.h"
+ #include "servers/rendering_server.h"
  
  #include "modules/modules_enabled.gen.h"
 @@ -155,6 +156,53 @@ String PerformanceMetrics::metrics_endpoint(const String &p_endpoint) {
@@ -402,7 +430,7 @@ index 9d9ff8d2..50a855f3 100644
  // A card's full name says more about a player than a developer needs. Cards of
  // one generation behave alike, and the service takes 64 families for a game.
  String PerformanceMetrics::gpu_family(const String &p_adapter) {
-@@ -553,6 +601,16 @@ Dictionary PerformanceMetrics::_attributes() const {
+@@ -537,6 +585,16 @@ Dictionary PerformanceMetrics::_attributes() const {
  	out["max_fps"] = Engine::get_singleton()->get_max_fps();
  	out["renderer"] = os->get_current_rendering_method();
  	out["driver"] = os->get_current_rendering_driver_name();
@@ -420,10 +448,10 @@ index 9d9ff8d2..50a855f3 100644
  }
  
 diff --git a/modules/analytics/performance_metrics.h b/modules/analytics/performance_metrics.h
-index 2c5b7be7..8b840da9 100644
+index 59b7ed73..fc545bb9 100644
 --- a/modules/analytics/performance_metrics.h
 +++ b/modules/analytics/performance_metrics.h
-@@ -163,6 +163,7 @@ private:
+@@ -142,6 +142,7 @@ private:
  
  public:
  	static String gpu_family(const String &p_adapter);
@@ -432,10 +460,10 @@ index 2c5b7be7..8b840da9 100644
  
  	String get_directory() const;
 diff --git a/modules/analytics/telemetry_consent_dialog.cpp b/modules/analytics/telemetry_consent_dialog.cpp
-index fc1832ad..13e067e6 100644
+index 08d9b6ea..09156316 100644
 --- a/modules/analytics/telemetry_consent_dialog.cpp
 +++ b/modules/analytics/telemetry_consent_dialog.cpp
-@@ -229,17 +229,18 @@ void TelemetryConsentDialog::_update_texts() {
+@@ -227,17 +227,18 @@ void TelemetryConsentDialog::_update_texts() {
  	intro_label->set_text(tr(intro_text));
  	restricted_label->set_text(tr("Telemetry is turned off for this school or child session."));
  
@@ -457,7 +485,7 @@ index fc1832ad..13e067e6 100644
  
  	privacy_link->set_text(tr("Privacy Policy"));
  	String effective_url = privacy_policy_url.strip_edges();
-@@ -492,6 +493,18 @@ void TelemetryConsentDialog::open_for_settings() {
+@@ -490,6 +491,18 @@ void TelemetryConsentDialog::open_for_settings() {
  	open_dialog(true);
  }
  
@@ -476,7 +504,7 @@ index fc1832ad..13e067e6 100644
  Dictionary TelemetryConsentDialog::get_selected_choices() const {
  	Dictionary out;
  	const bool restricted = TelemetryConsent::is_restricted_session();
-@@ -520,10 +533,12 @@ void TelemetryConsentDialog::set_selected_choices(const Dictionary &p_choices) {
+@@ -518,10 +531,12 @@ void TelemetryConsentDialog::set_selected_choices(const Dictionary &p_choices) {
  
  void TelemetryConsentDialog::apply_and_close() {
  	const Dictionary selected = get_selected_choices();
@@ -491,7 +519,7 @@ index fc1832ad..13e067e6 100644
  	}
  	set_visible(false);
  	emit_signal(SNAME("choices_saved"), Analytics::get_singleton() ? Analytics::get_singleton()->get_telemetry_consent() : TelemetryConsent::get_choices());
-@@ -565,6 +580,7 @@ void TelemetryConsentDialog::_bind_methods() {
+@@ -563,6 +578,7 @@ void TelemetryConsentDialog::_bind_methods() {
  
  	ClassDB::bind_method(D_METHOD("open_dialog", "settings_mode"), &TelemetryConsentDialog::open_dialog, DEFVAL(false));
  	ClassDB::bind_method(D_METHOD("open_for_settings"), &TelemetryConsentDialog::open_for_settings);
@@ -512,10 +540,10 @@ index a1b472dc..92c8910f 100644
  	Dictionary get_selected_choices() const;
  	void set_selected_choices(const Dictionary &p_choices);
 diff --git a/modules/analytics/tests/test_analytics.cpp b/modules/analytics/tests/test_analytics.cpp
-index ccd81c5d..644e936b 100644
+index cd905d17..42c16aad 100644
 --- a/modules/analytics/tests/test_analytics.cpp
 +++ b/modules/analytics/tests/test_analytics.cpp
-@@ -665,6 +665,30 @@ void test_telemetry_consent_dialog() {
+@@ -664,6 +664,30 @@ void test_telemetry_consent_dialog() {
  	CHECK(a->get_category_consent("errors") == "declined");
  	CHECK(a->get_category_consent("performance") == "declined");
  	CHECK(a->get_category_consent("usage") == "declined");
@@ -547,10 +575,10 @@ index ccd81c5d..644e936b 100644
  	memdelete(dialog);
  }
 diff --git a/modules/analytics/tests/test_performance_metrics.cpp b/modules/analytics/tests/test_performance_metrics.cpp
-index be8acff8..f66e13b1 100644
+index ee3b3989..33c57b8b 100644
 --- a/modules/analytics/tests/test_performance_metrics.cpp
 +++ b/modules/analytics/tests/test_performance_metrics.cpp
-@@ -113,6 +113,21 @@ void test_performance_names() {
+@@ -111,6 +111,21 @@ void test_performance_names() {
  	CHECK(PerformanceMetrics::gpu_family("Something New 9000") == "other");
  	CHECK(PerformanceMetrics::gpu_family("").is_empty());
  
@@ -573,10 +601,10 @@ index be8acff8..f66e13b1 100644
  	CHECK(PerformanceMetrics::metrics_endpoint("http://127.0.0.1:8080/v1/events") == "http://127.0.0.1:8080/v1/metrics");
  	CHECK(PerformanceMetrics::metrics_endpoint("https://stats.example.com/") == "https://stats.example.com/v1/metrics");
 diff --git a/servers/rendering/rendering_device.cpp b/servers/rendering/rendering_device.cpp
-index eceb8b7a..ab318a24 100644
+index e9704849..d43dd2b7 100644
 --- a/servers/rendering/rendering_device.cpp
 +++ b/servers/rendering/rendering_device.cpp
-@@ -8120,6 +8120,10 @@ String RenderingDevice::get_device_api_version() const {
+@@ -5099,6 +5099,10 @@ String RenderingDevice::get_device_api_version() const {
  	return driver->get_api_version();
  }
  
@@ -588,29 +616,29 @@ index eceb8b7a..ab318a24 100644
  	return driver->get_pipeline_cache_uuid();
  }
 diff --git a/servers/rendering/rendering_device.h b/servers/rendering/rendering_device.h
-index f54a109b..36ffd21e 100644
+index 992d3e4e..309a0d51 100644
 --- a/servers/rendering/rendering_device.h
 +++ b/servers/rendering/rendering_device.h
-@@ -1969,6 +1969,7 @@ public:
- 	RenderingDeviceEnums::DeviceType get_device_type() const;
+@@ -1403,6 +1403,7 @@ public:
+ 	DeviceType get_device_type() const;
  	String get_device_api_name() const;
  	String get_device_api_version() const;
 +	String get_device_driver_version() const;
  	String get_device_pipeline_cache_uuid() const;
  
- 	DriverWorkarounds get_driver_workarounds() const;
+ 	bool is_composite_alpha_supported() const;
 diff --git a/servers/rendering/rendering_device_driver.h b/servers/rendering/rendering_device_driver.h
-index e6bb1dfd..95f96e51 100644
+index 010f392a..366e8e8b 100644
 --- a/servers/rendering/rendering_device_driver.h
 +++ b/servers/rendering/rendering_device_driver.h
-@@ -957,6 +957,7 @@ public:
- 	virtual const FragmentDensityMapCapabilities &get_fragment_density_map_capabilities() = 0;
+@@ -789,6 +789,7 @@ public:
+ 	virtual const MultiviewCapabilities &get_multiview_capabilities() = 0;
  	virtual String get_api_name() const = 0;
  	virtual String get_api_version() const = 0;
 +	virtual String get_driver_version() const { return String(); } // As the graphics API words it.
  	virtual String get_pipeline_cache_uuid() const = 0;
  	virtual const Capabilities &get_capabilities() const = 0;
- 	virtual const RenderingShaderContainerFormat &get_shader_container_format() const = 0;
+ 
 -- 
 2.52.0.windows.1
 

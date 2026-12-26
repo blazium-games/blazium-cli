@@ -1,15 +1,15 @@
-name: check-consent-words-2
+name: check-consent-words-dev
 'on':
   push:
     branches:
-    - check-consent-words-2
+    - check-consent-words-dev
 permissions:
   contents: read
 env:
-  E: dd58a5ff363cf7aaa572b131466858710ce501ff
+  E: 6c6e995f7a8e3c24d66a2de43f51757654960872
 jobs:
   build-linux:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     timeout-minutes: 350
     steps:
     - uses: actions/checkout@v4
@@ -17,15 +17,15 @@ jobs:
 
         sudo apt-get update -q; sudo apt-get install -yq libwayland-bin mesa-vulkan-drivers xvfb libgl1-mesa-dri > /dev/null; pip install -q scons || pip install -q --break-system-packages scons
 
-        python3 misc/scripts/install_accesskit.py > /dev/null && echo A=yes >> $GITHUB_ENV || echo A=no >> $GITHUB_ENV
+        true
 
         '
     - uses: actions/cache/restore@v4
       with:
         path: sc
-        key: sc-linux-${{ github.run_id }}
-        restore-keys: sc-linux-
-    - run: 'cd e; scons platform=linuxbsd target=editor tests=yes editor_analytics=yes cache_path=../sc cache_limit=4096 debug_symbols=no warnings=extra werror=yes module_text_server_fb_enabled=yes strict_checks=yes accesskit=$A progress=no -j4 > ../b.txt 2>&1 || { grep -a "error" ../b.txt | head -30; tail -30 ../b.txt; exit 1; }
+        key: scdev-linux-${{ github.run_id }}
+        restore-keys: scdev-linux-
+    - run: 'cd e; scons platform=linuxbsd target=editor tests=yes editor_analytics=yes cache_path=../sc cache_limit=4096 debug_symbols=no warnings=extra werror=yes module_text_server_fb_enabled=yes strict_checks=yes progress=no -j4 > ../b.txt 2>&1 || { grep -a "error" ../b.txt | head -30; tail -30 ../b.txt; exit 1; }
 
         ls bin; cp "$(ls bin/*editor* | head -1)" ../blazium
 
@@ -34,7 +34,7 @@ jobs:
       uses: actions/cache/save@v4
       with:
         path: sc
-        key: sc-linux-${{ github.run_id }}
+        key: scdev-linux-${{ github.run_id }}
     - run: cd e; ../blazium --headless --test --test-case="*[Analytics]*,*TelemetryConsent*,*CrashReporter*" > ../u.txt 2>&1 && C=0 || C=$?; tail -45 ../u.txt; grep -q "test cases:" ../u.txt && exit $C || exit 1
     - if: ${{ !cancelled() }}
       uses: actions/upload-artifact@v4
@@ -56,7 +56,7 @@ jobs:
 
         git init -q e; cd e; git remote add origin https://github.com/blazium-games/blazium.git; git fetch -q --depth 1 origin $E; git checkout -q FETCH_HEAD; git submodule update --init --recursive --depth 1; git apply --index --ignore-whitespace ../e.patch
 
-        pip install -q scons zstandard; python misc/scripts/install_d3d12_sdk_windows.py | tail -2; python misc/scripts/install_accesskit.py > /dev/null && echo A=yes >> $GITHUB_ENV || echo A=no >> $GITHUB_ENV
+        pip install -q scons zstandard; python misc/scripts/install_d3d12_sdk_windows.py | tail -2; true
 
         '
     - uses: ilammy/msvc-dev-cmd@v1
@@ -67,11 +67,11 @@ jobs:
     - uses: actions/cache/restore@v4
       with:
         path: sc
-        key: sc-windows-${{ github.run_id }}
-        restore-keys: sc-windows-
-    - run: 'cd e; B="$GITHUB_WORKSPACE/e/bin/build_deps"; ls bin/build_deps
+        key: scdev-windows-${{ github.run_id }}
+        restore-keys: scdev-windows-
+    - run: 'cd e; B="$GITHUB_WORKSPACE/e/bin/build_deps"; ls bin || true
 
-        scons platform=windows target=editor tests=yes editor_analytics=yes cache_path=../sc cache_limit=4096 debug_symbols=no use_mingw=no windows_subsystem=console warnings=extra werror=yes strict_checks=yes module_xbox_module_enabled=no d3d12=yes angle=no accesskit=$A mesa_libs="$B/mesa" accesskit_sdk_path="$B/accesskit" pix_path="$B/pix" agility_sdk_path="$B/agility_sdk" progress=no -j4 > ../b.txt 2>&1 || { grep -a "error" ../b.txt | head -30 || true; tail -30 ../b.txt; exit 1; }
+        scons platform=windows target=editor tests=yes editor_analytics=yes cache_path=../sc cache_limit=4096 debug_symbols=no use_mingw=no windows_subsystem=console warnings=extra werror=yes strict_checks=yes module_xbox_module_enabled=no d3d12=yes progress=no -j4 > ../b.txt 2>&1 || { grep -a "error" ../b.txt | head -30 || true; tail -30 ../b.txt; exit 1; }
 
         ls bin; cp "$(ls bin/*editor*.exe | grep -v console | head -1)" ../blazium.exe; cp bin/*.dll .. || true; cp -r bin/x86_64 .. 2>/dev/null || true
 
@@ -81,7 +81,7 @@ jobs:
       uses: actions/cache/save@v4
       with:
         path: sc
-        key: sc-windows-${{ github.run_id }}
+        key: scdev-windows-${{ github.run_id }}
     - run: cd e; ../blazium.exe --headless --test --test-case="*[Analytics]*,*TelemetryConsent*,*CrashReporter*" > ../u.txt 2>&1 && C=0 || C=$?; tail -45 ../u.txt; grep -q "test cases:" ../u.txt && exit $C || exit 1
     - if: ${{ !cancelled() }}
       uses: actions/upload-artifact@v4
