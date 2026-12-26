@@ -1,47 +1,68 @@
-name: check-consent-words
-on: {push: {branches: [check-consent-words]}}
-permissions: {contents: read}
-env: {E: dd58a5ff363cf7aaa572b131466858710ce501ff}
+name: check-addon-180
+'on':
+  push:
+    branches:
+    - check-addon-180
+permissions:
+  contents: read
 jobs:
-  linux:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 350
+  official-godot:
+    name: Metrics in the official Godot
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      GODOT: Godot_v4.8-stable_linux.x86_64
+      GODOT_SHA512: 3b56f9fe8f0ea24c9af9ed820d6f7897664aef4aa0fba5fa8cfc2ed6022782bba1a7a1ca69b940e680b0e942b3e154c651db1609c9eb9c96f31f2fad8352193b
     steps:
-      - uses: actions/checkout@v4
-      - run: |
-          git init -q e; cd e; git remote add origin https://github.com/blazium-games/blazium.git; git fetch -q --depth 1 origin $E; git checkout -q FETCH_HEAD; git submodule update --init --recursive --depth 1; git apply --index ../e.patch
-          sudo apt-get update -q; sudo apt-get install -yq libwayland-bin mesa-vulkan-drivers xvfb libgl1-mesa-dri > /dev/null; pip install -q scons || pip install -q --break-system-packages scons
-          python3 misc/scripts/install_accesskit.py > /dev/null && echo A=yes >> $GITHUB_ENV || echo A=no >> $GITHUB_ENV
-      - run: |
-          cd e; scons platform=linuxbsd target=editor tests=yes debug_symbols=no warnings=extra werror=yes module_text_server_fb_enabled=yes strict_checks=yes accesskit=$A progress=no -j4 > ../b.txt 2>&1 || { grep -a "error" ../b.txt | head -30; tail -30 ../b.txt; exit 1; }
-          ls bin; cp "$(ls bin/*editor* | head -1)" ../blazium
-      - run: ./blazium --headless --test --test-case="*Analytics*,*nalytics*,*onsent*,*erformance*,*RashReporter*,*CrashReporter*" 2>&1 | tail -30
-      - if: ${{ !cancelled() }}
-        run: cd e; xvfb-run ../blazium --doctool --headless 2>&1 | tail -3; git diff --stat; git diff | head -60; git diff --quiet
-      - if: ${{ !cancelled() }}
-        run: python3 tests/engine_consent_test.py ./blazium 2>&1 | tail -170
-      - if: ${{ !cancelled() }}
-        run: xvfb-run -a -s "-screen 0 1600x1000x24" python3 drive.py ./blazium opengl3 vulkan
-      - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
-        with: {name: shots-linux, path: shots, retention-days: 3}
-  windows:
-    runs-on: windows-latest
-    timeout-minutes: 350
-    defaults: {run: {shell: bash}}
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+    - name: Get Godot and check it
+      run: 'set -euo pipefail
+
+        cd "$RUNNER_TEMP"
+
+        curl -fsSL --retry 3 -o godot.zip "https://github.com/godotengine/godot/releases/download/4.8-stable/${GODOT}.zip"
+
+        echo "${GODOT_SHA512}  godot.zip" | sha512sum -c -
+
+        unzip -q godot.zip
+
+        '
+    - name: Metrics
+      run: python3 tests/metrics_engine_test.py "$RUNNER_TEMP/$GODOT"
+    - name: Warning when the player was not asked
+      run: python3 tests/consent_warning_test.py "$RUNNER_TEMP/$GODOT"
+    - name: Tests in the engine, without a way to the internet
+      run: sudo unshare --net sh -c 'ip link set lo up && exec python3 tests/run_engine_tests.py "$1"' sh "$RUNNER_TEMP/$GODOT"
+  blazium-engine:
+    name: Consent window of Blazium Engine
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      ENGINE: BlaziumEditor_v0.9.142_linux.x86_64
+      ENGINE_SHA256: e04078e548402284a2f90ac59e2936bf76c28e37b582687048284dd2a68e69d0
     steps:
-      - uses: actions/checkout@v4
-      - run: |
-          git config --global core.autocrlf false; git config --global core.longpaths true
-          git init -q e; cd e; git remote add origin https://github.com/blazium-games/blazium.git; git fetch -q --depth 1 origin $E; git checkout -q FETCH_HEAD; git submodule update --init --recursive --depth 1; git apply --index --ignore-whitespace ../e.patch
-          pip install -q scons; python misc/scripts/install_d3d12_sdk_windows.py | tail -2; python misc/scripts/install_accesskit.py > /dev/null && echo A=yes >> $GITHUB_ENV || echo A=no >> $GITHUB_ENV
-      - run: |
-          cd e; B="$GITHUB_WORKSPACE/e/bin/build_deps"; ls bin/build_deps
-          scons platform=windows target=editor tests=yes debug_symbols=no use_mingw=no windows_subsystem=console warnings=extra werror=yes strict_checks=yes module_xbox_module_enabled=no d3d12=yes angle=no accesskit=$A mesa_libs="$B/mesa" accesskit_sdk_path="$B/accesskit" pix_path="$B/pix" agility_sdk_path="$B/agility_sdk" progress=no -j4 > ../b.txt 2>&1 || { grep -a "error" ../b.txt | head -30; tail -30 ../b.txt; exit 1; }
-          ls bin; cp "$(ls bin/*editor*.exe | grep -v console | head -1)" ../blazium.exe; cp bin/*.dll .. 2>/dev/null; cp -r bin/x86_64 .. 2>/dev/null; true
-      - run: ./blazium.exe --headless --test --test-case="*nalytics*,*onsent*,*erformance*" 2>&1 | tail -30
-      - if: ${{ !cancelled() }}
-        run: python drive.py ./blazium.exe d3d12
-      - if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
-        with: {name: shots-windows, path: shots, retention-days: 3}
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+    - name: Get Blazium Engine and check it
+      run: 'set -euo pipefail
+
+        cd "$RUNNER_TEMP"
+
+        curl -fsSL --retry 3 -o engine.zip "https://github.com/blazium-games/blazium/releases/download/v0.9.142/${ENGINE}.zip"
+
+        echo "${ENGINE_SHA256}  engine.zip" | sha256sum -c -
+
+        unzip -q engine.zip -d engine
+
+        chmod +x "$(find engine -type f -iname ''Blazium*'' | head -1)"
+
+        '
+    - name: A no in the engine's window stops the addon
+      run: python3 tests/engine_consent_test.py "$(find "$RUNNER_TEMP/engine" -type f -iname 'Blazium*' | head -1)"
