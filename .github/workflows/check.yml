@@ -13,5 +13,5 @@ jobs:
           git apply --whitespace=nowarn ../words.patch && git add -A && git apply --whitespace=nowarn ../sessions-4.8.patch
           pip3 install --break-system-packages scons clang-format==20.1.0; clang-format --dry-run $(git diff --name-only | grep -E "\.(cpp|h)$") 2>&1 | head -60
           sudo apt-get update -q && sudo apt-get install -yq pkg-config libx11-dev libxcursor-dev libxinerama-dev libgl1-mesa-dev libglu1-mesa-dev libasound2-dev libpulse-dev libudev-dev libxi-dev libxrandr-dev libwayland-dev > /dev/null
-          scons platform=linuxbsd target=editor tests=yes accesskit=no debug_symbols=no warnings=extra werror=yes -j4 2>&1 | grep -v "^Compiling\|^\[" | tail -60
+          scons platform=linuxbsd target=editor tests=yes editor_analytics=yes accesskit=no debug_symbols=no warnings=extra werror=yes -j4 2>&1 | grep -v "^Compiling\|^\[" | tail -60
           ./bin/blazium.linuxbsd.editor.x86_64 --headless --test --test-case="*Modules*Analytics*,*CrashReporter*,*elemetry*"
