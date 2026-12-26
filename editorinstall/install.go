@@ -10,23 +10,29 @@ import (
 	"strings"
 )
 
-// DefaultTemplatesDest returns the export templates root.
+// DefaultTemplatesDest returns the folder in which the editor looks for export
+// templates: %APPDATA% on Windows (not %LOCALAPPDATA%, which holds its cache),
+// and the data folder of the user elsewhere.
 func DefaultTemplatesDest() string {
 	if v := strings.TrimSpace(os.Getenv("BLAZIUM_EXPORT_TEMPLATES_DIR")); v != "" {
 		return v
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return filepath.Join("/root", ".local", "share", "blazium", "export_templates")
+		home = "/root"
 	}
 	if os.PathSeparator == '\\' {
-		local := os.Getenv("LOCALAPPDATA")
-		if local == "" {
-			local = filepath.Join(home, "AppData", "Local")
+		roaming := os.Getenv("APPDATA")
+		if roaming == "" {
+			roaming = filepath.Join(home, "AppData", "Roaming")
 		}
-		return filepath.Join(local, "Blazium", "export_templates")
+		return filepath.Join(roaming, "Blazium", "export_templates")
 	}
-	return filepath.Join(home, ".local", "share", "blazium", "export_templates")
+	data := os.Getenv("XDG_DATA_HOME")
+	if !filepath.IsAbs(data) {
+		data = filepath.Join(home, ".local", "share")
+	}
+	return filepath.Join(data, "blazium", "export_templates")
 }
 
 // InstallEditorTree extracts an editor zip into destDir and returns the binary path.
