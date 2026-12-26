@@ -11,13 +11,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          R=blazium-games/blazium
+          set +e; R=blazium-games/blazium
           gh run download 51924939103 -R $R -n windows-template -D before; gh run download 51975417637 -R $R -n windows-template -D after; gh run download 51924939103 -R $R -n windows-editor -D ed
           find before after ed -name "*.exe" -exec ls -la {} +
           touch ed/._sc_; X=$(find ed -name "*.exe" | grep -v console | head -1)
           "$X" --headless --path game --import > i.txt 2>&1; "$X" --headless --path game --export-pack "Windows Desktop" ../game.pck > e.txt 2>&1; ls -la game.pck || { tail -30 e.txt; exit 1; }
           play() { # version case seconds
-            E=$(find $1 -name "*.exe" | head -1); D=$(dirname "$E"); mv "$E" $D/g.exe 2>/dev/null; cp game.pck $D/g.pck; export APPDATA="$(cygpath -w "$PWD/data-$1")"; mkdir -p "data-$1"
+            E=$(find $1 -name "*.exe" | head -1); D=$(dirname "$E"); [ "$E" = $D/g.exe ] || mv "$E" $D/g.exe; cp game.pck $D/g.pck; export APPDATA="$(cygpath -w "$PWD/data-$1")"; mkdir -p "data-$1"
             BLAZIUM_ANALYTICS_QUEUE_DIR="$(cygpath -m "$PWD/$4")" T_FILE="$(cygpath -m "$PWD/$4/performance/events.jsonl")" T_CASE=$2 T_SEC=$3 timeout $(($3+60)) $D/g.exe --headless > o.txt 2>&1; R=$?
             echo "== $1 $2 exit=$R $($D/g.exe --version 2>/dev/null | tr -d '\r')"; grep -a "^RES\|ERROR\|WARN" o.txt | sort | uniq -c | sort -n | head -14; }
           play before normal 25 seed; ls -la seed/performance || { tail -40 o.txt; exit 1; }
