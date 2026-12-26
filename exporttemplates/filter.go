@@ -63,7 +63,10 @@ func SelectRuntime(all []Entry, variant Variant) []Entry {
 		out = append(out, *m)
 	}
 
+	// The CDN packs the Linux templates, because they have no file extension.
 	if m := pickByFilename(all, linuxTemplateName(variant)); m != nil {
+		out = append(out, *m)
+	} else if m := pickByFilename(all, linuxTemplateName(variant)+".zip"); m != nil {
 		out = append(out, *m)
 	} else if m := pickPlatformFallback(all, "linux", variant); m != nil {
 		logf("Warning: %s linux template not found; using %s", linuxTemplateName(variant), m.Filename)
