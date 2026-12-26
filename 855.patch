@@ -354,6 +354,71 @@ index 60a4ce5..ed359e6 100644
  	void shutdown();
  	void add_breadcrumb(const String &p_message);
  	void set_preview_consent(bool p_accepted);
+diff --git a/modules/crash_reporter/crash_reporter_util.cpp b/modules/crash_reporter/crash_reporter_util.cpp
+index 67abcb0..3002f3a 100644
+--- a/modules/crash_reporter/crash_reporter_util.cpp
++++ b/modules/crash_reporter/crash_reporter_util.cpp
+@@ -199,8 +199,19 @@ struct LocalReport {
+ 	uint64_t modified = 0;
+ 	bool is_script = false;
+ 	bool submitted = false;
++	bool unfinished = false;
+ };
+ 
++// The header is written last. Without it nobody can read the dump, for example
++// after the system ended the game while the report was written.
++bool is_unfinished_dump(const String &p_path) {
++	if (p_path.get_extension().to_lower() != "dmp") {
++		return false;
++	}
++	Ref<FileAccess> f = FileAccess::open(p_path, FileAccess::READ);
++	return f.is_valid() && (f->get_length() < 4 || f->get_32() == 0);
++}
++
+ // Waiting reports come before sent ones, then the newest first. Dump names are
+ // random, so only the file time tells which report is older.
+ struct LocalReportOrder {
+@@ -233,6 +244,7 @@ Vector<LocalReport> list_local_reports(const String &p_crash_dir) {
+ 		}
+ 		report.path = p_crash_dir.path_join(fname);
+ 		report.modified = _file_mtime(report.path);
++		report.unfinished = is_unfinished_dump(report.path);
+ 		report.submitted = read_state(report.path) == STATE_SUBMITTED;
+ 		reports.push_back(report);
+ 	}
+@@ -247,6 +259,11 @@ bool is_expired(const LocalReport &p_report, int p_retain_days) {
+ 	return retain_sec > 0 && p_report.modified > 0 && now > p_report.modified && now - p_report.modified > retain_sec;
+ }
+ 
++bool is_older_than(const LocalReport &p_report, uint64_t p_seconds) {
++	const uint64_t now = Time::get_singleton() ? Time::get_singleton()->get_unix_time_from_system() : 0;
++	return p_report.modified > 0 && now > p_report.modified + p_seconds;
++}
++
+ } //namespace
+ 
+ // The limit counts crashes and script errors apart, so that a script error
+@@ -255,7 +272,7 @@ TypedArray<Dictionary> scan_pending_reports(const String &p_crash_dir, int p_max
+ 	TypedArray<Dictionary> out;
+ 	int found[2] = { 0, 0 };
+ 	for (const LocalReport &report : list_local_reports(p_crash_dir)) {
+-		if (report.submitted || is_expired(report, p_retain_days)) {
++		if (report.submitted || report.unfinished || is_expired(report, p_retain_days)) {
+ 			continue;
+ 		}
+ 		if (p_max_pending > 0 && found[report.is_script] >= p_max_pending) {
+@@ -303,6 +320,11 @@ bool has_unseen_crash(const TypedArray<Dictionary> &p_pending) {
+ void prune_old_reports(const String &p_crash_dir, int p_max_pending, int p_retain_days) {
+ 	int kept[2] = { 0, 0 };
+ 	for (const LocalReport &report : list_local_reports(p_crash_dir)) {
++		// Another copy of the game may be writing it right now.
++		if (report.unfinished && is_older_than(report, 60)) {
++			discard_report_files(report.path);
++			continue;
++		}
+ 		if (is_expired(report, p_retain_days) || (p_max_pending > 0 && kept[report.is_script] >= p_max_pending)) {
+ 			discard_report_files(report.path);
+ 			continue;
 diff --git a/modules/crash_reporter/doc_classes/CrashReporter.xml b/modules/crash_reporter/doc_classes/CrashReporter.xml
 index 23fabfe..202105c 100644
 --- a/modules/crash_reporter/doc_classes/CrashReporter.xml
@@ -367,6 +432,29 @@ index 23fabfe..202105c 100644
  				[codeblock]
  				func _ready():
  				    var freezes := CrashReporter.get_freeze_reports()
+diff --git a/modules/crash_reporter/tests/test_crash_reporter.cpp b/modules/crash_reporter/tests/test_crash_reporter.cpp
+index cd94655..dd3753c 100644
+--- a/modules/crash_reporter/tests/test_crash_reporter.cpp
++++ b/modules/crash_reporter/tests/test_crash_reporter.cpp
+@@ -234,6 +234,18 @@ void test_crash_reporter_keeps_the_newest() {
+ 	CHECK(newest_crash);
+ 	CHECK(script_error);
+ 
++	// A dump without its header was never finished. It is not offered or sent.
++	const String broken = dir.path_join("77777777-broken.dmp");
++	Ref<FileAccess> unfinished = FileAccess::open(broken, FileAccess::WRITE);
++	REQUIRE(unfinished.is_valid());
++	unfinished->store_64(0);
++	unfinished->store_64(1);
++	unfinished.unref();
++	CHECK(CrashReporterUtil::scan_pending_reports(dir, 10, 0).size() == 3);
++	CrashReporterUtil::prune_old_reports(dir, 10, 0);
++	CHECK(FileAccess::exists(broken)); // It may still be written right now.
++	CrashReporterUtil::discard_report_files(broken);
++
+ 	CrashReporterUtil::prune_old_reports(dir, 2, 0);
+ 	CHECK(FileAccess::exists(newer));
+ 	CHECK(FileAccess::exists(older)); // A sent report goes before a waiting one.
 diff --git a/platform/ios/doc_classes/EditorExportPlatformIOS.xml b/platform/ios/doc_classes/EditorExportPlatformIOS.xml
 index 4e315ee..ab44a0c 100644
 --- a/platform/ios/doc_classes/EditorExportPlatformIOS.xml
@@ -389,3 +477,358 @@ index 4e315ee..ab44a0c 100644
  		</member>
  		<member name="privacy/collected_data/performance_data/collection_purposes" type="int" setter="" getter="">
  			The reasons your app collects performance data. See [url=https://developer.apple.com/documentation/bundleresources/privacy_manifest_files/describing_data_use_in_privacy_manifests]Describing data use in privacy manifests[/url].
+diff --git a/thirdparty/breakpad/patches/0001-macos-reports.patch b/thirdparty/breakpad/patches/0001-macos-reports.patch
+index ea9a69f..a4e4771 100644
+--- a/thirdparty/breakpad/patches/0001-macos-reports.patch
++++ b/thirdparty/breakpad/patches/0001-macos-reports.patch
+@@ -28,7 +28,7 @@ index 68a5069..da14dbe 100644
+  #include <mach-o/dyld.h>
+  #include <mach-o/loader.h>
+ diff --git a/src/client/mac/handler/exception_handler.cc b/src/client/mac/handler/exception_handler.cc
+-index 1c08e58..be76811 100644
++index 1c08e58..dec287b 100644
+ --- a/src/client/mac/handler/exception_handler.cc
+ +++ b/src/client/mac/handler/exception_handler.cc
+ @@ -33,10 +33,14 @@
+@@ -46,7 +46,7 @@ index 1c08e58..be76811 100644
+  #include <map>
+  #include <memory>
+  
+-@@ -91,6 +95,86 @@ static union {
++@@ -91,6 +95,99 @@ static union {
+  
+  using std::map;
+  
+@@ -57,6 +57,9 @@ index 1c08e58..be76811 100644
+ +// such a lock, and ends a crashed process that is still not done after that.
+ +// Only Mach calls are used, no locks and no memory allocation.
+ +static const unsigned int kReportWaitSeconds = 5;
+++// How often a crashed process may use that time again before it is ended. A
+++// slow disk is no lock: ending it too early loses the report.
+++static const int kFatalWaits = 3;
+ +static std::atomic<thread_act_t> gGuardThread{MACH_PORT_NULL};
+ +static std::atomic<bool> gGuardFatal{false};
+ +static semaphore_t gGuardStart = MACH_PORT_NULL;
+@@ -93,9 +96,14 @@ index 1c08e58..be76811 100644
+ +    if (GuardWait())
+ +      continue;
+ +    ResumeOtherThreads();
+++    int waits = 0;
+ +    while (!GuardWait()) {
+-+      if (gGuardFatal.load())
+++      // Count from the crash on. It can begin while another report is written.
+++      if (!gGuardFatal.load())
+++        continue;
+++      if (++waits >= kFatalWaits)
+ +        kill(getpid(), SIGKILL);
+++      ResumeOtherThreads();
+ +    }
+ +  }
+ +  return nullptr;
+@@ -117,11 +125,16 @@ index 1c08e58..be76811 100644
+ +  }
+ +}
+ +
+-+static void ReportBegins(bool fatal) {
+++// Only the first crash is written, and nothing else after it has begun. The
+++// other threads run again when a report takes long. Then a second one, or the
+++// freeze check, would stop the writer and both files would stay unfinished.
+++static bool CrashBegins() {
+++  return !gGuardFatal.exchange(true);
+++}
+++
+++static void ReportBegins() {
+ +  if (gGuardThread.load() == MACH_PORT_NULL)
+ +    return;
+-+  if (fatal)
+-+    gGuardFatal.store(true);
+ +  semaphore_signal(gGuardStart);
+ +}
+ +
+@@ -133,7 +146,7 @@ index 1c08e58..be76811 100644
+  // These structures and techniques are illustrated in
+  // Mac OS X Internals, Amit Singh, ch 9.7
+  struct ExceptionMessage {
+-@@ -125,7 +209,7 @@ struct ExceptionReplyMessage {
++@@ -125,7 +222,7 @@ struct ExceptionReplyMessage {
+  exception_mask_t s_exception_mask = EXC_MASK_BAD_ACCESS |
+  EXC_MASK_BAD_INSTRUCTION | EXC_MASK_ARITHMETIC | EXC_MASK_BREAKPOINT;
+  
+@@ -142,7 +155,7 @@ index 1c08e58..be76811 100644
+  extern "C" {
+    // Forward declarations for functions that need "C" style compilation
+    boolean_t exc_server(mach_msg_header_t* request,
+-@@ -149,7 +233,7 @@ kern_return_t ForwardException(mach_port_t task,
++@@ -149,7 +246,7 @@ kern_return_t ForwardException(mach_port_t task,
+                                 exception_data_t code,
+                                 mach_msg_type_number_t code_count);
+  
+@@ -151,7 +164,7 @@ index 1c08e58..be76811 100644
+  // Implementation is based on the implementation generated by mig.
+  boolean_t breakpad_exc_server(mach_msg_header_t* InHeadP,
+                                mach_msg_header_t* OutHeadP) {
+-@@ -197,7 +281,13 @@ boolean_t breakpad_exc_server(mach_msg_header_t* InHeadP,
++@@ -197,7 +294,13 @@ boolean_t breakpad_exc_server(mach_msg_header_t* InHeadP,
+    Reply* OutP = (Reply*)OutHeadP;
+  
+    if (In0P->task.name != mach_task_self()) {
+@@ -166,7 +179,16 @@ index 1c08e58..be76811 100644
+    }
+    OutP->RetCode = ForwardException(In0P->task.name,
+                                     In0P->thread.name,
+-@@ -296,12 +386,15 @@ bool ExceptionHandler::WriteMinidump(bool write_exception_stream) {
++@@ -281,7 +384,7 @@ ExceptionHandler::~ExceptionHandler() {
++ 
++ bool ExceptionHandler::WriteMinidump(bool write_exception_stream) {
++   // If we're currently writing, just return
++-  if (use_minidump_write_mutex_)
+++  if (use_minidump_write_mutex_ || gGuardFatal.load())
++     return false;
++ 
++   use_minidump_write_mutex_ = true;
++@@ -296,12 +399,15 @@ bool ExceptionHandler::WriteMinidump(bool write_exception_stream) {
+                                                 kWriteDumpMessage);
+      if (!result) {
+        pthread_mutex_unlock(&minidump_write_mutex_);
+@@ -182,7 +204,7 @@ index 1c08e58..be76811 100644
+    }
+  
+    use_minidump_write_mutex_ = false;
+-@@ -461,11 +554,13 @@ kern_return_t ForwardException(mach_port_t task, mach_port_t failed_thread,
++@@ -461,11 +567,13 @@ kern_return_t ForwardException(mach_port_t task, mach_port_t failed_thread,
+  
+    // Nothing to forward
+    if (found == current.count) {
+@@ -198,15 +220,15 @@ index 1c08e58..be76811 100644
+    exception_behavior_t target_behavior = current.behaviors[found];
+  
+    kern_return_t result;
+-@@ -520,6 +615,7 @@ void* ExceptionHandler::WaitForMessage(void* exception_handler_class) {
++@@ -520,6 +628,7 @@ void* ExceptionHandler::WaitForMessage(void* exception_handler_class) {
+          if (receive.header.msgh_id == kShutdownMessage)
+            return nullptr;
+  
+-+        ReportBegins(false);
+++        ReportBegins();
+          self->SuspendThreads();
+  
+  #if USE_PROTECTED_ALLOCATIONS
+-@@ -556,6 +652,7 @@ void* ExceptionHandler::WaitForMessage(void* exception_handler_class) {
++@@ -556,6 +665,7 @@ void* ExceptionHandler::WaitForMessage(void* exception_handler_class) {
+  #endif
+  
+          self->ResumeThreads();
+@@ -214,15 +236,22 @@ index 1c08e58..be76811 100644
+  
+          if (self->use_minidump_write_mutex_)
+            pthread_mutex_unlock(&self->minidump_write_mutex_);
+-@@ -569,6 +666,7 @@ void* ExceptionHandler::WaitForMessage(void* exception_handler_class) {
++@@ -568,7 +678,13 @@ void* ExceptionHandler::WaitForMessage(void* exception_handler_class) {
++         // still need to call into the exception server and have it return
+          // KERN_FAILURE (see catch_exception_raise) in order for the kernel
+          // to move onto the host exception handler for the child task
+-         if (receive.task.name == mach_task_self()) {
+-+          ReportBegins(true);
++-        if (receive.task.name == mach_task_self()) {
+++        if (receive.task.name == mach_task_self() && !CrashBegins()) {
+++          // Blazium: abort() is being reported. It ends the process.
+++          while (*static_cast<ExceptionHandler* volatile*>(
+++              &gProtectedData.handler))
+++            usleep(1000);
+++        } else if (receive.task.name == mach_task_self()) {
+++          ReportBegins();
+            self->SuspendThreads();
+  
+  #if USE_PROTECTED_ALLOCATIONS
+-@@ -599,13 +697,18 @@ void* ExceptionHandler::WaitForMessage(void* exception_handler_class) {
++@@ -599,13 +715,18 @@ void* ExceptionHandler::WaitForMessage(void* exception_handler_class) {
+          if (gBreakpadAllocator)
+            gBreakpadAllocator->Protect();
+  #endif
+@@ -243,7 +272,7 @@ index 1c08e58..be76811 100644
+  
+          // Send a reply and exit
+          mach_msg(&(reply.header), MACH_SEND_MSG,
+-@@ -615,7 +718,7 @@ void* ExceptionHandler::WaitForMessage(void* exception_handler_class) {
++@@ -615,7 +736,7 @@ void* ExceptionHandler::WaitForMessage(void* exception_handler_class) {
+      }
+    }
+  
+@@ -252,22 +281,21 @@ index 1c08e58..be76811 100644
+  }
+  
+  // static
+-@@ -624,7 +727,22 @@ void ExceptionHandler::SignalHandler(int sig, siginfo_t* info, void* uc) {
++@@ -624,7 +745,21 @@ void ExceptionHandler::SignalHandler(int sig, siginfo_t* info, void* uc) {
+    if (gBreakpadAllocator)
+      gBreakpadAllocator->Unprotect();
+  #endif
+ -  gProtectedData.handler->WriteMinidumpWithException(
+ +  // Blazium: only the first thread writes a report. Others that abort at the
+ +  // same time wait for it and then end the process too.
+-+  static std::atomic<bool> writing{false};
+ +  ExceptionHandler* handler = gProtectedData.handler;
+-+  if (!handler || writing.exchange(true)) {
+++  if (!handler || !CrashBegins()) {
+ +    while (*static_cast<ExceptionHandler* volatile*>(&gProtectedData.handler))
+ +      usleep(1000);
+ +    raise(sig);
+ +    return;
+ +  }
+-+  ReportBegins(true);
+++  ReportBegins();
+ +  // Blazium: abort() blocks signals in every thread for a moment. A second
+ +  // thread in abort() can miss this handler, set the default action and end the
+ +  // process while the report is written. So stop the others until it is done.
+@@ -276,7 +304,7 @@ index 1c08e58..be76811 100644
+        EXC_SOFTWARE,
+        MD_EXCEPTION_CODE_MAC_ABORT,
+        0,
+-@@ -632,6 +750,13 @@ void ExceptionHandler::SignalHandler(int sig, siginfo_t* info, void* uc) {
++@@ -632,6 +767,12 @@ void ExceptionHandler::SignalHandler(int sig, siginfo_t* info, void* uc) {
+        mach_thread_self(),
+        true,
+        true);
+@@ -284,13 +312,12 @@ index 1c08e58..be76811 100644
+ +  // Blazium: abort() ends the process by itself, but raise() and a signal from
+ +  // another program do not. Send it again to the handler that was there before.
+ +  handler->UninstallHandler(true);
+-+  writing.store(false);
+ +  ReportEnds();
+ +  raise(sig);
+  #if USE_PROTECTED_ALLOCATIONS
+    if (gBreakpadAllocator)
+      gBreakpadAllocator->Protect();
+-@@ -706,7 +831,11 @@ bool ExceptionHandler::UninstallHandler(bool in_exception) {
++@@ -706,7 +847,11 @@ bool ExceptionHandler::UninstallHandler(bool in_exception) {
+      mprotect(gProtectedData.protected_buffer, PAGE_SIZE,
+          PROT_READ | PROT_WRITE);
+  #endif
+@@ -303,7 +330,7 @@ index 1c08e58..be76811 100644
+      gProtectedData.handler = nullptr;
+    }
+  
+-@@ -742,6 +871,7 @@ bool ExceptionHandler::UninstallHandler(bool in_exception) {
++@@ -742,6 +887,7 @@ bool ExceptionHandler::UninstallHandler(bool in_exception) {
+  bool ExceptionHandler::Setup(bool install_handler) {
+    if (pthread_mutex_init(&minidump_write_mutex_, nullptr))
+      return false;
+@@ -311,7 +338,7 @@ index 1c08e58..be76811 100644
+  
+    // Create a receive right
+    mach_port_t current_task = mach_task_self();
+-@@ -834,32 +964,21 @@ bool ExceptionHandler::SuspendThreads() {
++@@ -834,32 +980,21 @@ bool ExceptionHandler::SuspendThreads() {
+    if (task_threads(mach_task_self(), &threads_for_task, &thread_count))
+      return false;
+  
+diff --git a/thirdparty/breakpad/src/client/mac/handler/exception_handler.cc b/thirdparty/breakpad/src/client/mac/handler/exception_handler.cc
+index be76811..dec287b 100644
+--- a/thirdparty/breakpad/src/client/mac/handler/exception_handler.cc
++++ b/thirdparty/breakpad/src/client/mac/handler/exception_handler.cc
+@@ -102,6 +102,9 @@ using std::map;
+ // such a lock, and ends a crashed process that is still not done after that.
+ // Only Mach calls are used, no locks and no memory allocation.
+ static const unsigned int kReportWaitSeconds = 5;
++// How often a crashed process may use that time again before it is ended. A
++// slow disk is no lock: ending it too early loses the report.
++static const int kFatalWaits = 3;
+ static std::atomic<thread_act_t> gGuardThread{MACH_PORT_NULL};
+ static std::atomic<bool> gGuardFatal{false};
+ static semaphore_t gGuardStart = MACH_PORT_NULL;
+@@ -138,9 +141,14 @@ static void* GuardMain(void*) {
+     if (GuardWait())
+       continue;
+     ResumeOtherThreads();
++    int waits = 0;
+     while (!GuardWait()) {
+-      if (gGuardFatal.load())
++      // Count from the crash on. It can begin while another report is written.
++      if (!gGuardFatal.load())
++        continue;
++      if (++waits >= kFatalWaits)
+         kill(getpid(), SIGKILL);
++      ResumeOtherThreads();
+     }
+   }
+   return nullptr;
+@@ -162,11 +170,16 @@ static void StartGuard() {
+   }
+ }
+ 
+-static void ReportBegins(bool fatal) {
++// Only the first crash is written, and nothing else after it has begun. The
++// other threads run again when a report takes long. Then a second one, or the
++// freeze check, would stop the writer and both files would stay unfinished.
++static bool CrashBegins() {
++  return !gGuardFatal.exchange(true);
++}
++
++static void ReportBegins() {
+   if (gGuardThread.load() == MACH_PORT_NULL)
+     return;
+-  if (fatal)
+-    gGuardFatal.store(true);
+   semaphore_signal(gGuardStart);
+ }
+ 
+@@ -371,7 +384,7 @@ ExceptionHandler::~ExceptionHandler() {
+ 
+ bool ExceptionHandler::WriteMinidump(bool write_exception_stream) {
+   // If we're currently writing, just return
+-  if (use_minidump_write_mutex_)
++  if (use_minidump_write_mutex_ || gGuardFatal.load())
+     return false;
+ 
+   use_minidump_write_mutex_ = true;
+@@ -615,7 +628,7 @@ void* ExceptionHandler::WaitForMessage(void* exception_handler_class) {
+         if (receive.header.msgh_id == kShutdownMessage)
+           return nullptr;
+ 
+-        ReportBegins(false);
++        ReportBegins();
+         self->SuspendThreads();
+ 
+ #if USE_PROTECTED_ALLOCATIONS
+@@ -665,8 +678,13 @@ void* ExceptionHandler::WaitForMessage(void* exception_handler_class) {
+         // still need to call into the exception server and have it return
+         // KERN_FAILURE (see catch_exception_raise) in order for the kernel
+         // to move onto the host exception handler for the child task
+-        if (receive.task.name == mach_task_self()) {
+-          ReportBegins(true);
++        if (receive.task.name == mach_task_self() && !CrashBegins()) {
++          // Blazium: abort() is being reported. It ends the process.
++          while (*static_cast<ExceptionHandler* volatile*>(
++              &gProtectedData.handler))
++            usleep(1000);
++        } else if (receive.task.name == mach_task_self()) {
++          ReportBegins();
+           self->SuspendThreads();
+ 
+ #if USE_PROTECTED_ALLOCATIONS
+@@ -729,15 +747,14 @@ void ExceptionHandler::SignalHandler(int sig, siginfo_t* info, void* uc) {
+ #endif
+   // Blazium: only the first thread writes a report. Others that abort at the
+   // same time wait for it and then end the process too.
+-  static std::atomic<bool> writing{false};
+   ExceptionHandler* handler = gProtectedData.handler;
+-  if (!handler || writing.exchange(true)) {
++  if (!handler || !CrashBegins()) {
+     while (*static_cast<ExceptionHandler* volatile*>(&gProtectedData.handler))
+       usleep(1000);
+     raise(sig);
+     return;
+   }
+-  ReportBegins(true);
++  ReportBegins();
+   // Blazium: abort() blocks signals in every thread for a moment. A second
+   // thread in abort() can miss this handler, set the default action and end the
+   // process while the report is written. So stop the others until it is done.
+@@ -754,7 +771,6 @@ void ExceptionHandler::SignalHandler(int sig, siginfo_t* info, void* uc) {
+   // Blazium: abort() ends the process by itself, but raise() and a signal from
+   // another program do not. Send it again to the handler that was there before.
+   handler->UninstallHandler(true);
+-  writing.store(false);
+   ReportEnds();
+   raise(sig);
+ #if USE_PROTECTED_ALLOCATIONS

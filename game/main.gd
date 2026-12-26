@@ -15,6 +15,10 @@ func _ready() -> void:
 		"thread":
 			var t := Thread.new()
 			t.start(func(): cr.induce_crash())
+		"race":
+			var t := Thread.new()
+			t.start(func(): OS.delay_msec(int(OS.get_environment("AT"))); cr.induce_crash())
+			OS.delay_msec(12000)
 		"hang": OS.delay_msec(9000)
 		"background", "stay": await get_tree().create_timer(40.0).timeout
 	await get_tree().create_timer(4.0).timeout
