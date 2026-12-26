@@ -57,10 +57,10 @@ func NimbleFox(ctx context.Context, in NimbleFoxInput) (*ToolResult, error) {
 	env := []string{"npm_config_ignore_scripts=true"}
 	// Without a sign-in, "deploy" would create an account by itself.
 	who := append(slices.Clone(tool), "whoami", "--origin="+nimbleFoxSite, "--json")
-	if _, err := run(ctx, io.Discard, env, os.Getenv("NIMBLEFOX_TOKEN"), who); err != nil {
+	if _, err := run(ctx, io.Discard, env, []string{os.Getenv("NIMBLEFOX_TOKEN")}, who); err != nil {
 		return nil, fmt.Errorf("not_ready: %w. Sign in once with: npx %s login", err, NimbleFoxCLI)
 	}
-	out, err := run(ctx, in.Progress, env, os.Getenv("NIMBLEFOX_TOKEN"), command)
+	out, err := run(ctx, in.Progress, env, []string{os.Getenv("NIMBLEFOX_TOKEN")}, command)
 	if err != nil {
 		return nil, err
 	}

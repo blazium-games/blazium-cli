@@ -49,8 +49,15 @@ epic:
   client_id: ${BLAZIUM_EPIC_CLIENT_ID}
   client_secret: ${BLAZIUM_EPIC_CLIENT_SECRET}
 
+gog:
+  username: ${BLAZIUM_GOG_USERNAME}
+  password: ${BLAZIUM_GOG_PASSWORD}
+
 microsoft_store:
   app_id: 9NBLGGH4R315
+  identity_name: 12345Studio.MyGame
+  publisher: CN=01234567-89AB-CDEF-0123-456789ABCDEF
+  publisher_name: My Studio
 
 galaxy_store:
   content_id: "000012345678"

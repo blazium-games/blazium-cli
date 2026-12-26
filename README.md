@@ -404,6 +404,8 @@ blazium-cli deploy sidequest notify --version-code 12 --url https://example.com/
 blazium-cli deploy app-store upload game.ipa --app-id 1234567890 --wait
 blazium-cli deploy app-store upload game.pkg --app-id 1234567890 --version 1.2.0 --build 34
 blazium-cli deploy epic upload ./build --version 1.2.0-windows --launch game.exe
+blazium-cli deploy gog upload project.json --version 1.2.0 --branch beta
+blazium-cli deploy microsoft-store pack ./build --launch game.exe --version 1.2.0 --logo logo.png --title "My Game"
 blazium-cli deploy microsoft-store upload game.msix --app-id 9NBLGGH4R315
 blazium-cli deploy galaxy-store upload game.apk --content-id 000012345678
 blazium-cli deploy appgallery upload game.aab --app-id 123456789
@@ -420,7 +422,9 @@ blazium-cli deploy nexus-mods upload mod.zip --file-id 12345 --version 1.2.0 --d
 | Nimble Fox | The official [nimblefox CLI](https://nimblefox.ai/docs/agents/publish), version 0.1.3, or `BLAZIUM_NIMBLEFOX_CLI`. **It releases the version at once.** The tool keeps the id of the game in `.nimblefox/state.json` in the current folder, so run it from your project | Node.js 20 or newer, and one sign-in: `npx nimblefox@0.1.3 login`. In CI, a token in `NIMBLEFOX_TOKEN`. Without a sign-in the command stops, because the tool would create an account |
 | App Store, Mac App Store | The [App Store Connect API](https://developer.apple.com/documentation/appstoreconnectapi/build-uploads). The build goes to TestFlight. You send the version to review in App Store Connect. Runs on every system, but signing the build needs a Mac | The app in App Store Connect, a signed `.ipa` or `.pkg`, and an API key: `BLAZIUM_APP_STORE_KEY` with the `.p8` text or its path, `BLAZIUM_APP_STORE_KEY_ID`, and `BLAZIUM_APP_STORE_ISSUER_ID` for a team key |
 | Epic Games Store | Epic's [BuildPatch Tool](https://dev.epicgames.com/docs/epic-games-store/publishing-tools/uploading-binaries/bpt-instructions-180), from `PATH` or `BLAZIUM_EPIC_BUILDPATCHTOOL`. You attach the build to its artifact and release it in the Developer Portal | The product, its ids (`--organization`, `--product`, `--artifact`), and the BPT credentials from Product Settings in `BLAZIUM_EPIC_CLIENT_ID` and `BLAZIUM_EPIC_CLIENT_SECRET` |
-| Microsoft Store | Microsoft's [msstore](https://learn.microsoft.com/windows/apps/publish/msstore-dev-cli/overview), from `PATH` or `BLAZIUM_MSSTORE_CLI`. It replaces a draft that is open | The first submission made by hand in Partner Center, an MSIX package, and one `msstore reconfigure` |
+| GOG | GOG's [Pipeline Builder](https://docs.gog.com/pb-build-game/), from `PATH` or `BLAZIUM_GOG_PIPELINE_BUILDER`. `--branch` publishes to a private branch. You publish to Master, the branch that players get, in the Developer Portal | A game that GOG accepted, and a project file from GOG's Build Creator. Sign in once in the tool, or set `BLAZIUM_GOG_USERNAME` and `BLAZIUM_GOG_PASSWORD`. A branch with a password needs `BLAZIUM_GOG_BRANCH_PASSWORD` |
+| Microsoft Store, `pack` | `makeappx` from the Windows SDK, or `BLAZIUM_MAKEAPPX`. It makes an unsigned `.msix` from a Windows export, and the Store signs it. The game cannot write into its own folder, so save to `user://` | The Windows SDK, and the three values under Product identity in Partner Center: `--identity-name`, `--publisher`, `--publisher-name` |
+| Microsoft Store, `upload` | Microsoft's [msstore](https://learn.microsoft.com/windows/apps/publish/msstore-dev-cli/overview), from `PATH` or `BLAZIUM_MSSTORE_CLI`. It replaces a draft that is open | The first submission made by hand in Partner Center, an MSIX package, and one `msstore reconfigure` |
 | Samsung Galaxy Store | The [Content Publish API](https://developer.samsung.com/galaxy-store/galaxy-store-developer-api/content-publish-api.html). The new build goes to the same devices as the newest one | The app in Seller Portal, and a service account: `BLAZIUM_GALAXY_STORE_ACCOUNT` and `BLAZIUM_GALAXY_STORE_KEY` with the private key or its path |
 | Huawei AppGallery | The [Publishing API](https://developer.huawei.com/consumer/en/doc/AppGallery-connect-References/agcapi-app-file-info-0000001111685202). `--submit` waits some minutes, because Huawei reads the package first | The app in AppGallery Connect with its countries set, and `BLAZIUM_APPGALLERY_SERVICE_ACCOUNT` with the JSON of a service account or its path |
 | Amazon Appstore | The [App Submission API](https://developer.amazon.com/docs/app-submission-api/overview.html), APK only. An upcoming version that is already open is used only with `--use-open` | A live app, and a security profile: `BLAZIUM_AMAZON_CLIENT_ID` and `BLAZIUM_AMAZON_CLIENT_SECRET` |
@@ -435,7 +439,7 @@ Example CI: [docs/deploy.example.yml](docs/deploy.example.yml).
 Security:
 
 - steam-sync refresh tokens are full Steam account access; `deploy itch steam-logout` deletes local creds.
-- Meta's tool takes the app secret only as an argument, so other users of the same computer can see it while the upload runs. Use a computer or runner of your own.
+- Meta's tool takes the app secret only as an argument, and GOG's tool takes its passwords that way. Other users of the same computer can see them while the upload runs. Use a computer or runner of your own.
 - Store keys come only from the environment, or from `blazium-deploy.yml` through `${NAME}`. No command takes one as an argument, and none is printed.
 - Create a publisher Web API key just for the CLI; it is only used to list/authorize apps.
 - CI uses `BLAZIUM_STEAM_*` / `BLAZIUM_BUTLER_API_KEY`. Do not run `guard setup` on a runner.

@@ -92,8 +92,16 @@ type StoresConfig struct {
 		ClientID     string `yaml:"client_id"`
 		ClientSecret string `yaml:"client_secret"`
 	} `yaml:"epic"`
+	GOG struct {
+		Username       string `yaml:"username"`
+		Password       string `yaml:"password"`
+		BranchPassword string `yaml:"branch_password"`
+	} `yaml:"gog"`
 	Microsoft struct {
-		AppID string `yaml:"app_id"`
+		AppID         string `yaml:"app_id"`
+		IdentityName  string `yaml:"identity_name"`
+		Publisher     string `yaml:"publisher"`
+		PublisherName string `yaml:"publisher_name"`
 	} `yaml:"microsoft_store"`
 	Galaxy struct {
 		ContentID string `yaml:"content_id"`
@@ -244,7 +252,13 @@ func applyEnvDefaults(cfg *Config, names *[]string) {
 	set(&cfg.Stores.Epic.Artifact, "BLAZIUM_EPIC_ARTIFACT_ID")
 	set(&cfg.Stores.Epic.ClientID, "BLAZIUM_EPIC_CLIENT_ID")
 	set(&cfg.Stores.Epic.ClientSecret, "BLAZIUM_EPIC_CLIENT_SECRET")
+	set(&cfg.Stores.GOG.Username, "BLAZIUM_GOG_USERNAME")
+	set(&cfg.Stores.GOG.Password, "BLAZIUM_GOG_PASSWORD")
+	set(&cfg.Stores.GOG.BranchPassword, "BLAZIUM_GOG_BRANCH_PASSWORD")
 	set(&cfg.Stores.Microsoft.AppID, "BLAZIUM_MICROSOFT_STORE_APP_ID")
+	set(&cfg.Stores.Microsoft.IdentityName, "BLAZIUM_MICROSOFT_STORE_IDENTITY_NAME")
+	set(&cfg.Stores.Microsoft.Publisher, "BLAZIUM_MICROSOFT_STORE_PUBLISHER")
+	set(&cfg.Stores.Microsoft.PublisherName, "BLAZIUM_MICROSOFT_STORE_PUBLISHER_NAME")
 	set(&cfg.Stores.Galaxy.ContentID, "BLAZIUM_GALAXY_STORE_CONTENT_ID")
 	set(&cfg.Stores.Galaxy.Account, "BLAZIUM_GALAXY_STORE_ACCOUNT")
 	set(&cfg.Stores.Galaxy.Key, "BLAZIUM_GALAXY_STORE_KEY")
@@ -360,7 +374,17 @@ func (c *Config) Redacted() map[string]any {
 			"client_id":       redactIfSet(c.Stores.Epic.ClientID),
 			"client_secret":   redactIfSet(c.Stores.Epic.ClientSecret),
 		},
-		"microsoft_store": map[string]any{"app_id": c.Stores.Microsoft.AppID},
+		"gog": map[string]any{
+			"username":        redactIfSet(c.Stores.GOG.Username),
+			"password":        redactIfSet(c.Stores.GOG.Password),
+			"branch_password": redactIfSet(c.Stores.GOG.BranchPassword),
+		},
+		"microsoft_store": map[string]any{
+			"app_id":         c.Stores.Microsoft.AppID,
+			"identity_name":  c.Stores.Microsoft.IdentityName,
+			"publisher":      c.Stores.Microsoft.Publisher,
+			"publisher_name": c.Stores.Microsoft.PublisherName,
+		},
 		"galaxy_store": map[string]any{
 			"content_id": c.Stores.Galaxy.ContentID,
 			"account":    redactIfSet(c.Stores.Galaxy.Account),
@@ -424,8 +448,16 @@ var knownEnvNames = []string{
 	"BLAZIUM_EPIC_CLIENT_ID",
 	"BLAZIUM_EPIC_CLIENT_SECRET",
 	"BLAZIUM_EPIC_BUILDPATCHTOOL",
+	"BLAZIUM_GOG_USERNAME",
+	"BLAZIUM_GOG_PASSWORD",
+	"BLAZIUM_GOG_BRANCH_PASSWORD",
+	"BLAZIUM_GOG_PIPELINE_BUILDER",
 	"BLAZIUM_MICROSOFT_STORE_APP_ID",
+	"BLAZIUM_MICROSOFT_STORE_IDENTITY_NAME",
+	"BLAZIUM_MICROSOFT_STORE_PUBLISHER",
+	"BLAZIUM_MICROSOFT_STORE_PUBLISHER_NAME",
 	"BLAZIUM_MSSTORE_CLI",
+	"BLAZIUM_MAKEAPPX",
 	"BLAZIUM_GALAXY_STORE_CONTENT_ID",
 	"BLAZIUM_GALAXY_STORE_ACCOUNT",
 	"BLAZIUM_GALAXY_STORE_KEY",
