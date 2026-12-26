@@ -38,6 +38,8 @@ func TestStoreSettings(t *testing.T) {
 	env("BLAZIUM_GALAXY_STORE_KEY", func(c *Config) *string { return &c.Stores.Galaxy.Key })
 	env("BLAZIUM_APPGALLERY_SERVICE_ACCOUNT", func(c *Config) *string { return &c.Stores.AppGallery.ServiceAccount })
 	env("BLAZIUM_EPIC_CLIENT_SECRET", func(c *Config) *string { return &c.Stores.Epic.ClientSecret })
+	env("BLAZIUM_GOG_PASSWORD", func(c *Config) *string { return &c.Stores.GOG.Password })
+	env("BLAZIUM_GOG_BRANCH_PASSWORD", func(c *Config) *string { return &c.Stores.GOG.BranchPassword })
 	env("BLAZIUM_AMAZON_CLIENT_SECRET", func(c *Config) *string { return &c.Stores.Amazon.ClientSecret })
 	env("BLAZIUM_NEXUS_API_KEY", func(c *Config) *string { return &c.Stores.Nexus.Key })
 	for name, got := range secrets {

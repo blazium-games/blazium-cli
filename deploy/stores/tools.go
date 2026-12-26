@@ -38,16 +38,18 @@ type ToolResult struct {
 }
 
 // run starts a tool. Its messages go to progress, and secrets are taken out of both streams.
-func run(ctx context.Context, progress io.Writer, env []string, secret string, command []string) (string, error) {
+func run(ctx context.Context, progress io.Writer, env, secrets, command []string) (string, error) {
 	path, err := exec.LookPath(command[0])
 	if err != nil {
 		return "", fmt.Errorf("not_ready: %s was not found", command[0])
 	}
 	hide := func(text string) string {
-		if secret == "" {
-			return text
+		for _, secret := range secrets {
+			if secret != "" {
+				text = strings.ReplaceAll(text, secret, "(hidden)")
+			}
 		}
-		return strings.ReplaceAll(text, secret, "(hidden)")
+		return text
 	}
 	cmd := exec.CommandContext(ctx, path, command[1:]...)
 	cmd.Env = append(os.Environ(), env...)
@@ -112,7 +114,7 @@ func Poki(ctx context.Context, in PokiInput) (*ToolResult, error) {
 	if in.DryRun {
 		return res, nil
 	}
-	out, err := run(ctx, in.Progress, []string{"npm_config_ignore_scripts=true"}, "", command)
+	out, err := run(ctx, in.Progress, []string{"npm_config_ignore_scripts=true"}, nil, command)
 	if err != nil {
 		return nil, fmt.Errorf("%w. Sign in once with: npx %s auth login", err, PokiCLI)
 	}
@@ -177,7 +179,7 @@ func Meta(ctx context.Context, in MetaInput) (*ToolResult, error) {
 	}
 	real := slices.Clone(command)
 	real[5] = in.Secret
-	out, err := run(ctx, in.Progress, nil, in.Secret, real)
+	out, err := run(ctx, in.Progress, nil, []string{in.Secret}, real)
 	if err != nil {
 		return nil, err
 	}
@@ -268,7 +270,7 @@ func Microsoft(ctx context.Context, in MicrosoftInput) (*ToolResult, error) {
 	}
 	// The tool compares the ending exactly.
 	if info, err := os.Stat(in.Package); err != nil || info.IsDir() || !slices.Contains([]string{".msix", ".msixbundle", ".msixupload"}, filepath.Ext(in.Package)) {
-		return nil, fmt.Errorf("validation: %s is not an .msix, .msixbundle or .msixupload file. An .exe has to be packed as MSIX first", in.Package)
+		return nil, fmt.Errorf("validation: %s is not an .msix, .msixbundle or .msixupload file. Pack a Windows export first with: deploy microsoft-store pack", in.Package)
 	}
 	if strings.HasPrefix(in.Flight, "-") {
 		return nil, fmt.Errorf("validation: --flight must be the id of a package flight")
@@ -298,7 +300,7 @@ func Microsoft(ctx context.Context, in MicrosoftInput) (*ToolResult, error) {
 	if in.DryRun {
 		return res, nil
 	}
-	out, err := run(ctx, in.Progress, nil, "", command)
+	out, err := run(ctx, in.Progress, nil, nil, command)
 	if err != nil {
 		return nil, fmt.Errorf("%w. Sign in once with: msstore reconfigure", err)
 	}

@@ -76,7 +76,7 @@ func Epic(ctx context.Context, in EpicInput) (*ToolResult, error) {
 	}
 	defer os.RemoveAll(cloud)
 	real := append(append([]string{}, command...), "-CloudDir="+filepath.ToSlash(cloud))
-	if _, err := run(ctx, in.Progress, []string{epicSecretEnv + "=" + in.Secret}, in.Secret, real); err != nil {
+	if _, err := run(ctx, in.Progress, []string{epicSecretEnv + "=" + in.Secret}, []string{in.Secret}, real); err != nil {
 		return nil, err
 	}
 	res.Answer = "Uploaded. Attach the build to the artifact in the Developer Portal, under Artifacts and Binaries."
