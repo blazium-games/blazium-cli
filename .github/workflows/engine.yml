@@ -11,7 +11,7 @@ jobs:
       - run: |
           T=a/lib-yes/apple_embedded_xcode
           for x in "yes ios-arm64_x86_64-simulator" "no ios-arm64"; do set -- $x; for l in libgodot libgodot_camera; do f=$(ls a/lib-$1/$l.ios.*.a) && mv $f $T/$l.ios.release.xcframework/$2/$l.a; done; done
-          rm -rf $T/libgodot.visionos*; (cd $T && zip -qry /tmp/ios.zip .); ls -la /tmp/ios.zip
+          rm -rf $T/libgodot*visionos*; (cd $T && zip -qry /tmp/ios.zip .); ls -la /tmp/ios.zip
           chmod +x a/editor/editor; mkdir -p game/out; a/editor/editor --headless --path game --import 2>&1 | tail -5
           a/editor/editor --headless --path game --export-release ios $PWD/game/out/IosCrash.xcodeproj 2>&1 | tail -20; ls -la game/out; cat game/out/PrivacyInfo.xcprivacy game/out/*/PrivacyInfo.xcprivacy 2>/dev/null
           tar -czf project.tgz -C game/out .
