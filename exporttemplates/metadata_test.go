@@ -296,3 +296,19 @@ var errHTTP404 = &httpStatusError{status: "404 Not Found"}
 type httpStatusError struct{ status string }
 
 func (e *httpStatusError) Error() string { return "failed to download file: HTTP " + e.status }
+
+// The names and the order of the list on the CDN.
+func TestSelectRuntimeTakesThePackedLinuxTemplate(t *testing.T) {
+	var all []Entry
+	for _, variant := range []string{"debug", "release"} {
+		for _, name := range []string{"x86_32.mono", "x86_32", "x86_64.mono", "x86_64"} {
+			all = append(all, Entry{Filename: "linux_" + variant + "." + name + ".zip", Platform: "linux"})
+		}
+	}
+	for _, variant := range []Variant{VariantDebug, VariantRelease} {
+		got := SelectRuntime(all, variant)
+		if want := "linux_" + variant.String() + ".x86_64.zip"; len(got) != 1 || got[0].Filename != want {
+			t.Fatalf("%s: got %+v, want %s", variant, got, want)
+		}
+	}
+}
