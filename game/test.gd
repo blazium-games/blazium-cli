@@ -28,7 +28,7 @@ func _process(_d: float) -> void:
 	count += 1
 	last = now
 	if count % 8 == 0:
-		var length := FileAccess.get_size(path)
+		var length := FileAccess.get_size(path) * 100000 + FileAccess.get_modified_time(path) % 100000
 		if size != -2 and length != size:
 			writes.push_back(now - start)
 		size = length
@@ -48,7 +48,7 @@ func _result() -> void:
 	for w in writes:
 		hit.push_back(_near(w)); rest.push_back(_near(w + 5000000))
 	var sorted := took.duplicate(); sorted.sort()
-	print("RES frames=%d median=%.3f p99.9=%.3f max=%.3f size=%d" % [count, sorted[count / 2] / 1000.0, sorted[int(count * 0.999)] / 1000.0, sorted[-1] / 1000.0, size])
+	print("RES frames=%d median=%.3f p99.9=%.3f max=%.3f size=%d" % [count, sorted[count / 2] / 1000.0, sorted[int(count * 0.999)] / 1000.0, sorted[-1] / 1000.0, FileAccess.get_size(path)])
 	for pair in [["write", hit], ["other", rest]]:
 		var v: Array = pair[1]; v.sort()
 		if v: print("RES %s n=%d median=%.3f p90=%.3f max=%.3f" % [pair[0], v.size(), v[v.size() / 2], v[int(v.size() * 0.9)], v[-1]])
