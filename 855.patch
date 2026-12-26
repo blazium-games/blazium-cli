@@ -1,0 +1,391 @@
+diff --git a/SConstruct b/SConstruct
+index 6ccacd4..3182f41 100644
+--- a/SConstruct
++++ b/SConstruct
+@@ -682,7 +682,7 @@ editor_build_id = _first_nonempty(
+     env.get("editor_build_id", ""),
+ )
+ 
+-_crash_reporter_platforms = ("windows", "linuxbsd", "macos")
++_crash_reporter_platforms = ("windows", "linuxbsd", "macos", "ios")
+ 
+ if env.editor_build:
+     if env.get("crash_reporter"):
+@@ -720,7 +720,7 @@ elif env.get("crash_reporter"):
+         env.Append(CPPDEFINES=["CRASH_REPORTER_ENABLED"])
+     elif env["platform"] not in _crash_reporter_platforms:
+         print_warning(
+-            f"crash_reporter=yes is ignored on {env['platform']}; crash reporter is Windows/Linux/macOS/Android only."
++            f"crash_reporter=yes is ignored on {env['platform']}; crash reporter is Windows/Linux/macOS/iOS/Android only."
+         )
+     else:
+         env.Append(CPPDEFINES=["CRASH_REPORTER_ENABLED", "USE_BREAKPAD"])
+diff --git a/doc/classes/ProjectSettings.xml b/doc/classes/ProjectSettings.xml
+index 48ae04e..c846267 100644
+--- a/doc/classes/ProjectSettings.xml
++++ b/doc/classes/ProjectSettings.xml
+@@ -548,7 +548,7 @@
+ 			If [code]true[/code], dump and sidecar files are removed after an HTTP 2xx upload.
+ 		</member>
+ 		<member name="application/crash_reporter/detect_hangs" type="bool" setter="" getter="" default="false">
+-			Saves a local freeze report when a frame stalls for five seconds. Requires [member application/crash_reporter/require_user_consent]. Not available on macOS yet.
++			Saves a local freeze report when a frame stalls for five seconds. Requires [member application/crash_reporter/require_user_consent]. Not available on macOS yet. On iOS, ask the player with [method CrashReporter.get_freeze_reports], and time in the background does not count.
+ 		</member>
+ 		<member name="application/crash_reporter/enabled" type="bool" setter="" getter="" default="false">
+ 			Master switch after a template is compiled with [code]crash_reporter=yes[/code]. When [code]false[/code], dumps may still be written but spawn and upload are skipped.
+@@ -611,7 +611,7 @@
+ 			Number of in-engine upload retries after the first attempt.
+ 		</member>
+ 		<member name="application/crash_reporter/spawn_on_crash" type="bool" setter="" getter="" default="true">
+-			On Windows, spawn the sidecar immediately after a dump. Ignored on Linux and macOS (unsafe while a crash is handled).
++			On Windows, spawn the sidecar immediately after a dump. Ignored on Linux, macOS and iOS (unsafe while a crash is handled).
+ 		</member>
+ 		<member name="application/crash_reporter/spawn_on_next_launch" type="bool" setter="" getter="" default="true">
+ 			If [code]true[/code], a start of the game opens the reporter program when a crash or freeze is waiting that the player has not seen there yet. Script errors alone do not open it. They are in its list when it opens for another reason, or after [method CrashReporter.launch_reporter]. This applies to the upload modes Sidecar and Both.
+@@ -623,7 +623,7 @@
+ 			HTTP timeout in seconds for in-engine and sidecar uploads.
+ 		</member>
+ 		<member name="application/crash_reporter/upload_mode" type="int" setter="" getter="" default="0">
+-			[code]0[/code] Disabled, [code]1[/code] InEngine, [code]2[/code] Sidecar, [code]3[/code] Both. In-engine upload is compiled out of the editor. With Both, the reporter program handles the reports that are pending at startup. The engine sends them itself only when that program was not started. There is no reporter program for macOS yet, so use InEngine or Both there.
++			[code]0[/code] Disabled, [code]1[/code] InEngine, [code]2[/code] Sidecar, [code]3[/code] Both. In-engine upload is compiled out of the editor. With Both, the reporter program handles the reports that are pending at startup. The engine sends them itself only when that program was not started. There is no reporter program for macOS yet, and an app on iOS cannot start one, so use InEngine or Both there.
+ 		</member>
+ 		<member name="application/crash_reporter/upload_on_startup" type="bool" setter="" getter="" default="true">
+ 			If [code]true[/code] and consent is not required, queue pending crash uploads on a worker thread after the first frame.
+diff --git a/drivers/apple_embedded/godot_view_apple_embedded.mm b/drivers/apple_embedded/godot_view_apple_embedded.mm
+index 3b3768b..160da00 100644
+--- a/drivers/apple_embedded/godot_view_apple_embedded.mm
++++ b/drivers/apple_embedded/godot_view_apple_embedded.mm
+@@ -37,6 +37,12 @@
+ #import "drivers/apple_embedded/display_server_apple_embedded.h"
+ #import "drivers/apple_embedded/godot_view_renderer.h"
+ 
++#include "modules/modules_enabled.gen.h" // For crash_reporter.
++
++#ifdef MODULE_CRASH_REPORTER_ENABLED
++#include "modules/crash_reporter/crash_reporter.h"
++#endif
++
+ #import <CoreMotion/CoreMotion.h>
+ 
+ static const int max_touches = 32;
+@@ -193,6 +199,12 @@ static const float earth_gravity = 9.80665;
+ 
+ 	self.isActive = NO;
+ 
++#ifdef MODULE_CRASH_REPORTER_ENABLED
++	if (CrashReporter::get_singleton()) {
++		CrashReporter::get_singleton()->pause_freeze_check();
++	}
++#endif
++
+ 	print_verbose("Stop rendering");
+ 
+ 	if (self.useCADisplayLink) {
+diff --git a/editor/export/editor_export_platform_apple_embedded.cpp b/editor/export/editor_export_platform_apple_embedded.cpp
+index c41f9fa..8928f6c 100644
+--- a/editor/export/editor_export_platform_apple_embedded.cpp
++++ b/editor/export/editor_export_platform_apple_embedded.cpp
+@@ -664,6 +664,12 @@ String EditorExportPlatformAppleEmbedded::_process_config_file_line(const Ref<Ed
+ 				!bool(ProjectSettings::get_singleton()->get_setting("application/analytics/school_project", false));
+ 		const bool analytics_install_health = analytics_enabled &&
+ 				bool(ProjectSettings::get_singleton()->get_setting("application/analytics/install_health", false));
++		const bool crash_reporter_enabled = ProjectSettings::get_singleton() &&
++				bool(ProjectSettings::get_singleton()->get_setting("application/crash_reporter/enabled", false));
++		// Reports then hold the frame rate, or are about a freeze.
++		const bool crash_reporter_performance = crash_reporter_enabled &&
++				(bool(ProjectSettings::get_singleton()->get_setting("application/crash_reporter/capture_context", false)) ||
++						bool(ProjectSettings::get_singleton()->get_setting("application/crash_reporter/detect_hangs", false)));
+ 		bool section_opened = false;
+ 		for (uint64_t j = 0; j < std_size(data_collect_type_info); ++j) {
+ 			bool data_collected = p_preset->get(vformat("privacy/collected_data/%s/collected", data_collect_type_info[j].prop_name));
+@@ -689,6 +695,15 @@ String EditorExportPlatformAppleEmbedded::_process_config_file_line(const Ref<Ed
+ 					purposes = (1 << 0) | (1 << 1); // Analytics + App Functionality
+ 				}
+ 			}
++			if (!data_collected && crash_reporter_enabled) {
++				const String prop = data_collect_type_info[j].prop_name;
++				if (prop == "crash_data" || (crash_reporter_performance && prop == "performance_data")) {
++					data_collected = true;
++					linked = false;
++					tracking = false;
++					purposes = (1 << 1); // NSPrivacyCollectedDataTypePurposeAppFunctionality
++				}
++			}
+ 			if (data_collected) {
+ 				if (!section_opened) {
+ 					section_opened = true;
+diff --git a/modules/crash_reporter/SCsub b/modules/crash_reporter/SCsub
+index 543f9c0..7e05636 100644
+--- a/modules/crash_reporter/SCsub
++++ b/modules/crash_reporter/SCsub
+@@ -78,6 +78,25 @@ if use_breakpad:
+             "src/common/mac/macho_walker.cc",
+             "src/common/mac/string_utilities.cc",
+         ]
++    elif env["platform"] == "ios":
++        # The handler uses this for memory that only Breakpad's own iOS wrapper sets up.
++        env_bp.Append(CPPDEFINES=[("USE_PROTECTED_ALLOCATIONS", 0)])
++        thirdparty_sources = [
++            "src/common/convert_UTF.cc",
++            "src/common/md5.cc",
++            "src/common/string_conversion.cc",
++            "src/client/minidump_file_writer.cc",
++            "src/client/mac/handler/breakpad_nlist_64.cc",
++            "src/client/mac/handler/dynamic_images.cc",
++            "src/client/mac/handler/exception_handler.cc",
++            "src/client/mac/handler/minidump_generator.cc",
++            "src/common/mac/arch_utilities.cc",
++            "src/common/mac/file_id.cc",
++            "src/common/mac/macho_id.cc",
++            "src/common/mac/macho_utilities.cc",
++            "src/common/mac/macho_walker.cc",
++            "src/common/mac/string_utilities.cc",
++        ]
+     else:
+         thirdparty_sources = [
+             "src/common/convert_UTF.cc",
+diff --git a/modules/crash_reporter/breakpad_linuxbsd_windows.cpp b/modules/crash_reporter/breakpad_linuxbsd_windows.cpp
+index 4e7ce22..59f03f5 100644
+--- a/modules/crash_reporter/breakpad_linuxbsd_windows.cpp
++++ b/modules/crash_reporter/breakpad_linuxbsd_windows.cpp
+@@ -42,7 +42,7 @@
+ #include "client/windows/handler/exception_handler.h"
+ 
+ #include <windows.h>
+-#elif defined(MACOS_ENABLED)
++#elif defined(MACOS_ENABLED) || defined(IOS_ENABLED)
+ #include "client/mac/handler/exception_handler.h"
+ 
+ #include <fcntl.h>
+@@ -500,7 +500,7 @@ static bool _win_dump_callback(const wchar_t *dump_path, const wchar_t *minidump
+ 	_spawn_reporter_win(g_last_dump);
+ 	return succeeded;
+ }
+-#elif defined(MACOS_ENABLED)
++#elif defined(MACOS_ENABLED) || defined(IOS_ENABLED)
+ // After a crash all other threads are stopped here, except after abort(). One of
+ // them may hold the lock of stderr, so write the message directly.
+ static bool _mac_dump_callback(const char *p_dir, const char *p_id, void *p_context, bool p_succeeded) {
+@@ -581,7 +581,7 @@ void initialize_breakpad(bool p_register_handlers) {
+ 	MultiByteToWideChar(CP_UTF8, 0, g_dump_dir, -1, wpath, 1024);
+ 	const int handler_types = p_register_handlers ? google_breakpad::ExceptionHandler::HANDLER_EXCEPTION : google_breakpad::ExceptionHandler::HANDLER_NONE;
+ 	g_handler = new google_breakpad::ExceptionHandler(std::wstring(wpath), p_register_handlers ? _win_crash_filter : nullptr, _win_dump_callback, nullptr, handler_types);
+-#elif defined(MACOS_ENABLED)
++#elif defined(MACOS_ENABLED) || defined(IOS_ENABLED)
+ 	g_handler = new google_breakpad::ExceptionHandler(g_dump_dir, nullptr, _mac_dump_callback, nullptr, p_register_handlers, nullptr);
+ #else
+ 	google_breakpad::MinidumpDescriptor descriptor(g_dump_dir);
+@@ -606,7 +606,7 @@ void breakpad_set_dump_path(const char *p_utf8_path) {
+ 	wchar_t wpath[1024];
+ 	MultiByteToWideChar(CP_UTF8, 0, p_utf8_path, -1, wpath, 1024);
+ 	g_handler->set_dump_path(std::wstring(wpath));
+-#elif defined(MACOS_ENABLED)
++#elif defined(MACOS_ENABLED) || defined(IOS_ENABLED)
+ 	g_handler->set_dump_path(p_utf8_path);
+ #else
+ 	g_handler->set_minidump_descriptor(google_breakpad::MinidumpDescriptor(p_utf8_path));
+@@ -637,7 +637,7 @@ void breakpad_cache_spawn(const char *p_reporter_utf8, const char *p_game_utf8,
+ 	g_spawn_on_crash = p_spawn_on_crash;
+ }
+ 
+-#if !defined(WINDOWS_ENABLED) && !defined(MACOS_ENABLED)
++#if !defined(WINDOWS_ENABLED) && !defined(MACOS_ENABLED) && !defined(IOS_ENABLED)
+ void breakpad_handle_signal(int p_sig, siginfo_t *p_info, void *p_context) {
+ 	if (g_handler) {
+ 		g_handler->HandleSignal(p_sig, p_info, p_context);
+@@ -671,7 +671,7 @@ void breakpad_watchdog_enable(bool p_enable) {
+ 	if (MultiByteToWideChar(CP_UTF8, 0, g_dump_dir, -1, path, 1024)) {
+ 		g_watchdog_handler = new google_breakpad::ExceptionHandler(std::wstring(path), nullptr, _win_dump_callback, &g_watchdog_handler, google_breakpad::ExceptionHandler::HANDLER_NONE);
+ 	}
+-#elif defined(MACOS_ENABLED)
++#elif defined(MACOS_ENABLED) || defined(IOS_ENABLED)
+ 	g_watchdog_handler = new google_breakpad::ExceptionHandler(g_dump_dir, nullptr, _mac_dump_callback, &g_watchdog_handler, false, nullptr);
+ #else
+ 	google_breakpad::MinidumpDescriptor descriptor(g_dump_dir);
+@@ -681,7 +681,7 @@ void breakpad_watchdog_enable(bool p_enable) {
+ 
+ void breakpad_write_hang() {
+ 	if (g_watchdog_handler && !g_crashed.load()) {
+-#ifdef MACOS_ENABLED
++#if defined(MACOS_ENABLED) || defined(IOS_ENABLED)
+ 		g_watchdog_handler->WriteMinidump(true); // Names the thread that asked, as on Linux.
+ #else
+ 		g_watchdog_handler->WriteMinidump();
+@@ -700,7 +700,7 @@ void breakpad_write_minidump() {
+ 		google_breakpad::ExceptionHandler manual(std::wstring(path), nullptr, _win_dump_callback, &g_manual_context, google_breakpad::ExceptionHandler::HANDLER_NONE);
+ 		manual.WriteMinidump();
+ 	}
+-#elif defined(MACOS_ENABLED)
++#elif defined(MACOS_ENABLED) || defined(IOS_ENABLED)
+ 	google_breakpad::ExceptionHandler manual(g_dump_dir, nullptr, _mac_dump_callback, &g_manual_context, false, nullptr);
+ 	manual.WriteMinidump(true);
+ #else
+diff --git a/modules/crash_reporter/config.py b/modules/crash_reporter/config.py
+index 4d51cd1..7e9adc7 100644
+--- a/modules/crash_reporter/config.py
++++ b/modules/crash_reporter/config.py
+@@ -1,10 +1,10 @@
+ def can_build(env, platform):
+-    # Breakpad client is Windows/Linux/macOS only. Android templates use the system's
++    # Breakpad client is Windows/Linux/macOS/iOS only. Android templates use the system's
+     # record of past exits instead. Never build this module for web (editor or
+-    # templates), the Android editor, iOS, or other platforms.
++    # templates), the Android editor, or other platforms.
+     if platform == "android":
+         return not env.editor_build and bool(env.get("crash_reporter", False))
+-    if platform not in ("windows", "linuxbsd", "macos"):
++    if platform not in ("windows", "linuxbsd", "macos", "ios"):
+         return False
+     if env.editor_build:
+         return True  # settings UI + console sink; Breakpad only if editor_crash_reporter=yes
+diff --git a/modules/crash_reporter/crash_reporter.cpp b/modules/crash_reporter/crash_reporter.cpp
+index dca7c70..557eec1 100644
+--- a/modules/crash_reporter/crash_reporter.cpp
++++ b/modules/crash_reporter/crash_reporter.cpp
+@@ -78,6 +78,10 @@
+ #include <android/api-level.h>
+ #endif
+ 
++#ifdef IOS_ENABLED
++#include <CoreFoundation/CoreFoundation.h>
++#endif
++
+ // Where a report can carry what the game was doing.
+ #if defined(USE_BREAKPAD) || defined(ANDROID_ENABLED)
+ #define CRASH_CONTEXT_ENABLED
+@@ -85,6 +89,19 @@
+ 
+ CrashReporter *CrashReporter::singleton = nullptr;
+ 
++#ifdef IOS_ENABLED
++// The user folder is part of the device backup. A memory dump must not leave the
++// device that way, or come back on another one.
++static void _exclude_from_backup(const String &p_dir) {
++	const CharString path = p_dir.utf8();
++	CFURLRef url = CFURLCreateFromFileSystemRepresentation(kCFAllocatorDefault, reinterpret_cast<const UInt8 *>(path.get_data()), path.length(), true);
++	if (url) {
++		CFURLSetResourcePropertyForKey(url, kCFURLIsExcludedFromBackupKey, kCFBooleanTrue, nullptr);
++		CFRelease(url);
++	}
++}
++#endif
++
+ CrashReporter *CrashReporter::get_singleton() {
+ 	return singleton;
+ }
+@@ -402,12 +419,15 @@ void CrashReporter::_sync_breakpad_handler() {
+ 		if (da.is_valid()) {
+ 			da->make_dir_recursive(get_crash_directory());
+ 		}
++#ifdef IOS_ENABLED
++		_exclude_from_backup(get_crash_directory());
++#endif
+ 		_cache_breakpad_identity();
+ 		breakpad_set_dump_path(get_crash_directory().utf8().get_data());
+ #if defined(WINDOWS_ENABLED) && defined(_MSC_VER) && !defined(TOOLS_ENABLED)
+ 		// The exception handler around main cannot see unhandled exceptions on other threads.
+ 		initialize_breakpad(true);
+-#elif defined(MACOS_ENABLED)
++#elif defined(MACOS_ENABLED) || defined(IOS_ENABLED)
+ 		// Mach exceptions arrive before signals, so the engine's own signal
+ 		// handler still prints its trace afterwards.
+ 		initialize_breakpad(true);
+@@ -591,7 +611,9 @@ String CrashReporter::_resolve_reporter_path() const {
+ }
+ 
+ String CrashReporter::_compute_reporter_path() const {
+-#ifdef TOOLS_ENABLED
++#ifdef IOS_ENABLED
++	return String(); // An app cannot start another program.
++#elif defined(TOOLS_ENABLED)
+ 	const String window_env = "BLAZIUM_CRASH_REPORTER_WINDOW";
+ 	String path = AppIdentity::cmdline_flag_value("crash-reporter");
+ 	if (path.is_empty()) {
+@@ -1383,6 +1405,10 @@ void CrashReporter::_sample_context(uint64_t p_now) {
+ #endif
+ }
+ 
++void CrashReporter::pause_freeze_check() {
++	last_frame_ms.set(0);
++}
++
+ void CrashReporter::process_frame() {
+ 	if (watch_stop.is_set()) {
+ 		return;
+@@ -1521,10 +1547,13 @@ void CrashReporter::report_user_data_dir_ready() {
+ 	TelemetryConsent::reload();
+ 	_begin_context();
+ 	user_data_ready = true;
++#ifdef IOS_ENABLED
++	freeze_frames = 2;
++#endif
+ 	_startup_actions();
+ }
+ 
+-// Freezes that wait for the player's answer. On desktop the reporter program asks.
++// Freezes on Android and iOS that wait for the player's answer. On desktop the reporter program asks.
+ TypedArray<Dictionary> CrashReporter::get_freeze_reports() const {
+ 	TypedArray<Dictionary> freezes;
+ 	if (!is_enabled() || !is_crashes_allowed()) {
+@@ -1535,7 +1564,12 @@ TypedArray<Dictionary> CrashReporter::get_freeze_reports() const {
+ 		const Dictionary row = pending[i];
+ 		const Dictionary meta = row.get("metadata", Dictionary());
+ 		const Dictionary details = meta.get("metadata", Dictionary());
+-		if (String(row["id"]).begins_with("exit-") && String(details.get("kind", String())) == "hang" && String(row["state"]) != "refused") {
++#ifdef IOS_ENABLED
++		const bool ask = !String(row["id"]).begins_with("script-"); // There is no reporter program that asks.
++#else
++		const bool ask = String(row["id"]).begins_with("exit-");
++#endif
++		if (ask && String(details.get("kind", String())) == "hang" && String(row["state"]) != "refused") {
+ 			freezes.push_back(row);
+ 		}
+ 	}
+diff --git a/modules/crash_reporter/crash_reporter.h b/modules/crash_reporter/crash_reporter.h
+index 60a4ce5..ed359e6 100644
+--- a/modules/crash_reporter/crash_reporter.h
++++ b/modules/crash_reporter/crash_reporter.h
+@@ -157,6 +157,8 @@ public:
+ 	void set_log_path(const String &p_path);
+ 	void set_session_id(const String &p_session);
+ 	void process_frame();
++	// The system stops the frames of a healthy game, for example in the background.
++	void pause_freeze_check(); // The next frame starts it again.
+ 	void shutdown();
+ 	void add_breadcrumb(const String &p_message);
+ 	void set_preview_consent(bool p_accepted);
+diff --git a/modules/crash_reporter/doc_classes/CrashReporter.xml b/modules/crash_reporter/doc_classes/CrashReporter.xml
+index 23fabfe..202105c 100644
+--- a/modules/crash_reporter/doc_classes/CrashReporter.xml
++++ b/modules/crash_reporter/doc_classes/CrashReporter.xml
+@@ -97,7 +97,7 @@
+ 		<method name="get_freeze_reports" qualifiers="const">
+ 			<return type="Dictionary[]" />
+ 			<description>
+-				Returns the freezes on Android that wait for the player's answer, in the form of [method get_pending_reports]. They are never sent by themselves. Ask the player, then call [method upload_report] or [method discard_report]. See [member ProjectSettings.application/crash_reporter/android_exit_record].
++				Returns the freezes on Android and iOS that wait for the player's answer, in the form of [method get_pending_reports]. They are never sent by themselves. Ask the player, then call [method upload_report] or [method discard_report]. See [member ProjectSettings.application/crash_reporter/android_exit_record] and, for iOS, [member ProjectSettings.application/crash_reporter/detect_hangs].
+ 				[codeblock]
+ 				func _ready():
+ 				    var freezes := CrashReporter.get_freeze_reports()
+diff --git a/platform/ios/doc_classes/EditorExportPlatformIOS.xml b/platform/ios/doc_classes/EditorExportPlatformIOS.xml
+index 4e315ee..ab44a0c 100644
+--- a/platform/ios/doc_classes/EditorExportPlatformIOS.xml
++++ b/platform/ios/doc_classes/EditorExportPlatformIOS.xml
+@@ -342,7 +342,7 @@
+ 			Indicates whether your app uses contacts for tracking.
+ 		</member>
+ 		<member name="privacy/collected_data/crash_data/collected" type="bool" setter="" getter="">
+-			Indicates whether your app collects crash data.
++			Indicates whether your app collects crash data. If this is off and [member ProjectSettings.application/crash_reporter/enabled] is on, the export declares crash data as not linked to the player, not used for tracking, and collected for app functionality.
+ 		</member>
+ 		<member name="privacy/collected_data/crash_data/collection_purposes" type="int" setter="" getter="">
+ 			The reasons your app collects crash data. See [url=https://developer.apple.com/documentation/bundleresources/privacy_manifest_files/describing_data_use_in_privacy_manifests]Describing data use in privacy manifests[/url].
+@@ -582,7 +582,7 @@
+ 			Indicates whether your app uses payment information for tracking.
+ 		</member>
+ 		<member name="privacy/collected_data/performance_data/collected" type="bool" setter="" getter="">
+-			Indicates whether your app collects performance data.
++			Indicates whether your app collects performance data. If this is off and the crash reporter records context or freezes, the export declares it in the same way as crash data.
+ 		</member>
+ 		<member name="privacy/collected_data/performance_data/collection_purposes" type="int" setter="" getter="">
+ 			The reasons your app collects performance data. See [url=https://developer.apple.com/documentation/bundleresources/privacy_manifest_files/describing_data_use_in_privacy_manifests]Describing data use in privacy manifests[/url].

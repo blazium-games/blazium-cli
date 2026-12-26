@@ -1,0 +1,73 @@
+name: ios crash
+on: push
+permissions: {contents: read}
+jobs:
+  editor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          git clone -q --filter=blob:none --no-checkout https://github.com/blazium-games/blazium e && cd e
+          git fetch -q --depth 1 origin 2fe76f5c49db914f4886d779064d1045dcc8ff6d && git checkout -q FETCH_HEAD && git submodule update -q --init --recursive --depth 1
+          git apply --whitespace=nowarn ../853-854.patch && git apply --whitespace=nowarn ../855.patch
+          pip3 install --break-system-packages scons
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -yq pkg-config libx11-dev libxcursor-dev libxinerama-dev libgl1-mesa-dev libglu1-mesa-dev libasound2-dev libpulse-dev libudev-dev libxi-dev libxrandr-dev libwayland-dev > /dev/null
+          cd e; scons platform=linuxbsd target=editor accesskit=no debug_symbols=no -j4 2>&1 | grep -v "^Compiling\|^\[" | tail -40; ls -la bin
+          E=$(ls bin/blazium.linuxbsd.editor.x86_64 bin/*editor* | head -1); cp $E ../editor; ./bin/$(basename $E) --headless --doctool --gdextension-docs 2>/dev/null | tail -2; git status --short | head
+      - uses: actions/upload-artifact@v4
+        with: {name: editor, path: editor, retention-days: 2}
+  lib:
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - {simulator: "yes", warn: ""}
+          - {simulator: "no", warn: ""}
+    runs-on: macos-26
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          git clone -q --filter=blob:none --no-checkout https://github.com/blazium-games/blazium e && cd e
+          git fetch -q --depth 1 origin 2fe76f5c49db914f4886d779064d1045dcc8ff6d && git checkout -q FETCH_HEAD && git submodule update -q --init --recursive --depth 1
+          git apply --whitespace=nowarn ../853-854.patch && git apply --whitespace=nowarn ../855.patch
+          pip3 install --break-system-packages scons
+          scons platform=ios target=template_release arch=arm64 simulator=${{ matrix.simulator }} crash_reporter=yes debug_symbols=yes vulkan=no accesskit=no module_text_server_fb_enabled=yes warnings=extra werror=yes -j4 2>&1 | grep -v "^Compiling\|^\[" | tail -60; ls -la bin
+          ls bin/libgodot*.a; mkdir ../o; cp bin/libgodot*.a ../o/; cp -r misc/dist/apple_embedded_xcode ../o/
+      - uses: actions/upload-artifact@v4
+        with: {name: "lib-${{ matrix.simulator }}", path: o, retention-days: 2}
+  pack:
+    needs: [editor, lib]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {path: a}
+      - run: |
+          T=a/lib-yes/apple_embedded_xcode; cp a/lib-yes/libgodot*.a $T/libgodot.ios.release.xcframework/ios-arm64_x86_64-simulator/libgodot.a
+          cp a/lib-no/libgodot*.a $T/libgodot.ios.release.xcframework/ios-arm64/libgodot.a || true
+          rm -rf $T/libgodot.visionos*; (cd $T && zip -qry /tmp/ios.zip .); ls -la /tmp/ios.zip
+          chmod +x a/editor/editor; mkdir -p game/out; a/editor/editor --headless --path game --import 2>&1 | tail -5
+          a/editor/editor --headless --path game --export-release ios $PWD/game/out/IosCrash.xcodeproj 2>&1 | tail -20; ls -la game/out; cat game/out/PrivacyInfo.xcprivacy game/out/*/PrivacyInfo.xcprivacy 2>/dev/null
+          tar -czf project.tgz -C game/out .
+      - uses: actions/upload-artifact@v4
+        with: {name: project, path: project.tgz, retention-days: 2}
+  play:
+    needs: pack
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: project}
+      - run: |
+          mkdir p; tar -xzf project.tgz -C p
+          xcodebuild -project p/IosCrash.xcodeproj -scheme IosCrash -configuration Release -sdk iphonesimulator -arch arm64 -derivedDataPath dd CODE_SIGNING_ALLOWED=NO DEBUG_INFORMATION_FORMAT=dwarf-with-dsym build 2>&1 | tail -30
+          bash t/play.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: dumps, path: keep, retention-days: 2}
