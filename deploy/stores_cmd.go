@@ -18,9 +18,9 @@ func storeSettings(path string) (*config.Config, error) {
 }
 
 func storeCommands(opts Options, configPath *string) []*cobra.Command {
-	group := func(use, short string, sub *cobra.Command) *cobra.Command {
+	group := func(use, short string, sub ...*cobra.Command) *cobra.Command {
 		cmd := &cobra.Command{Use: use, Short: short}
-		cmd.AddCommand(sub)
+		cmd.AddCommand(sub...)
 		return cmd
 	}
 
@@ -148,7 +148,8 @@ func storeCommands(opts Options, configPath *string) []*cobra.Command {
 		group("sidequest", "SideQuest listing updates", questCmd),
 		group("app-store", "App Store and Mac App Store uploads through the App Store Connect API", appStoreCommand(opts, configPath)),
 		group("epic", "Epic Games Store uploads", epicCommand(opts, configPath)),
-		group("microsoft-store", "Microsoft Store uploads", microsoftCommand(opts, configPath)),
+		group("microsoft-store", "Microsoft Store uploads", microsoftCommand(opts, configPath), microsoftPackCommand(opts, configPath)),
+		group("gog", "GOG uploads", gogCommand(opts, configPath)),
 		group("galaxy-store", "Samsung Galaxy Store uploads", galaxyCommand(opts, configPath)),
 		group("appgallery", "Huawei AppGallery uploads", appGalleryCommand(opts, configPath)),
 		group("amazon", "Amazon Appstore uploads", amazonCommand(opts, configPath)),
@@ -209,6 +210,20 @@ func epicCommand(opts Options, configPath *string) *cobra.Command {
 	cmd.Flags().StringVar(&in.Version, "version", "", "Name of this build, new for every upload and platform, such as 1.2.0-windows")
 	cmd.Flags().StringVar(&in.Launch, "launch", "", "Program inside the folder that players start, such as game.exe")
 	cmd.Flags().StringVar(&in.LaunchArgs, "launch-args", "", "Arguments for that program")
+	cmd.Flags().BoolVar(&in.DryRun, "dry-run", false, "Show the command without starting it")
+	return cmd
+}
+
+func gogCommand(opts Options, configPath *string) *cobra.Command {
+	var in stores.GOGInput
+	cmd := uploadCommand(opts, configPath, "upload <project.json>", "Upload a build with GOG's Pipeline Builder (does not release it)",
+		func(cmd *cobra.Command, file string, s *config.StoresConfig) (any, error) {
+			in.Project, in.Username, in.Password, in.BranchPassword = file, s.GOG.Username, s.GOG.Password, s.GOG.BranchPassword
+			in.Tool, in.Progress = os.Getenv("BLAZIUM_GOG_PIPELINE_BUILDER"), cmd.ErrOrStderr()
+			return stores.GOG(cmd.Context(), in)
+		})
+	cmd.Flags().StringVar(&in.Version, "version", "", "Version of this build, such as 1.2.0 (default: the one in the project file)")
+	cmd.Flags().StringVar(&in.Branch, "branch", "", "Private branch that gets the build, such as beta (default: none)")
 	cmd.Flags().BoolVar(&in.DryRun, "dry-run", false, "Show the command without starting it")
 	return cmd
 }
@@ -304,5 +319,28 @@ func amazonCommand(opts Options, configPath *string) *cobra.Command {
 	cmd.Flags().BoolVar(&in.UseOpen, "use-open", false, "Put the build into the upcoming version that is already open")
 	cmd.Flags().BoolVar(&in.Submit, "submit", false, "Send the version to review")
 	cmd.Flags().BoolVar(&in.DryRun, "dry-run", false, "Check the file and settings without contacting Amazon")
+	return cmd
+}
+
+func microsoftPackCommand(opts Options, configPath *string) *cobra.Command {
+	var in stores.MSIXInput
+	cmd := uploadCommand(opts, configPath, "pack <dir>", "Pack a Windows export as MSIX for the Microsoft Store (needs the Windows SDK, contacts nobody)",
+		func(cmd *cobra.Command, dir string, s *config.StoresConfig) (any, error) {
+			in.Dir, in.Name = dir, config.FirstNonEmpty(in.Name, s.Microsoft.IdentityName)
+			in.Publisher = config.FirstNonEmpty(in.Publisher, s.Microsoft.Publisher)
+			in.PublisherName = config.FirstNonEmpty(in.PublisherName, s.Microsoft.PublisherName)
+			in.Tool, in.Progress = os.Getenv("BLAZIUM_MAKEAPPX"), cmd.ErrOrStderr()
+			return stores.PackMSIX(cmd.Context(), in)
+		})
+	cmd.Flags().StringVar(&in.Launch, "launch", "", "Program inside the folder that players start, such as game.exe")
+	cmd.Flags().StringVar(&in.Version, "version", "", "Version, such as 1.2.0. It must be higher than the one in the store")
+	cmd.Flags().StringVar(&in.Logo, "logo", "", "Square PNG of at least 150x150 for the Start menu and taskbar")
+	cmd.Flags().StringVar(&in.Title, "title", "", "Name of the game, as reserved in Partner Center")
+	cmd.Flags().StringVar(&in.Name, "identity-name", "", "Package/Identity/Name from Product identity in Partner Center")
+	cmd.Flags().StringVar(&in.Publisher, "publisher", "", "Package/Identity/Publisher from Product identity, starts with CN=")
+	cmd.Flags().StringVar(&in.PublisherName, "publisher-name", "", "Package/Properties/PublisherDisplayName from Product identity")
+	cmd.Flags().StringVar(&in.Arch, "arch", "x64", "x64, x86 or arm64")
+	cmd.Flags().StringVar(&in.Out, "out", "game.msix", "File to write")
+	cmd.Flags().BoolVar(&in.DryRun, "dry-run", false, "Check the files and settings without packing")
 	return cmd
 }
