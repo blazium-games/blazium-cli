@@ -16,14 +16,15 @@ O=com.android.internal.systemui.navbar.threebutton; A=$1; K="$1 $(echo $2 | tr '
 go() { adb shell am force-stop $P; adb logcat -c; adb shell monkey -p $P -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; }
 frame() { for i in $(seq 25); do adb logcat -d | grep -q "T348 frame 120" && return 0; sleep 2; done; return 1; }
 res() { # name, process id before
-  sleep 14; L="shots/$1.log"; adb logcat -d > "$L"; N=$(adb shell pidof $P | tr -d '\r'); F=$(adb shell dumpsys activity activities | grep -m1 "topResumedActivity\|mResumedActivity" | grep -c $P); a=$(adb logcat -d | grep -c "T348 frame"); sleep 6; b=$(adb logcat -d | grep -c "T348 frame")
+  sleep 14; adb shell input tap 900 500; sleep 1; adb exec-out screencap -p > "shots/$1.png"; L="shots/$1.log"; adb logcat -d > "$L"; N=$(adb shell pidof $P | tr -d '\r'); F=$(adb shell dumpsys activity activities | grep -m1 "topResumedActivity\|mResumedActivity" | grep -c $P); a=$(adb logcat -d | grep -c "T348 frame"); sleep 6; b=$(adb logcat -d | grep -c "T348 frame")
   if [ -z "$N" ]; then R=CLOSED; elif [ "$b" -le "$a" ]; then R="OPEN BUT STANDS STILL"; elif [ -n "$2" ] && [ "$N" != "$2" ]; then R="started again"; elif [ $(grep -c "T348 start$\|T348 start " "$L") -gt 1 ] || grep -q "T348 start the app again" "$L"; then R="started again"; else R="goes on"; fi
+  if [ "$R" != "goes on" ] || [ "$F" != 1 ] || ! grep -q "T348 tap" "$L" || grep -Eq "Destroying BlaziumActivity|Force quitting|FATAL EXCEPTION: main" "$L"; then echo "FAILED $1"; failed=1; fi
   echo "RESULT $K | $1 | $R | in front $F | activity destroyed $(grep -c 'Destroying BlaziumActivity' "$L") | force quit $(grep -c 'Force quitting' "$L") | exceptions $(grep -c 'FATAL EXCEPTION: main' "$L")"
 }
-boot || exit 1; sleep 60; adb install -r v/$A.apk | tail -1; echo "launcher entries: $(adb shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER $P | grep -c /)"
+failed=0; boot || exit 1; sleep 60; adb install -r v/$A.apk | tail -1; echo "launcher entries: $(adb shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER $P | grep -c /)"
 go; frame; res "no change" ""
-[ $A = rm ] && exit 0
-for t in 0.8 1.3 2.5; do adb shell cmd overlay disable $O; sleep 4; go; sleep $t; adb shell cmd overlay enable $O; res "start, overlay after $t s" ""; done
+[ $A = rm ] && exit $failed
+for t in 0.3 0.8 1.3 1.8 2.5; do adb shell cmd overlay disable $O; sleep 4; go; sleep $t; adb shell cmd overlay enable $O || exit 1; adb shell cmd overlay list | grep -F "[x] $O" || exit 1; res "start, overlay after $t s" ""; done
 run() { # name, change, back
   go; frame; I=$(adb shell pidof $P | tr -d '\r'); adb logcat -c; eval "$2"; res "running, $1" "$I"; adb shell am force-stop $P; eval "$3"; sleep 4; }
 run "navigation bar" "adb shell cmd overlay disable $O" "adb shell cmd overlay enable $O"
@@ -32,4 +33,4 @@ run "bold text" "adb shell settings put secure font_weight_adjustment 300" "adb 
 run "dark mode" "adb shell cmd uimode night yes" "adb shell cmd uimode night no"
 run "display size" "adb shell wm density 360" "adb shell wm density reset"
 run "app language" "adb shell cmd locale set-app-locales $P --locales de-DE" "adb shell cmd locale set-app-locales $P --locales ''"
-exit 0
+exit $failed

@@ -1,5 +1,5 @@
-name: check-android-source
-on: {push: {branches: [check-android-source]}}
+name: Android game configuration changes
+on: {push: {branches: [checks/codex-1053]}}
 permissions: {contents: read, actions: read}
 env: {V: v0.9.142, R: https://github.com/blazium-games/blazium/releases/download, GODOT_ANDROID_KEYSTORE_RELEASE_PATH: /tmp/k.jks, GODOT_ANDROID_KEYSTORE_RELEASE_USER: test, GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: testtest}
 jobs:
@@ -19,27 +19,28 @@ jobs:
           printf 'export/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\n' "$JAVA_HOME_17_X64" "$ANDROID_HOME" >> "$F"
           keytool -genkeypair -keystore /tmp/k.jks -alias test -storepass testtest -keypass testtest -keyalg RSA -keysize 2048 -validity 9000 -dname "CN=Test" 2>/dev/null
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
-          curl -sSfL -o /tmp/t.tpz $R/$V/Blazium_${V}_export_templates.tpz; unzip -q -j /tmp/t.tpz '*version.txt' '*android_source.zip' -d /tmp/v; rm /tmp/t.tpz; TV=$($X --version | tail -1 | cut -d' ' -f1); echo "templates $TV"
+          TV=$($X --version | tail -1 | cut -d' ' -f1)
           D="ed/editor_data/export_templates/$TV"; mkdir -p "$D"; cp ed/android_release.apk ed/android_source.zip "$D"; cp ed/android_release.apk "$D/android_debug.apk"; echo -n "$TV" > "$D/version.txt"
           e() { $X --headless --path game "$@" 2>&1 | tail -400 > out/log.txt; grep -i "error\|FAIL" out/log.txt | grep -v "adb\|EditorSettings" | head -6; }
           t() { grep -n "T348 remove" out/log.txt | head -2; ls -la $1 | cut -c20-; }
           e --install-android-build-template --export-release AndroidGradle ../out/base.apk; t out/base.apk
-          rm -rf game/android/build/build game/android/build/.gradle; cp -r game/android /tmp/clean
-          grep -o 'compileSdk *[:=] *[0-9]*' game/android/build/config.gradle; unzip -p $(ls -d $ANDROID_HOME/platforms/android-36*/ | head -1)data/api-versions.xml > /dev/null 2>&1; A=$(ls $ANDROID_HOME/platforms/android-36/data/res/values/attrs_manifest.xml); sed -n '/name="configChanges"/,/<\/attr>/p' $A | grep -o 'flag name="[^"]*"' | tr '\n' ' '
-          for m in cfg reb both; do echo "== $m"; rm -rf game/android; cp -r /tmp/clean game/android; python3 vary.py $m assets; e --export-release AndroidGradle ../out/$m.apk
-            [ -f out/$m.apk ] || { grep -i "assetsPaths\|error:" out/log.txt | head -5; echo "again without assetsPaths"; rm -rf game/android; cp -r /tmp/clean game/android; python3 vary.py $m; e --export-release AndroidGradle ../out/$m.apk; }; t out/$m.apk; done
-          echo "== no translated names"; rm -rf game/android; cp -r /tmp/clean game/android; cp game/project.godot /tmp/p; python3 -c "import re;p='game/project.godot';s=open(p).read();open(p,'w').write(re.sub(r'config/name_localized=\{.*?\}\n','',s,flags=re.S))"; e --export-release AndroidGradle ../out/plainname.apk
-          $BT/aapt2 dump badging out/plainname.apk | grep "^application-label" | sed "s/^application-label[^:]*://" | sort | uniq -c; echo "placeholders: $($BT/aapt2 dump badging out/plainname.apk | grep -c godot-project-name)"; echo "in the game with names:"; $BT/aapt2 dump badging out/base.apk | grep "^application-label" | sed "s/^application-label[^:]*://" | sort | uniq -c; cp /tmp/p game/project.godot
-          echo "== 0.9.142 template as custom template, with the two remove lines only"; rm -rf game/android; cp game/export_presets.cfg /tmp/e; sed -i 's#^gradle_build/export_format=0#gradle_build/export_format=0\ngradle_build/android_source_template="/tmp/v/android_source.zip"#' game/export_presets.cfg
-          e --install-android-build-template --export-release AndroidGradle ../out/two.apk; rm -rf game/android/build/build; python3 vary.py rm; e --export-release AndroidGradle ../out/rm.apk; t out/rm.apk
-          for a in two rm base cfg both; do echo "=== $a"; python3 check_android_manifest.py out/$a.apk; $BT/aapt2 dump badging out/$a.apk | grep -c "launchable-activity"; $BT/aapt2 dump xmltree --file AndroidManifest.xml out/$a.apk | grep -A9 "E: activity" | grep "E: \|:name(\|configChanges" | cut -c1-170; done
+          set -e
+          test -s out/base.apk
+          M=game/android/build/src/main/AndroidManifest.xml
+          sed -i 's/|screenLayout|uiMode"/|screenLayout|uiMode|assetsPaths|fontScale|fontWeightAdjustment"/' "$M"
+          grep 'android:configChanges' "$M"
+          set +e
+          e --export-release AndroidGradle ../out/minimal.apk
+          set -e
+          test -s out/minimal.apk || { tail -60 out/log.txt; exit 1; }
+          "$BT/aapt2" dump xmltree --file AndroidManifest.xml out/minimal.apk | grep -i 'configChanges.*0xd0003ff4'
       - uses: actions/upload-artifact@v4
-        with: {name: variants, path: out/*.apk, retention-days: 3}
+        with: {name: variants, path: out/minimal.apk, retention-days: 3}
   change:
     needs: export
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    strategy: {fail-fast: false, matrix: {app: [base, cfg, reb, both, rm], image: ["36;google_apis_ps16k", "36;google_apis", "33;google_apis"]}}
+    strategy: {fail-fast: false, matrix: {app: [minimal], image: ["36;google_apis_ps16k", "36;google_apis", "33;google_apis"]}}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
