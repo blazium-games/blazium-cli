@@ -1,0 +1,17 @@
+name: play sessions
+on: push
+permissions: {contents: read}
+jobs:
+  unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          git clone -q --filter=blob:none --no-checkout https://github.com/blazium-games/blazium e && cd e
+          git fetch -q --depth 1 origin dd58a5ff363cf7aaa572b131466858710ce501ff && git checkout -q FETCH_HEAD && git submodule update -q --init --recursive --depth 1
+          git apply --whitespace=nowarn ../words.patch && git add -A && git apply --whitespace=nowarn ../sessions-4.8.patch
+          pip3 install --break-system-packages scons clang-format==20.1.0; clang-format --dry-run $(git diff --name-only | grep -E "\.(cpp|h)$") 2>&1 | head -60
+          sudo apt-get update -q && sudo apt-get install -yq pkg-config libx11-dev libxcursor-dev libxinerama-dev libgl1-mesa-dev libglu1-mesa-dev libasound2-dev libpulse-dev libudev-dev libxi-dev libxrandr-dev libwayland-dev > /dev/null
+          scons platform=linuxbsd target=editor tests=yes accesskit=no debug_symbols=no warnings=extra werror=yes -j4 2>&1 | grep -v "^Compiling\|^\[" | tail -60
+          ./bin/blazium.linuxbsd.editor.x86_64 --headless --test --test-case="*Modules*Analytics*,*CrashReporter*,*elemetry*"

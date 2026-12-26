@@ -1,0 +1,774 @@
+diff --git a/doc/classes/ProjectSettings.xml b/doc/classes/ProjectSettings.xml
+index 749a2c3..530cbf7 100644
+--- a/doc/classes/ProjectSettings.xml
++++ b/doc/classes/ProjectSettings.xml
+@@ -376,6 +376,7 @@
+ 		</member>
+ 		<member name="application/analytics/install_health" type="bool" setter="" getter="" default="false">
+ 			Allows launch events to count installations after the player explicitly accepts analytics. A random identifier is stored in [code]user://analytics/install_id[/code]. Call [method Analytics.reset_install_id] to reset it.
++			If the player said yes in [TelemetryConsentDialog] to the text that names play sessions and this identifier, the game also sends a sign of life with the name of the scene once a minute, and crash reports carry the identifiers of the installation and the play session. An answer given to an older text, or passed on from your own window, does not cover this.
+ 		</member>
+ 		<member name="application/analytics/performance/cpu_gpu" type="bool" setter="" getter="" default="false">
+ 			Measures process, physics, render and, where the driver can tell, GPU time once a second. Turns on [method RenderingServer.viewport_set_measure_render_time] for the main viewport. Not used by headless servers.
+diff --git a/modules/analytics/analytics.cpp b/modules/analytics/analytics.cpp
+index 0f7e69e..a6a6c3c 100644
+--- a/modules/analytics/analytics.cpp
++++ b/modules/analytics/analytics.cpp
+@@ -245,7 +245,7 @@ bool Analytics::_is_reserved_envelope_key(const String &p_key) {
+ 			p_key == "platform" || p_key == "os" || p_key == "arch" || p_key == "channel" ||
+ 			p_key == "os_version" || p_key == "sdk_name" || p_key == "sdk_version" || p_key == "engine_version" ||
+ 			p_key == "language" || p_key == "config_version" || p_key == "experiment_version" ||
+-			p_key == "timestamp" || p_key == "properties" || p_key == "_install_health";
++			p_key == "timestamp" || p_key == "properties" || p_key == "_install_health" || p_key == "_sessions_agreed";
+ }
+ 
+ String Analytics::_cmdline_value(const String &p_prefix) const {
+@@ -853,6 +853,10 @@ Dictionary Analytics::_build_event(const String &p_event, const Dictionary &p_pr
+ 		// stored in the queue or included in a crash report.
+ 		ev["_install_health"] = true;
+ 	}
++	if (is_play_session_agreed()) {
++		// Kept with each event: one from before the yes never makes a record.
++		ev["_sessions_agreed"] = true;
++	}
+ 	if (p_event == "session_end") {
+ 		ev["seconds"] = CLAMP(int(p_properties.get("seconds", p_properties.get("session_sec", 0))), 0, 86400);
+ 		if (p_properties.has("total_playtime_seconds")) {
+@@ -1127,6 +1131,8 @@ void Analytics::start_session() {
+ 	session_start_msec = OS::get_singleton() ? OS::get_singleton()->get_ticks_msec() : 0;
+ 	session_start_unix = Time::get_singleton() ? int64_t(Time::get_singleton()->get_unix_time_from_system()) : 0;
+ 	last_heartbeat_msec = session_start_msec;
++	next_alive_msec = session_start_msec + 60000;
++	errors_before_session = script_errors->get_log() ? script_errors->get_log()->get_total() : 0;
+ 	paused_accum_msec = 0;
+ 	app_paused = false;
+ 	session_halted = false;
+@@ -1165,6 +1171,11 @@ void Analytics::end_session() {
+ 	_clear_session_checkpoint();
+ 	session_start_sent = false;
+ 	session_active_after_reset = false;
++#ifdef MODULE_CRASH_REPORTER_ENABLED
++	if (CrashReporter::get_singleton()) {
++		CrashReporter::get_singleton()->update_player_ids();
++	}
++#endif
+ }
+ 
+ void Analytics::report_user_data_dir_ready() {
+@@ -1565,6 +1576,14 @@ String Analytics::get_session_id() const {
+ 	return session_id;
+ }
+ 
++bool Analytics::is_play_session_agreed() const {
++	return !_is_editor_context() && _can_queue() && get_consent() == "accepted" && TelemetryConsent::get_window_text(TelemetryConsent::CATEGORY_USAGE) >= 2;
++}
++
++String Analytics::get_agreed_session_id() const {
++	return session_start_sent && is_play_session_agreed() ? session_id : String();
++}
++
+ String Analytics::get_install_id() const {
+ 	if (!_install_health_enabled()) {
+ 		return String();
+@@ -1683,6 +1702,11 @@ Error Analytics::reset_install_id() {
+ 	// Preserve session_end delivery on shutdown if this run already had an active
+ 	// session and consent remains active, without eagerly recreating install_id.
+ 	session_active_after_reset = had_active_session && _can_queue();
++#ifdef MODULE_CRASH_REPORTER_ENABLED
++	if (CrashReporter::get_singleton()) {
++		CrashReporter::get_singleton()->clean_player_ids(true);
++	}
++#endif
+ 	_debugger_push_queue();
+ 	return OK;
+ }
+@@ -1720,6 +1744,11 @@ Error Analytics::delete_my_data() {
+ 	session_id_used = false;
+ 	session_start_sent = false;
+ 	session_active_after_reset = false;
++#ifdef MODULE_CRASH_REPORTER_ENABLED
++	if (CrashReporter::get_singleton()) {
++		CrashReporter::get_singleton()->clean_player_ids(true);
++	}
++#endif
+ 	_debugger_push_queue();
+ 
+ 	if (!raw_install_id.is_empty() && !app.is_empty() && !endpoint.is_empty() &&
+@@ -1741,6 +1770,9 @@ void Analytics::_prepare_crash_event() {
+ #if defined(USE_BREAKPAD) && defined(MODULE_CRASH_REPORTER_ENABLED)
+ 	breakpad_cache_health(nullptr, nullptr);
+ 	CrashReporter *cr = CrashReporter::get_singleton();
++	if (cr) {
++		cr->update_player_ids();
++	}
+ 	if (!_install_health_enabled() || !is_category_allowed(TelemetryConsent::CATEGORY_CRASHES) || !_setting_bool("application/analytics/record_crash_events", false) ||
+ 			!cr || !cr->is_enabled() || cr->get_app_id() != get_app_id() || cr->get_build_id() != get_build_id() ||
+ 			session_id.is_empty() || _install_id().is_empty()) {
+@@ -2500,6 +2532,8 @@ void Analytics::flush() {
+ 	const bool crashes = _setting_bool("application/analytics/record_crash_events", false) && is_category_allowed(TelemetryConsent::CATEGORY_CRASHES);
+ 	const int batch_cap = CLAMP(max_batch_events_override, 1, 100);
+ 	const TypedArray<Dictionary> events = AnalyticsQueue::load(queue_dir, batch_cap + 1);
++	const bool sessions_agreed = is_play_session_agreed();
++	bool batch_agreed = false;
+ 	String build;
+ 	String batch_os = _normalized_platform();
+ 	String batch_arch = Engine::get_singleton() ? Engine::get_singleton()->get_architecture_name() : String();
+@@ -2537,12 +2571,14 @@ void Analytics::flush() {
+ 		const String id = row.get("event_id", String());
+ 		const String row_build = row.get("build_id", get_build_id());
+ 		const String ev_name = String(row.get("event", String()));
+-		if (count && row_build != build) {
++		const bool row_agreed = sessions_agreed && bool(row.get("_sessions_agreed", false));
++		if (count && (row_build != build || row_agreed != batch_agreed)) {
+ 			break;
+ 		}
+ 		Dictionary event = row.duplicate(true);
+ 		const bool health = event.get("_install_health", false);
+ 		event.erase("_install_health");
++		event.erase("_sessions_agreed");
+ 		// A privacy setting may have changed after the row was written.
+ 		if (!_can_queue_event(ev_name) || (anonymous && !bool(row.get("anonymous", false))) || row.has("device_uid") || row.has("install_id") ||
+ 				String(row.get("app_id", String())) != app ||
+@@ -2565,6 +2601,7 @@ void Analytics::flush() {
+ 		sending_ids[id] = true;
+ 		sending_event_names.push_back(ev_name);
+ 		build = row_build;
++		batch_agreed = row_agreed;
+ 		if (count > 0) {
+ 			body += ",";
+ 		}
+@@ -2574,6 +2611,30 @@ void Analytics::flush() {
+ 	}
+ 	queued_since_flush = 0;
+ 	draining = events.size() > sending_ids.size();
++	// A sign of life is made only when it is sent. It never waits in the queue.
++	const uint64_t alive_now = OS::get_singleton()->get_ticks_msec();
++	if (!draining && session_start_sent && !app_paused && alive_now >= next_alive_msec && sessions_agreed && !install.is_empty() &&
++			(!count || (batch_agreed && build == get_build_id()))) {
++		Dictionary alive;
++		alive["event"] = "session_alive";
++		alive["session_id"] = session_id;
++		alive["client_time"] = int64_t(Time::get_singleton()->get_unix_time_from_system());
++		Dictionary fields;
++		const Node *scene = SceneTree::get_singleton() ? SceneTree::get_singleton()->get_current_scene() : nullptr;
++		if (scene) {
++			fields["scene"] = scene->get_scene_file_path().is_empty() ? String(scene->get_name()) : scene->get_scene_file_path();
++		}
++		if (script_errors->get_log() && is_category_allowed(TelemetryConsent::CATEGORY_ERRORS)) {
++			fields["errors"] = int64_t(script_errors->get_log()->get_total() - errors_before_session);
++		}
++		alive["properties"] = fields;
++		body += (count ? "," : "") + JSON::stringify(alive, "", false);
++		sending_event_names.push_back("session_alive");
++		build = get_build_id();
++		batch_agreed = true;
++		count++;
++		next_alive_msec = alive_now + 60000;
++	}
+ 	if (!count) {
+ 		const Error status = AnalyticsQueue::acknowledge(queue_dir, sending_ids);
+ 		sending_ids.clear();
+@@ -2599,7 +2660,7 @@ void Analytics::flush() {
+ 		emit_signal(SNAME("flush_failed"), "Analytics retries are paused for this app/build after HTTP 403.");
+ 		return;
+ 	}
+-	body += "]}";
++	body += batch_agreed ? "],\"sessions_agreed\":true}" : "]}";
+ 	sending_count = count;
+ 	sending_app = app;
+ 	sending_build = build;
+diff --git a/modules/analytics/analytics.h b/modules/analytics/analytics.h
+index 8243bf6..7b27e6e 100644
+--- a/modules/analytics/analytics.h
++++ b/modules/analytics/analytics.h
+@@ -85,6 +85,8 @@ private:
+ 	uint64_t session_start_msec = 0;
+ 	int64_t session_start_unix = 0;
+ 	uint64_t last_heartbeat_msec = 0;
++	uint64_t next_alive_msec = 0;
++	uint64_t errors_before_session = 0;
+ 	bool app_paused = false;
+ 	int64_t paused_at_unix = 0;
+ 	uint64_t paused_at_msec = 0;
+@@ -236,6 +238,10 @@ public:
+ 	String get_device_uid() const;
+ 	String get_install_id() const;
+ 	String get_session_id() const;
++	// True after a yes in the window to the text that names play sessions and the random ID. An older yes is not enough.
++	bool is_play_session_agreed() const;
++	// The running session, or an empty text when the player did not agree to a record of it.
++	String get_agreed_session_id() const;
+ 	Error reset_install_id();
+ 	Error delete_my_data();
+ 	String get_endpoint() const;
+@@ -293,6 +299,7 @@ public:
+ 
+ #ifdef TESTS_ENABLED
+ 	void _reset_for_testing();
++	void _alive_due_for_testing() { next_alive_msec = 0; }
+ 	uint64_t _get_next_flush_msec() const { return next_flush; }
+ 	int _get_max_batch_events_override() const { return max_batch_events_override; }
+ #endif
+diff --git a/modules/analytics/script_errors.cpp b/modules/analytics/script_errors.cpp
+index 2204aa7..6315ed5 100644
+--- a/modules/analytics/script_errors.cpp
++++ b/modules/analytics/script_errors.cpp
+@@ -134,6 +134,7 @@ void ScriptErrorLog::record(bool p_script, const Frame &p_place, const Vector<Fr
+ 	if (!enabled.is_set()) {
+ 		return; // The player withdrew the consent in the meantime.
+ 	}
++	total++;
+ 	Place *known = places.getptr(key);
+ 	if (!known) {
+ 		if (places.size() >= MAX_PLACES || new_in_frame >= NEW_PER_FRAME || new_in_span >= NEW_PER_SPAN) {
+@@ -214,6 +215,11 @@ uint64_t ScriptErrorLog::get_dropped() {
+ 	return dropped;
+ }
+ 
++uint64_t ScriptErrorLog::get_total() {
++	MutexLock lock(mutex);
++	return total;
++}
++
+ ScriptErrors::~ScriptErrors() {
+ 	cancel_send();
+ }
+diff --git a/modules/analytics/script_errors.h b/modules/analytics/script_errors.h
+index a4a6c47..776ad9a 100644
+--- a/modules/analytics/script_errors.h
++++ b/modules/analytics/script_errors.h
+@@ -79,6 +79,7 @@ private:
+ 	int new_in_span = 0;
+ 	uint64_t span_start = 0;
+ 	uint64_t dropped = 0;
++	uint64_t total = 0;
+ 
+ 	static String _key(bool p_script, const Frame &p_place);
+ 
+@@ -94,6 +95,7 @@ public:
+ 	Array take(int p_max);
+ 	void give_back(const Array &p_errors);
+ 	uint64_t get_dropped();
++	uint64_t get_total(); // All errors since the start of the game, also those of full places.
+ };
+ 
+ // Sends the counts in batches after the player allowed error reports. It never
+diff --git a/modules/analytics/tests/test_analytics.cpp b/modules/analytics/tests/test_analytics.cpp
+index 644e936..0d3c19d 100644
+--- a/modules/analytics/tests/test_analytics.cpp
++++ b/modules/analytics/tests/test_analytics.cpp
+@@ -987,7 +987,13 @@ void test_analytics_reset_install_id_preserves_session_end() {
+ 	a->report_user_data_dir_ready();
+ 	CHECK(a->get_queue_size() == 1);
+ 	const String first_sid = a->get_session_id();
++	CHECK(a->get_agreed_session_id().is_empty()); // The answer came from code, without the text that names it.
++	Dictionary yes;
++	yes[TelemetryConsent::CATEGORY_USAGE] = true;
++	CHECK(TelemetryConsent::set_choices(yes, 2) == OK);
++	CHECK(a->get_agreed_session_id() == first_sid);
+ 	CHECK(a->reset_install_id() == OK);
++	CHECK(a->get_agreed_session_id().is_empty());
+ 	CHECK(a->get_queue_size() == 0);
+ 	const String second_sid = a->get_session_id();
+ 	CHECK(second_sid != first_sid);
+@@ -1251,6 +1257,76 @@ void test_analytics_http_403_429_and_refused_events() {
+ #endif
+ }
+ 
++void test_analytics_play_session_needs_the_new_text() {
++#ifdef ANALYTICS_ENABLED
++	Analytics *a = Analytics::get_singleton();
++	REQUIRE(a != nullptr);
++	_enable_game_analytics(true);
++	const String dir = _analytics_test_dir("play_session");
++	_reset_queue_dir(dir);
++	Ref<TCPServer> server;
++	server.instantiate();
++	REQUIRE(server->listen(0, IPAddress("127.0.0.1")) == OK);
++	ProjectSettings::get_singleton()->set("application/analytics/install_health", true);
++
++	const String endpoint = vformat("http://127.0.0.1:%d/api/v1/public/events", server->get_local_port());
++	const auto send = [&](int p_count) {
++		ProjectSettings::get_singleton()->set("application/analytics/endpoint", endpoint);
++		a->flush();
++		String text;
++		CHECK(_serve_one_http_request(server, a, "202 Accepted", String(), vformat("{\"ok\":true,\"count\":%d,\"inserted\":%d,\"rejected\":[]}", p_count, p_count), text));
++		for (int i = 0; i < 200 && a->get_queue_size() > 0; i++) {
++			a->process_frame();
++			OS::get_singleton()->delay_usec(2000);
++		}
++		CHECK(a->get_queue_size() == 0);
++		ProjectSettings::get_singleton()->set("application/analytics/endpoint", String());
++		return text;
++	};
++
++	// A yes to the older words: launch events as before, and no record of the session.
++	a->set_consent(true);
++	a->start_session();
++	a->process_frame();
++	a->level_start("w0-1");
++	a->_alive_due_for_testing();
++	const String before = send(a->get_queue_size());
++	CHECK(before.contains("session_start"));
++	CHECK(!before.contains("sessions_agreed"));
++	CHECK(!before.contains("session_alive"));
++
++	// A yes in the window to the text that names it.
++	Dictionary yes;
++	yes[TelemetryConsent::CATEGORY_USAGE] = true;
++	CHECK(TelemetryConsent::set_choices(yes, 2) == OK);
++	a->start_session();
++	a->process_frame();
++	AnalyticsQueue::clear(dir); // The end of the first session is not part of this.
++	a->_alive_due_for_testing();
++	a->level_start("w1-1");
++	const String after = send(2);
++	const Dictionary batch = JSON::parse_string(after.substr(after.find("\r\n\r\n") + 4));
++	CHECK(bool(batch.get("sessions_agreed", false)));
++	const Array events = batch.get("events", Array());
++	REQUIRE(events.size() == 2);
++	CHECK(!Dictionary(events[0]).has("_sessions_agreed"));
++	const Dictionary alive = events[1];
++	CHECK(String(alive["event"]) == "session_alive");
++	CHECK(String(alive["session_id"]) == a->get_session_id());
++	CHECK(!Dictionary(alive["properties"]).has("errors")); // The player did not allow script errors.
++
++	// The next sign of life comes a minute later, not with every batch.
++	a->level_start("w1-2");
++	CHECK(!send(1).contains("session_alive"));
++
++	server->stop();
++	a->_reset_for_testing();
++	ProjectSettings::get_singleton()->set("application/analytics/install_health", false);
++#else
++	CHECK(Analytics::get_singleton() != nullptr);
++#endif
++}
++
+ #ifdef TOOLS_ENABLED
+ void test_analytics_endpoint_warning() {
+ 	ProjectSettings *ps = ProjectSettings::get_singleton();
+diff --git a/modules/analytics/tests/test_analytics.h b/modules/analytics/tests/test_analytics.h
+index 817182a..db227bc 100644
+--- a/modules/analytics/tests/test_analytics.h
++++ b/modules/analytics/tests/test_analytics.h
+@@ -55,6 +55,7 @@ void test_analytics_reset_install_id_preserves_session_end();
+ void test_analytics_pause_resume_and_unclean_recovery();
+ void test_analytics_tiered_queue_eviction();
+ void test_analytics_http_403_429_and_refused_events();
++void test_analytics_play_session_needs_the_new_text();
+ void test_analytics_endpoint_address();
+ void test_analytics_clock_changes();
+ #ifdef TOOLS_ENABLED
+@@ -147,6 +148,10 @@ TEST_CASE("[Modules][Analytics] HTTP 202 partial rejections, 403 retry halt, 429
+ 	test_analytics_http_403_429_and_refused_events();
+ }
+ 
++TEST_CASE("[Modules][Analytics] a play session is recorded only after a yes to the text that names it") {
++	test_analytics_play_session_needs_the_new_text();
++}
++
+ #ifdef TOOLS_ENABLED
+ TEST_CASE("[Modules][Analytics] registered game manifest, crash reporter bundling, test report inputs, and export failure status") {
+ 	test_analytics_editor_export();
+diff --git a/modules/crash_reporter/breakpad_linuxbsd_windows.cpp b/modules/crash_reporter/breakpad_linuxbsd_windows.cpp
+index 0f08ea3..a9a400e 100644
+--- a/modules/crash_reporter/breakpad_linuxbsd_windows.cpp
++++ b/modules/crash_reporter/breakpad_linuxbsd_windows.cpp
+@@ -315,6 +315,58 @@ static void _write_crash_marker() {
+ 	g_health_reading.store(-1);
+ }
+ 
++// The same three slots for what the player agreed to send with a crash.
++struct PlayerIds {
++	char install[33] = {};
++	char play_session[33] = {};
++};
++static PlayerIds g_player[3];
++static std::atomic<int> g_player_ready{ -1 };
++static std::atomic<int> g_player_reading{ -1 };
++
++void breakpad_cache_player(const char *p_install_id, const char *p_play_session_id) {
++	const bool install = p_install_id && strlen(p_install_id) == 32;
++	const bool play_session = p_play_session_id && strlen(p_play_session_id) == 32;
++	if (!install && !play_session) {
++		g_player_ready.store(-1);
++		return;
++	}
++	int index = 0;
++	while (index == g_player_ready.load() || index == g_player_reading.load()) {
++		index++;
++	}
++	_copy_cstr(g_player[index].install, sizeof(g_player[index].install), install ? p_install_id : "");
++	_copy_cstr(g_player[index].play_session, sizeof(g_player[index].play_session), play_session ? p_play_session_id : "");
++	g_player_ready.store(index);
++}
++
++// The IDs lie in a file of their own beside the report. Crash windows of older
++// games send every field of the report, also when "Send anonymously" is ticked.
++static void _write_player(const char *p_dump_path) {
++	char path[2048];
++	_copy_cstr(path, sizeof(path), p_dump_path);
++	const size_t len = strlen(path);
++	const int active = g_player_ready.load();
++	int idle = -1;
++	if (len < 5 || len + 4 > sizeof(path) || active < 0 || !g_player_reading.compare_exchange_strong(idle, active)) {
++		return;
++	}
++	memcpy(path + len - 4, ".player", 8);
++	SidecarWriter file;
++	if (active == g_player_ready.load() && file.open_new(path)) {
++		file.append("{\n");
++		if (g_player[active].install[0]) {
++			file.field("install_id", g_player[active].install);
++		}
++		if (g_player[active].play_session[0]) {
++			file.field("play_session_id", g_player[active].play_session);
++		}
++		file.append("\t\"format\": 1\n}\n");
++		file.finish();
++	}
++	g_player_reading.store(-1);
++}
++
+ void breakpad_utc_text(int64_t p_unix, char r_text[21]) {
+ 	const int64_t seconds = p_unix > 0 ? p_unix : 0;
+ 	const int rest = int(seconds % 86400);
+@@ -416,6 +468,7 @@ static void _write_sidecar(const char *p_dump_path, bool p_hang) {
+ 	}
+ 	f.append("}\n");
+ 	_preserve_log(p_dump_path);
++	_write_player(p_dump_path);
+ 	// The scanner already knows the local dump path. Including it in a
+ 	// network payload exposes usernames and previously broke Windows JSON.
+ 	f.append("}\n");
+diff --git a/modules/crash_reporter/breakpad_linuxbsd_windows.h b/modules/crash_reporter/breakpad_linuxbsd_windows.h
+index c62ad8f..ed5241c 100644
+--- a/modules/crash_reporter/breakpad_linuxbsd_windows.h
++++ b/modules/crash_reporter/breakpad_linuxbsd_windows.h
+@@ -52,6 +52,8 @@ const char *breakpad_cached_language();
+ void breakpad_handle_exception_pointers(void *p_exinfo);
+ void breakpad_write_minidump();
+ void breakpad_cache_health(const char *p_path, const char *p_event);
++// What the player agreed to send with a crash. Empty texts take both back.
++void breakpad_cache_player(const char *p_install_id, const char *p_play_session_id);
+ // Writes "2026-12-26T04:05:06Z" without memory, locks or time zones.
+ void breakpad_utc_text(int64_t p_unix, char r_text[21]);
+ void breakpad_watchdog_enable(bool p_enable);
+diff --git a/modules/crash_reporter/crash_reporter.cpp b/modules/crash_reporter/crash_reporter.cpp
+index 0013c35..f11ee93 100644
+--- a/modules/crash_reporter/crash_reporter.cpp
++++ b/modules/crash_reporter/crash_reporter.cpp
+@@ -421,7 +421,90 @@ void CrashReporter::_sync_breakpad_handler() {
+ #endif
+ }
+ 
++// Both need a yes to the text that names them. A setting that asks nobody is not
++// an agreement. They go only to Blazium Games, never to an address of the developer.
++void CrashReporter::_get_player_ids(String &r_install, String &r_play_session) const {
++#ifdef MODULE_ANALYTICS_ENABLED
++	const Analytics *analytics = Analytics::get_singleton();
++	if (!analytics || !is_enabled() || analytics->get_app_id() != get_app_id() ||
++			get_endpoint() != "https://api.blazium.online/api/v1/public/crashes" || !analytics->is_play_session_agreed()) {
++		return;
++	}
++	r_install = analytics->get_install_id();
++	r_play_session = analytics->get_agreed_session_id();
++#endif
++}
++
++void CrashReporter::update_player_ids() {
++#ifdef USE_BREAKPAD
++	String install;
++	String play_session;
++	_get_player_ids(install, play_session);
++	breakpad_cache_player(install.utf8().get_data(), play_session.utf8().get_data());
++#endif
++}
++
++void CrashReporter::clean_player_ids(bool p_forget) {
++	update_player_ids();
++	bool agreed = false;
++	bool ids_agreed = false;
++	String install;
++#ifdef MODULE_ANALYTICS_ENABLED
++	const Analytics *analytics = Analytics::get_singleton();
++	if (analytics && !p_forget && !TelemetryConsent::is_restricted_session()) {
++		agreed = analytics->get_consent() == "accepted";
++		ids_agreed = analytics->is_play_session_agreed();
++		install = ids_agreed ? analytics->get_install_id() : String();
++	}
++#endif
++	bool changed = false;
++	{
++		MutexLock lock(sidecar_mutex);
++		const String crash_dir = get_crash_directory();
++		Ref<DirAccess> dir = DirAccess::open(crash_dir);
++		if (dir.is_null()) {
++			return;
++		}
++		for (const String &name : dir->get_files()) {
++			const String path = crash_dir.path_join(name);
++			const String extension = name.get_extension().to_lower();
++			if (extension == "json" && !agreed) {
++				Dictionary report = CrashReporterUtil::parse_metadata_json(CrashReporterUtil::read_text_file(path));
++				const Dictionary details = report.get("metadata", Dictionary());
++				Dictionary context = details.get("context", Dictionary());
++				if (context.erase("session_id")) {
++					changed = true;
++					CrashReporterUtil::write_text_file(path, CrashReporterUtil::metadata_to_json(report));
++				}
++			} else if (extension == "player") {
++				Dictionary ids = CrashReporterUtil::parse_metadata_json(CrashReporterUtil::read_text_file(path));
++				bool erased = false;
++				if (ids.has("install_id") && (install.is_empty() || String(ids["install_id"]) != install)) {
++					erased = ids.erase("install_id");
++				}
++				if (!ids_agreed) {
++					erased = ids.erase("play_session_id") || erased;
++				}
++				// An older crash window removes a report without knowing this file.
++				// A report that was sent does not need it any more.
++				if ((!ids.has("install_id") && !ids.has("play_session_id")) || !FileAccess::exists(path.get_basename() + ".json") ||
++						CrashReporterUtil::read_state(path) == CrashReporterUtil::STATE_SUBMITTED) {
++					changed = true;
++					dir->remove(name);
++				} else if (erased) {
++					changed = true;
++					CrashReporterUtil::write_text_file(path, CrashReporterUtil::metadata_to_json(ids));
++				}
++			}
++		}
++	}
++	if (changed && uploading) {
++		cancel_upload(); // The next start sends it without the IDs.
++	}
++}
++
+ void CrashReporter::apply_telemetry_consent() {
++	clean_player_ids();
+ 	const bool restricted = TelemetryConsent::is_restricted_session();
+ 	const bool crashes_declined = restricted || (has_enabled_override && !enabled_override) ||
+ 			TelemetryConsent::get_category(TelemetryConsent::CATEGORY_CRASHES) == TelemetryConsent::STATE_DECLINED;
+@@ -896,6 +979,22 @@ void CrashReporter::_save_script_report() {
+ 	data["id"] = id;
+ 	data["crashed_at"] = Time::get_singleton()->get_datetime_string_from_system(true) + "Z";
+ 	const String base = get_crash_directory().path_join(id);
++	Dictionary ids;
++	String install;
++	String play_session;
++	_get_player_ids(install, play_session);
++	if (!install.is_empty()) {
++		ids["install_id"] = install;
++	}
++	if (!play_session.is_empty()) {
++		ids["play_session_id"] = play_session;
++	}
++	const String ids_path = CrashReporterUtil::player_path_for_dump(base + ".script");
++	if (!ids.is_empty()) {
++		CrashReporterUtil::write_text_file(ids_path, CrashReporterUtil::metadata_to_json(ids));
++	} else if (FileAccess::exists(ids_path)) {
++		DirAccess::remove_absolute(ids_path);
++	}
+ 	if (CrashReporterUtil::write_text_file(base + ".json", CrashReporterUtil::metadata_to_json(data)) == OK) {
+ 		CrashReporterUtil::write_text_file(base + ".script", String());
+ 	}
+@@ -1025,6 +1124,15 @@ CrashReporterHTTPResult CrashReporter::_send_report() {
+ 	{
+ 		MutexLock lock(sidecar_mutex);
+ 		meta = CrashReporterUtil::parse_metadata_json(CrashReporterUtil::read_text_file(meta_path));
++		const String ids_path = CrashReporterUtil::player_path_for_dump(job.dump);
++		if (FileAccess::exists(ids_path)) {
++			const Dictionary ids = CrashReporterUtil::parse_metadata_json(CrashReporterUtil::read_text_file(ids_path));
++			for (const char *key : { "install_id", "play_session_id" }) {
++				if (ids.has(key)) {
++					meta[key] = ids[key];
++				}
++			}
++		}
+ 	}
+ 	meta.erase("dump_path");
+ 	if (meta.has("metadata")) {
+@@ -1476,6 +1584,7 @@ void CrashReporter::_use_log() {
+ 
+ void CrashReporter::_startup_actions() {
+ 	TelemetryConsent::reload();
++	clean_player_ids(); // Before the crash window or an upload reads the reports.
+ 	if (TelemetryConsent::is_restricted_session()) {
+ 		clear_pending_reports(true, true);
+ 		_sync_breakpad_handler();
+diff --git a/modules/crash_reporter/crash_reporter.h b/modules/crash_reporter/crash_reporter.h
+index f075225..267618e 100644
+--- a/modules/crash_reporter/crash_reporter.h
++++ b/modules/crash_reporter/crash_reporter.h
+@@ -86,6 +86,7 @@ private:
+ 	Array breadcrumbs;
+ 	void _begin_context();
+ 	void _publish_context();
++	void _get_player_ids(String &r_install, String &r_play_session) const;
+ 	void _sample_context(uint64_t p_now);
+ 	void _stop_watchdog();
+ 	void _use_log();
+@@ -201,6 +202,10 @@ public:
+ 	bool is_errors_allowed() const;
+ 	bool is_performance_allowed() const;
+ 	void apply_telemetry_consent();
++	// Hands the IDs that the player agreed to over to the crash handler.
++	void update_player_ids();
++	// Takes IDs that the player no longer agrees to out of the reports that wait.
++	void clean_player_ids(bool p_forget = false);
+ 
+ 	String write_minidump();
+ 	String get_last_dump_path() const;
+diff --git a/modules/crash_reporter/crash_reporter_util.cpp b/modules/crash_reporter/crash_reporter_util.cpp
+index 67abcb0..2918e4e 100644
+--- a/modules/crash_reporter/crash_reporter_util.cpp
++++ b/modules/crash_reporter/crash_reporter_util.cpp
+@@ -57,6 +57,11 @@ String state_path_for_dump(const String &p_dump_path) {
+ 	return p_dump_path.get_basename() + ".state";
+ }
+ 
++// The IDs that the player agreed to send with this report.
++String player_path_for_dump(const String &p_dump_path) {
++	return p_dump_path.get_basename() + ".player";
++}
++
+ String state_to_string(ReportState p_state) {
+ 	switch (p_state) {
+ 		case STATE_UPLOADING:
+@@ -321,6 +326,7 @@ Error discard_report_files(const String &p_dump_path) {
+ 	dir->remove(sidecar_path_for_dump(p_dump_path).get_file());
+ 	dir->remove(state_path_for_dump(p_dump_path).get_file());
+ 	dir->remove(p_dump_path.get_file().get_basename() + ".log");
++	dir->remove(player_path_for_dump(p_dump_path).get_file());
+ 	return err;
+ }
+ 
+diff --git a/modules/crash_reporter/crash_reporter_util.h b/modules/crash_reporter/crash_reporter_util.h
+index 34d205b..780f99e 100644
+--- a/modules/crash_reporter/crash_reporter_util.h
++++ b/modules/crash_reporter/crash_reporter_util.h
+@@ -61,6 +61,7 @@ String report_id_from_dump_path(const String &p_dump_path);
+ bool is_exit_marker(const String &p_file);
+ String sidecar_path_for_dump(const String &p_dump_path);
+ String state_path_for_dump(const String &p_dump_path);
++String player_path_for_dump(const String &p_dump_path);
+ String state_to_string(ReportState p_state);
+ ReportState state_from_string(const String &p_state);
+ 
+diff --git a/modules/crash_reporter/tests/test_crash_reporter.cpp b/modules/crash_reporter/tests/test_crash_reporter.cpp
+index 759b749..22110e6 100644
+--- a/modules/crash_reporter/tests/test_crash_reporter.cpp
++++ b/modules/crash_reporter/tests/test_crash_reporter.cpp
+@@ -1043,7 +1043,7 @@ void test_crash_reporter_retries_only_what_can_pass() {
+ 	CHECK(reason == "HTTP 400");
+ }
+ 
+-void test_crash_reporter_crash_time() {
++void test_crash_reporter_player_ids() {
+ 	CrashReporter *cr = CrashReporter::get_singleton();
+ 	REQUIRE(cr != nullptr);
+ #ifdef TOOLS_ENABLED
+@@ -1061,6 +1061,8 @@ void test_crash_reporter_crash_time() {
+ 	OS::get_singleton()->set_environment("BLAZIUM_TELEMETRY_CONSENT_PATH", consent_path);
+ 	TelemetryConsent::clear_runtime_cache();
+ 	cr->set_enabled(true);
++	const String install = "0123456789abcdef0123456789abcdef";
++	const String play_session = "fedcba9876543210fedcba9876543210";
+ 
+ #ifdef USE_BREAKPAD
+ 	const struct {
+@@ -1082,20 +1084,56 @@ void test_crash_reporter_crash_time() {
+ 		CHECK(String(text) == sample.text);
+ 	}
+ 
+-	// The report names the time, and no ID of the player or the installation.
+-	const int64_t before = int64_t(OS::get_singleton()->get_unix_time());
+-	const String path = cr->write_minidump();
+-	REQUIRE(!path.is_empty());
+-	const Dictionary fields = CrashReporterUtil::parse_metadata_json(FileAccess::get_file_as_string(path.get_basename() + ".json"));
+-	const String crashed = fields.get("crashed_at", String());
+-	CHECK(crashed.length() == 20);
+-	CHECK(crashed.ends_with("Z"));
+-	CHECK(Math::abs(Time::get_singleton()->get_unix_time_from_datetime_string(crashed.trim_suffix("Z")) - before) <= 30);
+-	CHECK(fields.has("metadata"));
+-	CHECK(!fields.has("install_id"));
+-	CHECK(!fields.has("play_session_id"));
+-	CrashReporterUtil::discard_report_files(path);
++	// The report names the time, and the IDs only while the player agrees.
++	for (const bool agreed : { true, false }) {
++		breakpad_cache_player(agreed ? install.utf8().get_data() : "", agreed ? play_session.utf8().get_data() : "");
++		const int64_t before = int64_t(OS::get_singleton()->get_unix_time());
++		const String path = cr->write_minidump();
++		REQUIRE(!path.is_empty());
++		const Dictionary fields = CrashReporterUtil::parse_metadata_json(FileAccess::get_file_as_string(path.get_basename() + ".json"));
++		const String crashed = fields.get("crashed_at", String());
++		CHECK(crashed.length() == 20);
++		CHECK(crashed.ends_with("Z"));
++		CHECK(Math::abs(Time::get_singleton()->get_unix_time_from_datetime_string(crashed.trim_suffix("Z")) - before) <= 30);
++		CHECK(fields.has("metadata"));
++		// Older crash windows send all of the report, so the IDs are not in it.
++		CHECK(!fields.has("install_id"));
++		CHECK(!fields.has("play_session_id"));
++		const String ids_path = CrashReporterUtil::player_path_for_dump(path);
++		CHECK(FileAccess::exists(ids_path) == agreed);
++		if (agreed) {
++			const Dictionary ids = CrashReporterUtil::parse_metadata_json(FileAccess::get_file_as_string(ids_path));
++			CHECK(String(ids.get("install_id", String())) == install);
++			CHECK(String(ids.get("play_session_id", String())) == play_session);
++		}
++		CrashReporterUtil::discard_report_files(path);
++		CHECK(!FileAccess::exists(ids_path));
++	}
++	// An ID of another length is never written.
++	breakpad_cache_player("short", nullptr);
++	const String plain = cr->write_minidump();
++	CHECK(!FileAccess::exists(CrashReporterUtil::player_path_for_dump(plain)));
++	CrashReporterUtil::discard_report_files(plain);
++#endif
+ 
++	// A "no" that comes later also counts for a report that still waits.
++	const String waiting = dir.path_join("2026-12-26T000000_waiting.dmp");
++	const String json = waiting.get_basename() + ".json";
++	CHECK(CrashReporterUtil::write_text_file(waiting, "MDMP") == OK);
++	CHECK(CrashReporterUtil::write_text_file(json, vformat(R"({"id":"w","crashed_at":"2026-12-26T00:00:00Z","metadata":{"kind":"crash","context":{"scene":"Menu","session_id":"%s"}}})", play_session)) == OK);
++	const String ids_path = CrashReporterUtil::player_path_for_dump(waiting);
++	CHECK(CrashReporterUtil::write_text_file(ids_path, vformat(R"({"install_id":"%s","play_session_id":"%s"})", install, play_session)) == OK);
++	cr->clean_player_ids(true);
++	const String left = FileAccess::get_file_as_string(json);
++	CHECK(!FileAccess::exists(ids_path));
++	CHECK(!left.contains(play_session));
++	const Dictionary report = CrashReporterUtil::parse_metadata_json(left);
++	CHECK(String(report.get("crashed_at", String())) == "2026-12-26T00:00:00Z");
++	const Dictionary details = report.get("metadata", Dictionary());
++	const Dictionary context = details.get("context", Dictionary());
++	CHECK(String(context.get("scene", String())) == "Menu");
++	CHECK(CrashReporterUtil::discard_report_files(waiting) == OK);
++#ifdef USE_BREAKPAD
+ 	// A dump that could not be written does not return the path of an older one.
+ #ifdef TOOLS_ENABLED
+ 	OS::get_singleton()->set_environment("BLAZIUM_CRASH_REPORTER_CRASH_DIR", consent_path.path_join("not_a_folder"));
+diff --git a/modules/crash_reporter/tests/test_crash_reporter.h b/modules/crash_reporter/tests/test_crash_reporter.h
+index 7e76866..54d7884 100644
+--- a/modules/crash_reporter/tests/test_crash_reporter.h
++++ b/modules/crash_reporter/tests/test_crash_reporter.h
+@@ -40,7 +40,7 @@ void test_crash_reporter_shared_identity();
+ void test_crash_reporter_own_computer();
+ void test_crash_reporter_sidecar_sha256();
+ void test_crash_reporter_dump_apis();
+-void test_crash_reporter_crash_time();
++void test_crash_reporter_player_ids();
+ void test_crash_reporter_window_language();
+ void test_crash_reporter_consent_and_cleanup();
+ void test_crash_reporter_android_exit_kinds();
+@@ -81,8 +81,8 @@ TEST_CASE("[Modules][CrashReporter] dump APIs") {
+ 	test_crash_reporter_dump_apis();
+ }
+ 
+-TEST_CASE("[Modules][CrashReporter] reports have the time of the crash, and no old path when none was written") {
+-	test_crash_reporter_crash_time();
++TEST_CASE("[Modules][CrashReporter] crash time, and IDs only with the player's agreement") {
++	test_crash_reporter_player_ids();
+ }
+ 
+ TEST_CASE("[Modules][CrashReporter] consent gating and per-category local cleanup") {
