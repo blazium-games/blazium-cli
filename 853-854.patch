@@ -1,5 +1,90 @@
+From d145bf0cca45b18e761b532ada5a9ce63ddcd162 Mon Sep 17 00:00:00 2001
+From: Bioblaze <368680626+blazikin-dev@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 12:33:49 -0700
+Subject: [PATCH] macOS: Report crashes of exported games
+
+---
+ SConstruct                                    |    6 +-
+ doc/classes/ProjectSettings.xml               |    6 +-
+ modules/crash_reporter/SCsub                  |   20 +
+ .../breakpad_linuxbsd_windows.cpp             |   51 +-
+ modules/crash_reporter/config.py              |    4 +-
+ modules/crash_reporter/crash_reporter.cpp     |    9 +
+ .../crash_reporter/crash_reporter_util.cpp    |   26 +-
+ .../tests/test_crash_reporter.cpp             |   12 +
+ .../breakpad/patches/0001-macos-reports.patch |  451 +++++
+ .../client/mac/crash_generation/client_info.h |   46 +
+ .../crash_generation_client.cc                |   75 +
+ .../crash_generation_client.h                 |   64 +
+ .../crash_generation_server.h                 |  149 ++
+ .../client/mac/handler/breakpad_nlist_64.cc   |  403 +++++
+ .../client/mac/handler/breakpad_nlist_64.h    |   47 +
+ .../src/client/mac/handler/dynamic_images.cc  |  577 ++++++
+ .../src/client/mac/handler/dynamic_images.h   |  320 ++++
+ .../client/mac/handler/exception_handler.cc   | 1003 ++++++++++
+ .../client/mac/handler/exception_handler.h    |  280 +++
+ .../src/client/mac/handler/mach_vm_compat.h   |   47 +
+ .../client/mac/handler/minidump_generator.cc  | 1608 +++++++++++++++++
+ .../client/mac/handler/minidump_generator.h   |  253 +++
+ .../src/client/mac/handler/ucontext_compat.h  |   46 +
+ thirdparty/breakpad/src/common/mac/MachIPC.h  |  312 ++++
+ thirdparty/breakpad/src/common/mac/MachIPC.mm |  306 ++++
+ .../breakpad/src/common/mac/arch_utilities.cc |  227 +++
+ .../breakpad/src/common/mac/arch_utilities.h  |   56 +
+ .../src/common/mac/bootstrap_compat.cc        |   45 +
+ .../src/common/mac/bootstrap_compat.h         |   53 +
+ thirdparty/breakpad/src/common/mac/byteswap.h |   72 +
+ thirdparty/breakpad/src/common/mac/file_id.cc |   96 +
+ thirdparty/breakpad/src/common/mac/file_id.h  |   91 +
+ .../breakpad/src/common/mac/macho_id.cc       |  240 +++
+ thirdparty/breakpad/src/common/mac/macho_id.h |  106 ++
+ .../src/common/mac/macho_utilities.cc         |  158 ++
+ .../breakpad/src/common/mac/macho_utilities.h |   94 +
+ .../breakpad/src/common/mac/macho_walker.cc   |  270 +++
+ .../breakpad/src/common/mac/macho_walker.h    |  118 ++
+ .../src/common/mac/scoped_task_suspend-inl.h  |   55 +
+ .../src/common/mac/string_utilities.cc        |   87 +
+ .../src/common/mac/string_utilities.h         |   51 +
+ .../breakpad/src/common/mac/super_fat_arch.h  |   87 +
+ .../breakpad/src/common/memory_allocator.h    |    6 +
+ 43 files changed, 8023 insertions(+), 10 deletions(-)
+ create mode 100644 thirdparty/breakpad/patches/0001-macos-reports.patch
+ create mode 100644 thirdparty/breakpad/src/client/mac/crash_generation/client_info.h
+ create mode 100644 thirdparty/breakpad/src/client/mac/crash_generation/crash_generation_client.cc
+ create mode 100644 thirdparty/breakpad/src/client/mac/crash_generation/crash_generation_client.h
+ create mode 100644 thirdparty/breakpad/src/client/mac/crash_generation/crash_generation_server.h
+ create mode 100644 thirdparty/breakpad/src/client/mac/handler/breakpad_nlist_64.cc
+ create mode 100644 thirdparty/breakpad/src/client/mac/handler/breakpad_nlist_64.h
+ create mode 100644 thirdparty/breakpad/src/client/mac/handler/dynamic_images.cc
+ create mode 100644 thirdparty/breakpad/src/client/mac/handler/dynamic_images.h
+ create mode 100644 thirdparty/breakpad/src/client/mac/handler/exception_handler.cc
+ create mode 100644 thirdparty/breakpad/src/client/mac/handler/exception_handler.h
+ create mode 100644 thirdparty/breakpad/src/client/mac/handler/mach_vm_compat.h
+ create mode 100644 thirdparty/breakpad/src/client/mac/handler/minidump_generator.cc
+ create mode 100644 thirdparty/breakpad/src/client/mac/handler/minidump_generator.h
+ create mode 100644 thirdparty/breakpad/src/client/mac/handler/ucontext_compat.h
+ create mode 100644 thirdparty/breakpad/src/common/mac/MachIPC.h
+ create mode 100644 thirdparty/breakpad/src/common/mac/MachIPC.mm
+ create mode 100644 thirdparty/breakpad/src/common/mac/arch_utilities.cc
+ create mode 100644 thirdparty/breakpad/src/common/mac/arch_utilities.h
+ create mode 100644 thirdparty/breakpad/src/common/mac/bootstrap_compat.cc
+ create mode 100644 thirdparty/breakpad/src/common/mac/bootstrap_compat.h
+ create mode 100644 thirdparty/breakpad/src/common/mac/byteswap.h
+ create mode 100644 thirdparty/breakpad/src/common/mac/file_id.cc
+ create mode 100644 thirdparty/breakpad/src/common/mac/file_id.h
+ create mode 100644 thirdparty/breakpad/src/common/mac/macho_id.cc
+ create mode 100644 thirdparty/breakpad/src/common/mac/macho_id.h
+ create mode 100644 thirdparty/breakpad/src/common/mac/macho_utilities.cc
+ create mode 100644 thirdparty/breakpad/src/common/mac/macho_utilities.h
+ create mode 100644 thirdparty/breakpad/src/common/mac/macho_walker.cc
+ create mode 100644 thirdparty/breakpad/src/common/mac/macho_walker.h
+ create mode 100644 thirdparty/breakpad/src/common/mac/scoped_task_suspend-inl.h
+ create mode 100644 thirdparty/breakpad/src/common/mac/string_utilities.cc
+ create mode 100644 thirdparty/breakpad/src/common/mac/string_utilities.h
+ create mode 100644 thirdparty/breakpad/src/common/mac/super_fat_arch.h
+
 diff --git a/SConstruct b/SConstruct
-index cac9836..6ccacd4 100644
+index 00f81f54ceab64a59d4e5c27ba20bdd3730903ab..6ccacd43bba3bbfa37f508b85c3f97522d405773 100644
 --- a/SConstruct
 +++ b/SConstruct
 @@ -682,7 +682,7 @@ editor_build_id = _first_nonempty(
@@ -20,40 +105,20 @@ index cac9836..6ccacd4 100644
              )
          else:
              env.Append(CPPDEFINES=["CRASH_REPORTER_ENABLED", "USE_BREAKPAD"])
-@@ -715,8 +715,13 @@ if env.editor_build:
- elif env.get("editor_crash_reporter"):
-     print_warning("editor_crash_reporter=yes is ignored for export templates; use crash_reporter=yes.")
- elif env.get("crash_reporter"):
--    if env["platform"] not in _crash_reporter_platforms:
--        print_warning(f"crash_reporter=yes is ignored on {env['platform']}; crash reporter is Windows/Linux only.")
-+    if env["platform"] == "android":
-+        # No Breakpad: Android keeps its own record of crashes, which is read at the next start.
-+        env.Append(CPPDEFINES=["CRASH_REPORTER_ENABLED"])
-+    elif env["platform"] not in _crash_reporter_platforms:
-+        print_warning(
+@@ -720,7 +720,7 @@ elif env.get("crash_reporter"):
+         env.Append(CPPDEFINES=["CRASH_REPORTER_ENABLED"])
+     elif env["platform"] not in _crash_reporter_platforms:
+         print_warning(
+-            f"crash_reporter=yes is ignored on {env['platform']}; crash reporter is Windows/Linux/Android only."
 +            f"crash_reporter=yes is ignored on {env['platform']}; crash reporter is Windows/Linux/macOS/Android only."
-+        )
+         )
      else:
          env.Append(CPPDEFINES=["CRASH_REPORTER_ENABLED", "USE_BREAKPAD"])
- 
 diff --git a/doc/classes/ProjectSettings.xml b/doc/classes/ProjectSettings.xml
-index ffe1a59..48ae04e 100644
+index 0693fc5d6680f91568e2ad94e2b6d624d6801fe4..48ae04e5fc21230577074ac53cdbeadb47a948c6 100644
 --- a/doc/classes/ProjectSettings.xml
 +++ b/doc/classes/ProjectSettings.xml
-@@ -505,6 +505,12 @@
- 		<member name="application/config/windows_native_icon" type="String" setter="" getter="" default="&quot;&quot;">
- 			Icon set in [code].ico[/code] format used on Windows to set the game's icon. This is done automatically on start by calling [method DisplayServer.set_native_icon].
- 		</member>
-+		<member name="application/crash_reporter/android_exit_record" type="bool" setter="" getter="" default="false">
-+			On Android 11 and newer, reads Android's own record of how the last run of the game ended, at the next start. Nothing is read while this is off, or before the player agrees to crash reports.
-+			A native crash and a Java crash become a crash report. A freeze ("not responding") is saved as well, but it is not sent until the game asks the player, see [method CrashReporter.get_freeze_reports]. Closing the game, or Android closing it in the background, gives no report. Too little memory is not reported yet.
-+			Read are the reason, the time, and Android's trace of a native crash or a freeze. From the trace only the signal, the names of the threads and the calls are kept. A Java crash has no trace. While the game runs, it keeps a small file with its version and, with [member application/crash_reporter/capture_context], the scene and the last actions. That file is removed when the game ends normally.
-+			[b]Note:[/b] Tell your players about it in your privacy policy. To send crash reports by themselves, set [member application/crash_reporter/upload_mode] to [code]InEngine[/code]. There is no reporter program on Android.
-+		</member>
- 		<member name="application/crash_reporter/app_id" type="String" setter="" getter="" default="&quot;&quot;">
- 			Stable product id sent with crash metadata and [code]X-App-Id[/code] from exported games. Shared with [member application/analytics/app_id]. Falls back to [member application/config/name] if empty. Read-only when the export template was built with a non-empty [code]template_app_id[/code]. The editor App ID is baked at compile time and is not this setting.
- 		</member>
-@@ -542,7 +548,7 @@
+@@ -548,7 +548,7 @@
  			If [code]true[/code], dump and sidecar files are removed after an HTTP 2xx upload.
  		</member>
  		<member name="application/crash_reporter/detect_hangs" type="bool" setter="" getter="" default="false">
@@ -62,16 +127,7 @@ index ffe1a59..48ae04e 100644
  		</member>
  		<member name="application/crash_reporter/enabled" type="bool" setter="" getter="" default="false">
  			Master switch after a template is compiled with [code]crash_reporter=yes[/code]. When [code]false[/code], dumps may still be written but spawn and upload are skipped.
-@@ -551,7 +557,7 @@
- 			POST URL for crash ingest, e.g. [code]https://crashes.example.com/v1/reports[/code]. Empty disables HTTP upload. Read-only when the export template was built with a non-empty [code]template_crash_reporter_endpoint[/code].
- 		</member>
- 		<member name="application/crash_reporter/include_logs" type="bool" setter="" getter="" default="true">
--			If [code]true[/code], a tail of the original session log is saved locally with its report. The in-engine uploader redacts the tail before sending and omits it when redaction is unavailable.
-+			If [code]true[/code], a tail of the original session log is saved locally with its report. The in-engine uploader redacts the tail before sending and omits it when redaction is unavailable. The call stack that [member application/crash_reporter/android_exit_record] sends is not a log, so this setting does not change it.
- 		</member>
- 		<member name="application/crash_reporter/include_project_settings_dump" type="bool" setter="" getter="" default="false">
- 			If [code]true[/code], a sanitized subset of project settings (name, version) is added to metadata. Tokens and secrets are never included.
-@@ -605,7 +611,7 @@
+@@ -611,7 +611,7 @@
  			Number of in-engine upload retries after the first attempt.
  		</member>
  		<member name="application/crash_reporter/spawn_on_crash" type="bool" setter="" getter="" default="true">
@@ -80,7 +136,7 @@ index ffe1a59..48ae04e 100644
  		</member>
  		<member name="application/crash_reporter/spawn_on_next_launch" type="bool" setter="" getter="" default="true">
  			If [code]true[/code], a start of the game opens the reporter program when a crash or freeze is waiting that the player has not seen there yet. Script errors alone do not open it. They are in its list when it opens for another reason, or after [method CrashReporter.launch_reporter]. This applies to the upload modes Sidecar and Both.
-@@ -617,7 +623,7 @@
+@@ -623,7 +623,7 @@
  			HTTP timeout in seconds for in-engine and sidecar uploads.
  		</member>
  		<member name="application/crash_reporter/upload_mode" type="int" setter="" getter="" default="0">
@@ -90,28 +146,10 @@ index ffe1a59..48ae04e 100644
  		<member name="application/crash_reporter/upload_on_startup" type="bool" setter="" getter="" default="true">
  			If [code]true[/code] and consent is not required, queue pending crash uploads on a worker thread after the first frame.
 diff --git a/modules/crash_reporter/SCsub b/modules/crash_reporter/SCsub
-index 9832810..543f9c0 100644
+index 90d5407676a93bc0f991d53ff50f2853af4b912d..543f9c0d9ec417179044b62532dbdd9cd604a573 100644
 --- a/modules/crash_reporter/SCsub
 +++ b/modules/crash_reporter/SCsub
-@@ -11,6 +11,7 @@ if env["tests"]:
- 
- env_crash.add_source_files(env.modules_sources, "register_types.cpp")
- env_crash.add_source_files(env.modules_sources, "crash_reporter.cpp")
-+env_crash.add_source_files(env.modules_sources, "android_exit_record.cpp")
- env_crash.add_source_files(env.modules_sources, "crash_reporter_project_settings.cpp")
- env_crash.add_source_files(env.modules_sources, "crash_reporter_util.cpp")
- env_crash.add_source_files(env.modules_sources, "crash_reporter_http.cpp")
-@@ -34,6 +35,9 @@ if env.get("crash_reporter") and not env.editor_build:
- if env.get("editor_crash_reporter") and env.editor_build:
-     use_breakpad = True
- 
-+if env["platform"] == "android":
-+    use_breakpad = False
-+
- if use_breakpad:
-     env_crash.Prepend(CPPPATH=["#thirdparty/breakpad/src"])
-     env_crash.add_source_files(env.modules_sources, "breakpad_linuxbsd_windows.cpp")
-@@ -54,6 +58,26 @@ if use_breakpad:
+@@ -58,6 +58,26 @@ if use_breakpad:
              "src/common/windows/guid_string.cc",
              "src/common/windows/string_utils.cc",
          ]
@@ -138,601 +176,14 @@ index 9832810..543f9c0 100644
      else:
          thirdparty_sources = [
              "src/common/convert_UTF.cc",
-diff --git a/modules/crash_reporter/android_exit_record.cpp b/modules/crash_reporter/android_exit_record.cpp
-new file mode 100644
-index 0000000..10bc4d9
---- /dev/null
-+++ b/modules/crash_reporter/android_exit_record.cpp
-@@ -0,0 +1,488 @@
-+/**************************************************************************/
-+/*  android_exit_record.cpp                                               */
-+/**************************************************************************/
-+/*                         This file is part of:                          */
-+/*                             BLAZIUM ENGINE                             */
-+/*                          https://blazium.app                           */
-+/**************************************************************************/
-+/* Copyright (c) 2024-present Blazium Engine contributors.                */
-+/*                                                                        */
-+/* Permission is hereby granted, free of charge, to any person obtaining  */
-+/* a copy of this software and associated documentation files (the        */
-+/* "Software"), to deal in the Software without restriction, including    */
-+/* without limitation the rights to use, copy, modify, merge, publish,    */
-+/* distribute, sublicense, and/or sell copies of the Software, and to     */
-+/* permit persons to whom the Software is furnished to do so, subject to  */
-+/* the following conditions:                                              */
-+/*                                                                        */
-+/* The above copyright notice and this permission notice shall be         */
-+/* included in all copies or substantial portions of the Software.        */
-+/*                                                                        */
-+/* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,        */
-+/* EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF     */
-+/* MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. */
-+/* IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY   */
-+/* CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,   */
-+/* TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE      */
-+/* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
-+/**************************************************************************/
-+
-+#include "android_exit_record.h"
-+
-+#include "crash_reporter_util.h"
-+
-+#include "core/os/time.h"
-+
-+namespace AndroidExitRecord {
-+
-+namespace {
-+
-+// ApplicationExitInfo.REASON_*
-+constexpr int REASON_LOW_MEMORY = 3;
-+constexpr int REASON_CRASH = 4;
-+constexpr int REASON_CRASH_NATIVE = 5;
-+constexpr int REASON_ANR = 6;
-+
-+// RunningAppProcessInfo.IMPORTANCE_FOREGROUND. A higher number is less important.
-+constexpr int IMPORTANCE_FOREGROUND = 100;
-+
-+constexpr int MAX_FRAMES = 128;
-+
-+// Reads one level of a protocol buffer. It stops at the first thing that does
-+// not fit, so a damaged or cut record cannot be read past its end.
-+struct ProtoReader {
-+	const uint8_t *data = nullptr;
-+	int64_t size = 0;
-+	int64_t pos = 0;
-+
-+	uint32_t field = 0;
-+	uint32_t wire = 0;
-+	uint64_t number = 0;
-+	ProtoReader message() const { return ProtoReader{ data + start, length }; }
-+	int64_t start = 0;
-+	int64_t length = 0;
-+
-+	ProtoReader() {}
-+	ProtoReader(const uint8_t *p_data, int64_t p_size) :
-+			data(p_data), size(p_size) {}
-+
-+	bool read_varint(uint64_t &r_value) {
-+		r_value = 0;
-+		for (int shift = 0; shift < 64; shift += 7) {
-+			if (pos >= size) {
-+				return false;
-+			}
-+			const uint8_t byte = data[pos++];
-+			r_value |= uint64_t(byte & 0x7f) << shift;
-+			if (!(byte & 0x80)) {
-+				return true;
-+			}
-+		}
-+		return false;
-+	}
-+
-+	bool next() {
-+		uint64_t key = 0;
-+		if (pos >= size || !read_varint(key)) {
-+			return false;
-+		}
-+		field = uint32_t(key >> 3);
-+		wire = uint32_t(key & 7);
-+		switch (wire) {
-+			case 0:
-+				return read_varint(number);
-+			case 1:
-+			case 5: {
-+				const int64_t bytes = wire == 1 ? 8 : 4;
-+				if (size - pos < bytes) {
-+					return false;
-+				}
-+				pos += bytes;
-+				return true;
-+			}
-+			case 2: {
-+				uint64_t bytes = 0;
-+				if (!read_varint(bytes) || bytes > uint64_t(size - pos)) {
-+					return false;
-+				}
-+				start = pos;
-+				length = int64_t(bytes);
-+				pos += length;
-+				return true;
-+			}
-+			default:
-+				return false;
-+		}
-+	}
-+
-+	bool is_number(uint32_t p_field) const { return field == p_field && wire == 0; }
-+	bool is_bytes(uint32_t p_field) const { return field == p_field && wire == 2; }
-+
-+	// One line, so that a name cannot imitate another part of the text.
-+	String text(int p_max) const {
-+		if (length == 0) {
-+			return String();
-+		}
-+		return String::utf8((const char *)data + start, int(MIN(length, int64_t(p_max)))).replace("\n", " ").replace("\r", " ");
-+	}
-+};
-+
-+// "/data/app/~~x/com.game-y/lib/arm64/libgodot_android.so" says where the
-+// game is installed. The name of the library is enough to find the fault.
-+String library_name(const String &p_path) {
-+	return p_path.get_slice("!", p_path.get_slice_count("!") - 1).get_file();
-+}
-+
-+// The call that ends a game is often in one of these, for every kind of fault.
-+bool is_system_library(const String &p_file) {
-+	for (const char *name : { "libc.so", "libc++_shared.so", "libart.so", "linker", "linker64", "[vdso]" }) {
-+		if (p_file == name) {
-+			return true;
-+		}
-+	}
-+	return false;
-+}
-+
-+// The first call that is not part of the system, without its address: that is different in every build.
-+String native_place(ProtoReader p_thread) {
-+	String first;
-+	int count = 0;
-+	while (p_thread.next()) {
-+		if (!p_thread.is_bytes(4) || count++ >= MAX_FRAMES) {
-+			continue;
-+		}
-+		String function;
-+		String file;
-+		ProtoReader frame = p_thread.message();
-+		while (frame.next()) {
-+			if (frame.is_bytes(4)) {
-+				function = frame.text(128);
-+			} else if (frame.is_bytes(6)) {
-+				file = library_name(frame.text(1024));
-+			}
-+		}
-+		const String place = function.is_empty() ? file : function + " (" + file + ")";
-+		if (!place.is_empty() && !is_system_library(file)) {
-+			return place;
-+		}
-+		if (first.is_empty()) {
-+			first = place;
-+		}
-+	}
-+	return first;
-+}
-+
-+String native_frame(ProtoReader p_frame, int p_index) {
-+	uint64_t address = 0;
-+	uint64_t offset = 0;
-+	String function;
-+	String file;
-+	String build_id;
-+	while (p_frame.next()) {
-+		if (p_frame.is_number(1)) {
-+			address = p_frame.number;
-+		} else if (p_frame.is_bytes(4)) {
-+			function = p_frame.text(512);
-+		} else if (p_frame.is_number(5)) {
-+			offset = p_frame.number;
-+		} else if (p_frame.is_bytes(6)) {
-+			file = library_name(p_frame.text(1024));
-+		} else if (p_frame.is_bytes(8)) {
-+			build_id = p_frame.text(64);
-+		}
-+	}
-+	String line = vformat("  #%s pc %s  %s", itos(p_index).lpad(2, "0"), String::num_uint64(address, 16).lpad(16, "0"), file.is_empty() ? String("<unknown>") : file);
-+	if (!function.is_empty()) {
-+		line += " (" + function + "+" + String::num_uint64(offset) + ")";
-+	}
-+	if (!build_id.is_empty()) {
-+		line += " (BuildId: " + build_id + ")";
-+	}
-+	return line + "\n";
-+}
-+
-+String native_thread(ProtoReader p_thread, bool p_crashed) {
-+	String name;
-+	String frames;
-+	int count = 0;
-+	while (p_thread.next()) {
-+		if (p_thread.is_bytes(2)) {
-+			name = p_thread.text(64);
-+		} else if (p_thread.is_bytes(4) && count < MAX_FRAMES) {
-+			frames += native_frame(p_thread.message(), count++);
-+		}
-+	}
-+	return vformat("Thread \"%s\"%s\n", name, p_crashed ? " (crashed)" : "") + frames + "\n";
-+}
-+
-+// Whole parts only. The service keeps the end of a long log, so a trace that
-+// is too long has to be cut here, where the important part is known.
-+bool append_part(String &r_text, int &r_left, const String &p_part) {
-+	const int bytes = p_part.utf8().length();
-+	if (bytes <= r_left) {
-+		r_text += p_part;
-+		r_left -= bytes;
-+		return true;
-+	}
-+	// A very deep stack: keep the calls nearest to the fault.
-+	for (const String &line : p_part.split("\n")) {
-+		const int line_bytes = line.utf8().length() + 1;
-+		if (line_bytes > r_left) {
-+			break;
-+		}
-+		r_text += line + "\n";
-+		r_left -= line_bytes;
-+	}
-+	r_left = 0;
-+	return false;
-+}
-+
-+} //namespace
-+
-+Kind kind_from_reason(int p_reason, int p_importance) {
-+	switch (p_reason) {
-+		case REASON_CRASH:
-+			return KIND_JAVA_CRASH;
-+		case REASON_CRASH_NATIVE:
-+			return KIND_NATIVE_CRASH;
-+		case REASON_ANR:
-+			return KIND_FREEZE;
-+		case REASON_LOW_MEMORY:
-+			// Android closes games in the background all the time. That is no fault.
-+			return p_importance > 0 && p_importance <= IMPORTANCE_FOREGROUND ? KIND_LOW_MEMORY : KIND_NONE;
-+		default:
-+			return KIND_NONE;
-+	}
-+}
-+
-+String report_kind(Kind p_kind) {
-+	switch (p_kind) {
-+		case KIND_NATIVE_CRASH:
-+		case KIND_JAVA_CRASH:
-+			return "crash";
-+		case KIND_FREEZE:
-+			return "hang";
-+		case KIND_LOW_MEMORY:
-+			// The service shows a kind that it does not know as a crash. Until it
-+			// knows "out_of_memory", such an end is not reported.
-+		case KIND_NONE:
-+			break;
-+	}
-+	return String();
-+}
-+
-+bool has_trace(Kind p_kind) {
-+	return p_kind == KIND_NATIVE_CRASH || p_kind == KIND_FREEZE;
-+}
-+
-+String reason_name(Kind p_kind) {
-+	switch (p_kind) {
-+		case KIND_NATIVE_CRASH:
-+			return "native_crash";
-+		case KIND_JAVA_CRASH:
-+			return "java_crash";
-+		case KIND_FREEZE:
-+			return "not_responding";
-+		case KIND_LOW_MEMORY:
-+			return "low_memory";
-+		case KIND_NONE:
-+			break;
-+	}
-+	return String();
-+}
-+
-+String native_trace_to_text(const Vector<uint8_t> &p_trace, int p_max_bytes, String *r_title) {
-+	uint64_t crashed_thread = 0;
-+	String signal;
-+	String signal_name;
-+	Vector<ProtoReader> threads;
-+	Vector<uint64_t> thread_ids;
-+
-+	ProtoReader root(p_trace.ptr(), p_trace.size());
-+	while (root.next()) {
-+		if (root.is_number(6)) {
-+			crashed_thread = root.number;
-+		} else if (root.is_bytes(10)) {
-+			String name;
-+			String code;
-+			ProtoReader reader = root.message();
-+			while (reader.next()) {
-+				if (reader.is_bytes(2)) {
-+					name = reader.text(32);
-+				} else if (reader.is_bytes(4)) {
-+					code = reader.text(32);
-+				}
-+			}
-+			signal_name = name;
-+			signal = code.is_empty() ? name : name + " (" + code + ")";
-+		} else if (root.is_bytes(16)) {
-+			uint64_t id = 0;
-+			ProtoReader thread;
-+			ProtoReader entry = root.message();
-+			while (entry.next()) {
-+				if (entry.is_number(1)) {
-+					id = entry.number;
-+				} else if (entry.is_bytes(2)) {
-+					thread = entry.message();
-+				}
-+			}
-+			if (thread.size > 0) {
-+				threads.push_back(thread);
-+				thread_ids.push_back(id);
-+			}
-+		}
-+	}
-+	if (signal.is_empty() && threads.is_empty()) {
-+		return String();
-+	}
-+	if (r_title) {
-+		*r_title = signal_name.is_empty() ? String("Native crash") : signal_name;
-+		for (int i = 0; i < threads.size(); i++) {
-+			if (thread_ids[i] == crashed_thread) {
-+				const String place = native_place(threads[i]);
-+				*r_title += place.is_empty() ? String() : " in " + place;
-+				break;
-+			}
-+		}
-+	}
-+
-+	String text;
-+	int left = p_max_bytes;
-+	if (!append_part(text, left, "Native crash: " + (signal.is_empty() ? String("unknown signal") : signal) + "\n\n")) {
-+		return text;
-+	}
-+	for (const bool crashed : { true, false }) {
-+		for (int i = 0; i < threads.size(); i++) {
-+			if ((thread_ids[i] == crashed_thread) == crashed && !append_part(text, left, native_thread(threads[i], crashed))) {
-+				return text;
-+			}
-+		}
-+	}
-+	return text;
-+}
-+
-+// The header of a thread is: "main" prio=5 tid=1 Native
-+// The calls are: at app.blazium.godot.Godot.x(Godot.kt:1), and
-+// native: #00 pc 0000  /data/app/x/lib/arm64/libgodot_android.so (name+1)
-+String freeze_trace_to_text(const String &p_trace, int p_max_bytes, String *r_title) {
-+	Vector<String> parts[3]; // The main thread, the render thread, the others.
-+	String current;
-+	int rank = 2;
-+	int frames = 0;
-+	String place;
-+	bool in_thread = false;
-+	const Vector<String> lines = p_trace.split("\n");
-+	for (int i = 0; i <= lines.size(); i++) {
-+		const String line = i < lines.size() ? lines[i].strip_edges() : String();
-+		if (line.is_empty() || line.begins_with("\"")) {
-+			if (in_thread && frames > 0) {
-+				parts[rank].push_back(current + "\n");
-+			}
-+			in_thread = false;
-+		}
-+		if (line.begins_with("\"")) {
-+			const int end = line.find("\"", 1);
-+			if (end < 0) {
-+				continue;
-+			}
-+			const String name = line.substr(1, end - 1).left(64);
-+			// The state is the last word: Native, Blocked, Runnable, Waiting.
-+			const String state = line.get_slice(" ", line.get_slice_count(" ") - 1);
-+			rank = name == "main" ? 0 : (name.begins_with("GLThread") || name.begins_with("VkThread") ? 1 : 2);
-+			current = vformat("Thread \"%s\"%s\n", name, state.is_valid_ascii_identifier() ? " " + state : String());
-+			frames = 0;
-+			in_thread = true;
-+			continue;
-+		}
-+		if (!in_thread || frames >= MAX_FRAMES) {
-+			continue;
-+		}
-+		if (line.begins_with("at ")) {
-+			current += "  " + line.left(512) + "\n";
-+			frames++;
-+			if (rank == 0 && place.is_empty()) {
-+				const String call = line.trim_prefix("at ").get_slice("(", 0).left(128);
-+				bool system = false;
-+				for (const char *prefix : { "java.", "android.", "com.android.", "dalvik.", "libcore.", "jdk.", "sun." }) {
-+					system = system || call.begins_with(prefix);
-+				}
-+				if (!system) {
-+					place = call;
-+				}
-+			}
-+		} else if (line.begins_with("native: #") || line.begins_with("#")) {
-+			String call = line.trim_prefix("native: ").left(1024);
-+			const int path = call.find("/");
-+			if (path >= 0) {
-+				int path_end = call.find(" (", path);
-+				if (path_end < 0) {
-+					path_end = call.length();
-+				}
-+				call = call.substr(0, path) + library_name(call.substr(path, path_end - path)) + call.substr(path_end);
-+			}
-+			current += "  " + call + "\n";
-+			frames++;
-+		} else if (line.begins_with("- waiting ") || line.begins_with("- locked ") || line.begins_with("- sleeping ")) {
-+			current += "  " + line.left(256) + "\n";
-+		}
-+	}
-+
-+	if (r_title) {
-+		*r_title = place.is_empty() ? String("Not responding") : "Not responding in " + place;
-+	}
-+	String text;
-+	int left = p_max_bytes;
-+	for (const Vector<String> &group : parts) {
-+		for (const String &part : group) {
-+			if (text.is_empty() && !append_part(text, left, "Not responding\n\n")) {
-+				return text;
-+			}
-+			if (!append_part(text, left, part)) {
-+				return text;
-+			}
-+		}
-+	}
-+	return text;
-+}
-+
-+String save_report(const String &p_crash_dir, const Dictionary &p_run, const Exit &p_exit, int p_max_log_bytes) {
-+	const Kind kind = kind_from_reason(p_exit.reason, p_exit.importance);
-+	const String run = p_run.get("id", String());
-+	const Dictionary build = p_run.get("report", Dictionary());
-+	if (report_kind(kind).is_empty() || run.length() != 32 || !run.is_valid_hex_number(false) || build.is_empty()) {
-+		return String();
-+	}
-+	const String id = "exit-" + run;
-+	const String base = p_crash_dir.path_join(id);
-+
-+	Dictionary data = build.duplicate(true);
-+	Dictionary details = data.get("metadata", Dictionary());
-+	details["kind"] = report_kind(kind);
-+	details["exit_reason"] = reason_name(kind);
-+	details["context"] = p_run.get("context", Dictionary());
-+	data["id"] = id;
-+	data["crashed_at"] = Time::get_singleton()->get_datetime_string_from_unix_time(p_exit.time_ms / 1000) + "Z";
-+
-+	// Cleaning can make a text longer, and only the end of a long log is sent.
-+	const int limit = p_max_log_bytes / 8 * 7;
-+	String trace;
-+	String title = kind == KIND_JAVA_CRASH ? "Java crash" : (kind == KIND_FREEZE ? "Not responding" : "Native crash");
-+	if (kind == KIND_NATIVE_CRASH) {
-+		trace = native_trace_to_text(p_exit.trace, limit, &title);
-+	} else if (kind == KIND_FREEZE && !p_exit.trace.is_empty()) {
-+		trace = freeze_trace_to_text(String::utf8((const char *)p_exit.trace.ptr(), p_exit.trace.size()), limit, &title);
-+	}
-+	details["message"] = CrashReporterUtil::redact_text(title);
-+	data["metadata"] = details;
-+	// The marker comes last, because it makes the report visible.
-+	if ((trace.is_empty() || CrashReporterUtil::write_text_file(base + ".log", CrashReporterUtil::redact_text(trace)) == OK) &&
-+			CrashReporterUtil::write_text_file(base + ".json", CrashReporterUtil::metadata_to_json(data)) == OK &&
-+			CrashReporterUtil::write_text_file(base + ".exit", String()) == OK) {
-+		return id;
-+	}
-+	// Without the marker nothing would ever find, or remove, the other files.
-+	CrashReporterUtil::discard_report_files(base + ".exit");
-+	return String();
-+}
-+
-+} //namespace AndroidExitRecord
-diff --git a/modules/crash_reporter/android_exit_record.h b/modules/crash_reporter/android_exit_record.h
-new file mode 100644
-index 0000000..95d4b28
---- /dev/null
-+++ b/modules/crash_reporter/android_exit_record.h
-@@ -0,0 +1,87 @@
-+/**************************************************************************/
-+/*  android_exit_record.h                                               */
-+/**************************************************************************/
-+/*                         This file is part of:                          */
-+/*                             BLAZIUM ENGINE                             */
-+/*                          https://blazium.app                           */
-+/**************************************************************************/
-+/* Copyright (c) 2024-present Blazium Engine contributors.                */
-+/*                                                                        */
-+/* Permission is hereby granted, free of charge, to any person obtaining  */
-+/* a copy of this software and associated documentation files (the        */
-+/* "Software"), to deal in the Software without restriction, including    */
-+/* without limitation the rights to use, copy, modify, merge, publish,    */
-+/* distribute, sublicense, and/or sell copies of the Software, and to     */
-+/* permit persons to whom the Software is furnished to do so, subject to  */
-+/* the following conditions:                                              */
-+/*                                                                        */
-+/* The above copyright notice and this permission notice shall be         */
-+/* included in all copies or substantial portions of the Software.        */
-+/*                                                                        */
-+/* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,        */
-+/* EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF     */
-+/* MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. */
-+/* IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY   */
-+/* CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,   */
-+/* TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE      */
-+/* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
-+/**************************************************************************/
-+
-+#pragma once
-+
-+#include "core/string/ustring.h"
-+#include "core/templates/vector.h"
-+#include "core/variant/dictionary.h"
-+
-+// Turns Android's own record of how the last run ended (ApplicationExitInfo)
-+// into what a crash report needs. Nothing here calls Android, so that it can
-+// be tested on every platform.
-+namespace AndroidExitRecord {
-+
-+enum Kind {
-+	KIND_NONE, // The player, the system or the game itself ended the run.
-+	KIND_NATIVE_CRASH,
-+	KIND_JAVA_CRASH,
-+	KIND_FREEZE,
-+	KIND_LOW_MEMORY,
-+};
-+
-+struct Exit {
-+	int reason = 0;
-+	int importance = 0;
-+	int64_t time_ms = 0;
-+	Vector<uint8_t> trace;
-+};
-+
-+// What a run leaves behind while the player agrees, for the start after it.
-+inline constexpr const char *RUN_FILE = "android_run.json";
-+
-+// The numbers are ApplicationExitInfo.REASON_* and RunningAppProcessInfo.IMPORTANCE_*.
-+Kind kind_from_reason(int p_reason, int p_importance);
-+
-+// The kind of the report, with the names that the service and desktop builds use.
-+String report_kind(Kind p_kind);
-+
-+// Android keeps no trace for a Java crash.
-+bool has_trace(Kind p_kind);
-+
-+// Names the source of the report in its metadata.
-+String reason_name(Kind p_kind);
-+
-+// Android writes a native crash as a protocol buffer. Only the signal, the
-+// thread names and the calls are read. Memory, registers, open files, the
-+// abort message and the system log are never copied. The thread that crashed
-+// comes first. A record that was cut off gives the part that is complete.
-+// The title says in a few words what happened and where. The service puts
-+// reports with the same title into one group.
-+String native_trace_to_text(const Vector<uint8_t> &p_trace, int p_max_bytes, String *r_title = nullptr);
-+
-+// The text that Android writes for a freeze. Only the thread names and the
-+// calls are kept, with the main thread and the render thread first.
-+String freeze_trace_to_text(const String &p_trace, int p_max_bytes, String *r_title = nullptr);
-+
-+// Saves a report about the end of a run in the folder of the other reports.
-+// Returns its ID, or an empty text if this end is not reported.
-+String save_report(const String &p_crash_dir, const Dictionary &p_run, const Exit &p_exit, int p_max_log_bytes);
-+
-+} //namespace AndroidExitRecord
 diff --git a/modules/crash_reporter/breakpad_linuxbsd_windows.cpp b/modules/crash_reporter/breakpad_linuxbsd_windows.cpp
-index 2bd40e6..4e7ce22 100644
+index ee539ffb49619cb6702372c8d12c73bb4d6a2383..979e385bd11abe28c074f424eaf8917aad6c2679 100644
 --- a/modules/crash_reporter/breakpad_linuxbsd_windows.cpp
 +++ b/modules/crash_reporter/breakpad_linuxbsd_windows.cpp
-@@ -42,6 +42,11 @@
- #include "client/windows/handler/exception_handler.h"
- 
- #include <windows.h>
+@@ -48,6 +48,11 @@
+ #ifdef _MSC_VER
+ #include <intrin.h>
+ #endif
 +#elif defined(MACOS_ENABLED)
 +#include "client/mac/handler/exception_handler.h"
 +
@@ -741,7 +192,7 @@ index 2bd40e6..4e7ce22 100644
  #else
  #include "client/linux/handler/exception_handler.h"
  #include "client/linux/handler/minidump_descriptor.h"
-@@ -495,6 +500,37 @@ static bool _win_dump_callback(const wchar_t *dump_path, const wchar_t *minidump
+@@ -542,6 +547,37 @@ static bool _win_dump_callback(const wchar_t *dump_path, const wchar_t *minidump
  	_spawn_reporter_win(g_last_dump);
  	return succeeded;
  }
@@ -779,16 +230,16 @@ index 2bd40e6..4e7ce22 100644
  #else
  // Breakpad asks its newest handler first when a signal arrives, even one that
  // was made without a signal handler. Only the crash handler may take it, or a
-@@ -545,6 +581,8 @@ void initialize_breakpad(bool p_register_handlers) {
- 	MultiByteToWideChar(CP_UTF8, 0, g_dump_dir, -1, wpath, 1024);
- 	const int handler_types = p_register_handlers ? google_breakpad::ExceptionHandler::HANDLER_EXCEPTION : google_breakpad::ExceptionHandler::HANDLER_NONE;
- 	g_handler = new google_breakpad::ExceptionHandler(std::wstring(wpath), p_register_handlers ? _win_crash_filter : nullptr, _win_dump_callback, nullptr, handler_types);
+@@ -597,6 +633,8 @@ void initialize_breakpad(bool p_register_handlers) {
+ 		_win_set_abort_handler(true);
+ 	}
+ #endif
 +#elif defined(MACOS_ENABLED)
 +	g_handler = new google_breakpad::ExceptionHandler(g_dump_dir, nullptr, _mac_dump_callback, nullptr, p_register_handlers, nullptr);
  #else
  	google_breakpad::MinidumpDescriptor descriptor(g_dump_dir);
  	g_handler = new google_breakpad::ExceptionHandler(descriptor, nullptr, _linux_dump_callback, nullptr, p_register_handlers, -1);
-@@ -568,6 +606,8 @@ void breakpad_set_dump_path(const char *p_utf8_path) {
+@@ -623,6 +661,8 @@ void breakpad_set_dump_path(const char *p_utf8_path) {
  	wchar_t wpath[1024];
  	MultiByteToWideChar(CP_UTF8, 0, p_utf8_path, -1, wpath, 1024);
  	g_handler->set_dump_path(std::wstring(wpath));
@@ -797,8 +248,8 @@ index 2bd40e6..4e7ce22 100644
  #else
  	g_handler->set_minidump_descriptor(google_breakpad::MinidumpDescriptor(p_utf8_path));
  #endif
-@@ -597,7 +637,7 @@ void breakpad_cache_spawn(const char *p_reporter_utf8, const char *p_game_utf8,
- 	g_spawn_on_crash = p_spawn_on_crash;
+@@ -660,7 +700,7 @@ const char *breakpad_cached_language() {
+ 	return g_language;
  }
  
 -#ifndef WINDOWS_ENABLED
@@ -806,7 +257,7 @@ index 2bd40e6..4e7ce22 100644
  void breakpad_handle_signal(int p_sig, siginfo_t *p_info, void *p_context) {
  	if (g_handler) {
  		g_handler->HandleSignal(p_sig, p_info, p_context);
-@@ -631,6 +671,8 @@ void breakpad_watchdog_enable(bool p_enable) {
+@@ -694,6 +734,8 @@ void breakpad_watchdog_enable(bool p_enable) {
  	if (MultiByteToWideChar(CP_UTF8, 0, g_dump_dir, -1, path, 1024)) {
  		g_watchdog_handler = new google_breakpad::ExceptionHandler(std::wstring(path), nullptr, _win_dump_callback, &g_watchdog_handler, google_breakpad::ExceptionHandler::HANDLER_NONE);
  	}
@@ -815,7 +266,7 @@ index 2bd40e6..4e7ce22 100644
  #else
  	google_breakpad::MinidumpDescriptor descriptor(g_dump_dir);
  	g_watchdog_handler = new google_breakpad::ExceptionHandler(descriptor, _only_on_request, _linux_dump_callback, &g_watchdog_handler, false, -1);
-@@ -639,7 +681,11 @@ void breakpad_watchdog_enable(bool p_enable) {
+@@ -702,7 +744,11 @@ void breakpad_watchdog_enable(bool p_enable) {
  
  void breakpad_write_hang() {
  	if (g_watchdog_handler && !g_crashed.load()) {
@@ -827,7 +278,7 @@ index 2bd40e6..4e7ce22 100644
  	}
  }
  
-@@ -654,6 +700,9 @@ void breakpad_write_minidump() {
+@@ -717,6 +763,9 @@ void breakpad_write_minidump() {
  		google_breakpad::ExceptionHandler manual(std::wstring(path), nullptr, _win_dump_callback, &g_manual_context, google_breakpad::ExceptionHandler::HANDLER_NONE);
  		manual.WriteMinidump();
  	}
@@ -838,87 +289,27 @@ index 2bd40e6..4e7ce22 100644
  	google_breakpad::MinidumpDescriptor descriptor(g_dump_dir);
  	google_breakpad::ExceptionHandler manual(descriptor, _only_on_request, _linux_dump_callback, &g_manual_context, false, -1);
 diff --git a/modules/crash_reporter/config.py b/modules/crash_reporter/config.py
-index f221424..4d51cd1 100644
+index 9c304129129a615a7876b07aed3aa5ba5d9dc2b8..4d51cd1885731bf9c422161ed1359027a1f2c34f 100644
 --- a/modules/crash_reporter/config.py
 +++ b/modules/crash_reporter/config.py
-@@ -1,7 +1,10 @@
+@@ -1,10 +1,10 @@
  def can_build(env, platform):
--    # Breakpad client is Windows/Linux only. Never build this module for web
--    # (editor or templates), Android, iOS, or other platforms.
--    if platform not in ("windows", "linuxbsd"):
+-    # Breakpad client is Windows/Linux only. Android templates use the system's
 +    # Breakpad client is Windows/Linux/macOS only. Android templates use the system's
-+    # record of past exits instead. Never build this module for web (editor or
-+    # templates), the Android editor, iOS, or other platforms.
-+    if platform == "android":
-+        return not env.editor_build and bool(env.get("crash_reporter", False))
+     # record of past exits instead. Never build this module for web (editor or
+     # templates), the Android editor, iOS, or other platforms.
+     if platform == "android":
+         return not env.editor_build and bool(env.get("crash_reporter", False))
+-    if platform not in ("windows", "linuxbsd"):
 +    if platform not in ("windows", "linuxbsd", "macos"):
          return False
      if env.editor_build:
          return True  # settings UI + console sink; Breakpad only if editor_crash_reporter=yes
 diff --git a/modules/crash_reporter/crash_reporter.cpp b/modules/crash_reporter/crash_reporter.cpp
-index a815597..dca7c70 100644
+index 0013c35eadd4913c7fc96b12dd70b0206d6c28a8..9dd2754e19e4d603e43720bc9a7bfe68e8249b98 100644
 --- a/modules/crash_reporter/crash_reporter.cpp
 +++ b/modules/crash_reporter/crash_reporter.cpp
-@@ -29,6 +29,7 @@
- 
- #include "crash_reporter.h"
- 
-+#include "android_exit_record.h"
- #include "breakpad_linuxbsd_windows.h"
- #include "crash_reporter_http.h"
- #include "crash_reporter_project_settings.h"
-@@ -71,6 +72,17 @@
- #include "editor/file_system/editor_paths.h"
- #endif
- 
-+#ifdef ANDROID_ENABLED
-+#include "platform/android/os_android.h"
-+
-+#include <android/api-level.h>
-+#endif
-+
-+// Where a report can carry what the game was doing.
-+#if defined(USE_BREAKPAD) || defined(ANDROID_ENABLED)
-+#define CRASH_CONTEXT_ENABLED
-+#endif
-+
- CrashReporter *CrashReporter::singleton = nullptr;
- 
- CrashReporter *CrashReporter::get_singleton() {
-@@ -107,6 +119,7 @@ void CrashReporter::shutdown() {
- 	}
- 	watch_stop.set();
- 	_stop_watchdog();
-+	_sync_exit_record(); // The run ends in the normal way.
- 	if (problem_handler_added) {
- 		remove_error_handler(&problem_handler);
- 		problem_handler_added = false;
-@@ -128,6 +141,7 @@ void CrashReporter::_bind_methods() {
- 	ClassDB::bind_method(D_METHOD("get_crash_directory"), &CrashReporter::get_crash_directory);
- 	ClassDB::bind_method(D_METHOD("get_pending_reports"), &CrashReporter::get_pending_reports);
- 	ClassDB::bind_method(D_METHOD("has_pending_reports"), &CrashReporter::has_pending_reports);
-+	ClassDB::bind_method(D_METHOD("get_freeze_reports"), &CrashReporter::get_freeze_reports);
- 	ClassDB::bind_method(D_METHOD("launch_reporter", "report_id"), &CrashReporter::launch_reporter, DEFVAL(String()));
- 	ClassDB::bind_method(D_METHOD("upload_report", "id"), &CrashReporter::upload_report);
- 	ClassDB::bind_method(D_METHOD("upload_pending"), &CrashReporter::upload_pending);
-@@ -157,6 +171,7 @@ void CrashReporter::_bind_methods() {
- 	ClassDB::bind_method(D_METHOD("get_last_dump_path"), &CrashReporter::get_last_dump_path);
- 	ClassDB::bind_method(D_METHOD("induce_crash"), &CrashReporter::induce_crash);
- 
-+	ADD_SIGNAL(MethodInfo("freeze_report_ready", PropertyInfo(Variant::STRING, "id")));
- 	ADD_SIGNAL(MethodInfo("upload_started", PropertyInfo(Variant::STRING, "id")));
- 	ADD_SIGNAL(MethodInfo("upload_progress", PropertyInfo(Variant::STRING, "id"), PropertyInfo(Variant::INT, "sent"), PropertyInfo(Variant::INT, "total")));
- 	ADD_SIGNAL(MethodInfo("upload_succeeded", PropertyInfo(Variant::STRING, "id"), PropertyInfo(Variant::INT, "response_code")));
-@@ -361,7 +376,7 @@ Error CrashReporter::clear_pending_reports(bool p_include_crashes, bool p_includ
- 		if (!dir->current_is_dir()) {
- 			const bool is_script_marker = fname.begins_with("script-") && fname.get_extension().to_lower() == "script";
- 			const bool is_crash_dump = fname.get_extension().to_lower() == "dmp";
--			if ((p_include_crashes && is_crash_dump) || (p_include_errors && is_script_marker)) {
-+			if ((p_include_crashes && (is_crash_dump || CrashReporterUtil::is_exit_marker(fname))) || (p_include_errors && is_script_marker)) {
- 				to_remove.push_back(crash_dir.path_join(fname));
- 			}
- 		}
-@@ -392,6 +407,10 @@ void CrashReporter::_sync_breakpad_handler() {
+@@ -408,6 +408,10 @@ void CrashReporter::_sync_breakpad_handler() {
  #if defined(WINDOWS_ENABLED) && defined(_MSC_VER) && !defined(TOOLS_ENABLED)
  		// The exception handler around main cannot see unhandled exceptions on other threads.
  		initialize_breakpad(true);
@@ -929,138 +320,7 @@ index a815597..dca7c70 100644
  #elif !defined(WINDOWS_ENABLED) && (!defined(DEBUG_ENABLED) || !defined(CRASH_HANDLER_ENABLED))
  		// Linux release templates omit the engine's debug signal handler.
  		initialize_breakpad(true);
-@@ -437,11 +456,18 @@ void CrashReporter::apply_telemetry_consent() {
- 	if (!perf_ok) {
- 		context_data.erase("metrics");
- 		_publish_context();
-+		// The file about this run must lose the numbers now, and not with the next step.
-+		// Without a yes to crash reports the file goes as a whole, further down.
-+		if (crashes_ok) {
-+			run_hash = 0;
-+			_save_run_record();
-+		}
- 	}
- 	_sync_breakpad_handler();
- 	if (crashes_ok || errors_ok) {
- 		_begin_context();
- 	}
-+	_sync_exit_record();
- 	_use_log();
- }
- 
-@@ -823,22 +849,8 @@ void CrashReporter::_capture_preview() {
- 	}
- }
- 
--void CrashReporter::_save_script_report() {
--	if (!is_enabled() || !is_errors_allowed()) {
--		return;
--	}
--	// A script error needs no process minidump. A zero-byte marker identifies
--	// the local report type and lets it use the same retention/consent queue.
--	const String id = "script-" + String(context_data.get("session_id", String()));
--	if (id.length() <= 7) {
--		return;
--	}
--	Ref<DirAccess> da = DirAccess::create(DirAccess::ACCESS_FILESYSTEM);
--	if (da.is_valid()) {
--		da->make_dir_recursive(get_crash_directory());
--	}
--	Dictionary details = extra_context.duplicate(true);
--	details["kind"] = "script_error";
-+Dictionary CrashReporter::_describe_build() const {
-+	Dictionary details;
- 	if (_uses_project_settings()) {
- #ifdef DEBUG_ENABLED
- 		details["debug_build"] = true;
-@@ -847,9 +859,7 @@ void CrashReporter::_save_script_report() {
- 			details["own_computer"] = true;
- 		}
- 	}
--	details["context"] = context_data;
- 	Dictionary data;
--	data["id"] = id;
- 	data["metadata"] = details;
- 	data["app_id"] = get_app_id();
- 	data["app_name"] = get_app_name();
-@@ -860,6 +870,29 @@ void CrashReporter::_save_script_report() {
- 	data["arch"] = Engine::get_singleton()->get_architecture_name();
- 	data["engine_version"] = String(GODOT_VERSION_FULL_NAME);
- 	data["engine_hash"] = String(GODOT_VERSION_HASH);
-+	return data;
-+}
-+
-+void CrashReporter::_save_script_report() {
-+	if (!is_enabled() || !is_errors_allowed()) {
-+		return;
-+	}
-+	// A script error needs no process minidump. A zero-byte marker identifies
-+	// the local report type and lets it use the same retention/consent queue.
-+	const String id = "script-" + String(context_data.get("session_id", String()));
-+	if (id.length() <= 7) {
-+		return;
-+	}
-+	Ref<DirAccess> da = DirAccess::create(DirAccess::ACCESS_FILESYSTEM);
-+	if (da.is_valid()) {
-+		da->make_dir_recursive(get_crash_directory());
-+	}
-+	Dictionary data = _describe_build();
-+	Dictionary details = data["metadata"];
-+	details.merge(extra_context.duplicate(true));
-+	details["kind"] = "script_error";
-+	details["context"] = context_data;
-+	data["id"] = id;
- 	data["crashed_at"] = Time::get_singleton()->get_datetime_string_from_system(true) + "Z";
- 	const String base = get_crash_directory().path_join(id);
- 	if (CrashReporterUtil::write_text_file(base + ".json", CrashReporterUtil::metadata_to_json(data)) == OK) {
-@@ -875,6 +908,9 @@ static String _report_path(const String &p_dir, const String &p_id) {
- 	if (p_id.begins_with("script-") && FileAccess::exists(path + ".script")) {
- 		return path + ".script";
- 	}
-+	if (p_id.begins_with("exit-") && FileAccess::exists(path + ".exit")) {
-+		return path + ".exit";
-+	}
- 	return path + ".dmp";
- }
- 
-@@ -930,7 +966,8 @@ Error CrashReporter::upload_report(const String &p_id) {
- 	job.build = get_build_id();
- 	job.endpoint = get_endpoint();
- 	job.max_bytes = int64_t(_setting_int("application/crash_reporter/max_upload_mb", 32)) * 1024 * 1024;
--	job.log_kb = _setting_bool("application/crash_reporter/include_logs", true) ? _setting_int("application/crash_reporter/log_tail_kb", 64) : 0;
-+	// The text of an Android report is its call stack and not the game's log.
-+	job.log_kb = CrashReporterUtil::is_exit_marker(dump.get_file()) || _setting_bool("application/crash_reporter/include_logs", true) ? _setting_int("application/crash_reporter/log_tail_kb", 64) : 0;
- 	job.timeout = _setting_int("application/crash_reporter/timeout_sec", 30);
- 	job.verify_tls = _setting_bool("application/crash_reporter/verify_tls", true);
- 	job.retries = _setting_int("application/crash_reporter/retry_count", 3);
-@@ -1170,11 +1207,16 @@ void CrashReporter::set_tag(const String &p_name, const String &p_value) {
- }
- 
- void CrashReporter::_publish_context() {
--#ifdef USE_BREAKPAD
-+#ifdef CRASH_CONTEXT_ENABLED
- 	if (capture_context) {
- 		context_data["breadcrumbs"] = breadcrumbs;
- 		context_data["tags"] = tags;
- 	}
-+#endif
-+#ifdef ANDROID_ENABLED
-+	run_changed = true; // process_frame() saves it.
-+#endif
-+#ifdef USE_BREAKPAD
- 	const String json = JSON::stringify(context_data);
- 	const String extra = extra_context.is_empty() ? String() : JSON::stringify(extra_context);
- 	const String fields = extra.is_empty() ? String() : extra.substr(1, extra.length() - 2);
-@@ -1183,7 +1225,7 @@ void CrashReporter::_publish_context() {
- }
- 
- void CrashReporter::_begin_context() {
--#ifdef USE_BREAKPAD
-+#ifdef CRASH_CONTEXT_ENABLED
- 	if (!is_enabled() || (!is_crashes_allowed() && !is_errors_allowed())) {
- 		return;
- 	}
-@@ -1191,9 +1233,18 @@ void CrashReporter::_begin_context() {
+@@ -1234,6 +1238,11 @@ void CrashReporter::_begin_context() {
  	include_system = _setting_bool("application/crash_reporter/include_system_info", true);
  	watch_hangs = is_crashes_allowed() && _setting_bool("application/crash_reporter/detect_hangs", false) &&
  			_setting_bool("application/crash_reporter/require_user_consent", true);
@@ -1072,877 +332,102 @@ index a815597..dca7c70 100644
  	// With the analytics setting on, script errors are counted and sent in batches
  	// without a report the player has to look at.
  	capture_script_errors = is_errors_allowed() && !_setting_bool("application/analytics/script_errors", false) && capture_context && _setting_bool("application/crash_reporter/capture_script_errors", false) && _setting_bool("application/crash_reporter/require_user_consent", true);
-+#ifndef USE_BREAKPAD
-+	watch_hangs = false; // Android notices a freeze by itself.
-+	capture_script_errors = false;
-+#endif
- 	if (include_system) {
- 		context_data["locale"] = OS::get_singleton()->get_locale();
- 		context_data["cpu"] = OS::get_singleton()->get_processor_name();
-@@ -1253,7 +1304,7 @@ void CrashReporter::_watchdog(void *p_data) {
- }
- 
- void CrashReporter::_sample_context(uint64_t p_now) {
--#ifdef USE_BREAKPAD
-+#ifdef CRASH_CONTEXT_ENABLED
- 	DisplayServer *display = DisplayServer::get_singleton();
- 	if (include_system && !context_data.has("gpu") && RenderingServer::get_singleton()) {
- 		context_data["gpu"] = RenderingServer::get_singleton()->get_video_adapter_name();
-@@ -1341,11 +1392,32 @@ void CrashReporter::process_frame() {
- 	if (startup_frames > 0 && --startup_frames == 0 && !uploading) {
- 		_queue_pending(true);
- 	}
--#ifdef USE_BREAKPAD
-+	if (freeze_frames > 0 && --freeze_frames == 0) {
-+		const TypedArray<Dictionary> freezes = get_freeze_reports();
-+		for (int i = 0; i < freezes.size(); i++) {
-+			const Dictionary row = freezes[i];
-+			// Once for each report, like the reporter window on desktop. Without a
-+			// listener nobody was asked, so it is told again at the next start.
-+			const String state_path = CrashReporterUtil::state_path_for_dump(row["dump_path"]);
-+			List<Connection> listeners;
-+			get_signal_connection_list(SNAME("freeze_report_ready"), &listeners);
-+			if (listeners.is_empty() || (FileAccess::exists(state_path) && CrashReporterUtil::read_text_file(state_path).strip_edges() == "shown")) {
-+				continue;
-+			}
-+			CrashReporterUtil::write_text_file(state_path, "shown");
-+			emit_signal(SNAME("freeze_report_ready"), String(row["id"]));
-+		}
-+	}
-+#ifdef CRASH_CONTEXT_ENABLED
-+	const uint64_t now = OS::get_singleton()->get_ticks_msec();
-+	// Not in every frame: a step before a crash can be missing, but the game stays smooth.
-+	if (run_changed && now - run_saved_ms >= 2000) {
-+		_save_run_record();
-+	}
- 	if (!capture_context && !watch_hangs && !include_system) {
- 		return;
- 	}
--	const uint64_t now = OS::get_singleton()->get_ticks_msec();
-+#ifdef USE_BREAKPAD
- 	if (watch_hangs) {
- 		DisplayServer *display = DisplayServer::get_singleton();
- 		const bool background = display && display->get_name() != "headless" && display->window_get_mode() == DisplayServerEnums::WINDOW_MODE_MINIMIZED;
-@@ -1357,6 +1429,7 @@ void CrashReporter::process_frame() {
- 			watchdog.start(_watchdog, this);
- 		}
- 	}
-+#endif
- 	sample_frames++;
- 	if (last_sample_ms == 0 || (capture_context && now - last_sample_ms >= 500)) {
- 		_sample_context(now);
-@@ -1399,6 +1472,7 @@ void CrashReporter::_startup_actions() {
- 	if (TelemetryConsent::is_restricted_session()) {
- 		clear_pending_reports(true, true);
- 		_sync_breakpad_handler();
-+		_sync_exit_record();
- 		return;
- 	}
- 	if (TelemetryConsent::get_category(TelemetryConsent::CATEGORY_CRASHES) == TelemetryConsent::STATE_DECLINED) {
-@@ -1409,9 +1483,11 @@ void CrashReporter::_startup_actions() {
- 	}
- 	if (!is_enabled() || !is_crashes_allowed()) {
- 		_sync_breakpad_handler();
-+		_sync_exit_record();
- 		return;
- 	}
- 	_sync_breakpad_handler();
-+	_sync_exit_record();
- 	_use_log(); // The project setting for the log is applied after set_log_path().
- 	CrashReporterUtil::prune_old_reports(get_crash_directory(), _setting_int("application/crash_reporter/max_pending", 10), _setting_int("application/crash_reporter/retain_days", 30));
- 
-@@ -1444,9 +1520,112 @@ void CrashReporter::_startup_actions() {
- void CrashReporter::report_user_data_dir_ready() {
- 	TelemetryConsent::reload();
- 	_begin_context();
-+	user_data_ready = true;
- 	_startup_actions();
- }
- 
-+// Freezes that wait for the player's answer. On desktop the reporter program asks.
-+TypedArray<Dictionary> CrashReporter::get_freeze_reports() const {
-+	TypedArray<Dictionary> freezes;
-+	if (!is_enabled() || !is_crashes_allowed()) {
-+		return freezes;
-+	}
-+	const TypedArray<Dictionary> pending = get_pending_reports();
-+	for (int i = 0; i < pending.size(); i++) {
-+		const Dictionary row = pending[i];
-+		const Dictionary meta = row.get("metadata", Dictionary());
-+		const Dictionary details = meta.get("metadata", Dictionary());
-+		if (String(row["id"]).begins_with("exit-") && String(details.get("kind", String())) == "hang" && String(row["state"]) != "refused") {
-+			freezes.push_back(row);
-+		}
-+	}
-+	return freezes;
-+}
-+
-+// Starts, or ends, the file about this run. It exists only while the player
-+// agrees and the setting is on, so an earlier run without both is never looked up.
-+void CrashReporter::_sync_exit_record() {
-+#ifdef ANDROID_ENABLED
-+	if (!user_data_ready) {
-+		return;
-+	}
-+	// Android 10 and older keep no record, so there is nothing to look up later.
-+	const bool allowed = !watch_stop.is_set() && android_get_device_api_level() >= 30 && !OS::get_singleton()->is_disable_crash_handler() && is_enabled() && is_crashes_allowed() && _setting_bool("application/crash_reporter/android_exit_record", false);
-+	const String path = get_crash_directory().path_join(AndroidExitRecord::RUN_FILE);
-+	if (!allowed) {
-+		run_id = String();
-+		run_record.clear();
-+		run_changed = false;
-+		freeze_frames = 0;
-+		if (FileAccess::exists(path)) {
-+			DirAccess::remove_absolute(path);
-+		}
-+		return;
-+	}
-+	if (!run_id.is_empty()) {
-+		return;
-+	}
-+	_read_last_exit();
-+	uint8_t random[16];
-+	if (CryptoCore::generate_random(random, sizeof(random)) != OK) {
-+		return;
-+	}
-+	run_id = String::hex_encode_buffer(random, sizeof(random));
-+	run_record["id"] = run_id;
-+	run_record["pid"] = OS::get_singleton()->get_process_id();
-+	run_record["started_ms"] = String::num_int64(int64_t(Time::get_singleton()->get_unix_time_from_system() * 1000.0));
-+	run_record["report"] = _describe_build();
-+	run_hash = 0;
-+	_save_run_record();
-+#endif
-+}
-+
-+void CrashReporter::_save_run_record() {
-+#ifdef ANDROID_ENABLED
-+	run_changed = false;
-+	if (run_id.is_empty()) {
-+		return;
-+	}
-+	run_saved_ms = OS::get_singleton()->get_ticks_msec();
-+	// These two change all the time. They alone are no reason to write.
-+	Dictionary steady = context_data.duplicate();
-+	steady.erase("uptime_ms");
-+	steady.erase("metrics");
-+	const uint32_t hash = steady.recursive_hash(0);
-+	if (hash == run_hash) {
-+		return;
-+	}
-+	run_hash = hash;
-+	run_record["context"] = context_data;
-+	Ref<DirAccess> da = DirAccess::create(DirAccess::ACCESS_FILESYSTEM);
-+	if (da.is_valid()) {
-+		da->make_dir_recursive(get_crash_directory());
-+	}
-+	CrashReporterUtil::write_text_file(get_crash_directory().path_join(AndroidExitRecord::RUN_FILE), CrashReporterUtil::metadata_to_json(run_record));
-+#endif
-+}
-+
-+void CrashReporter::_read_last_exit() {
-+#ifdef ANDROID_ENABLED
-+	const String dir = get_crash_directory();
-+	const String path = dir.path_join(AndroidExitRecord::RUN_FILE);
-+	if (FileAccess::exists(path)) {
-+		const Dictionary run = CrashReporterUtil::parse_metadata_json(CrashReporterUtil::read_text_file(path));
-+		AndroidExitRecord::Exit last;
-+		if (OS_Android::get_singleton()->get_past_exit(int(run.get("pid", 0)), String(run.get("started_ms", "0")).to_int(), last.reason, last.importance, last.time_ms)) {
-+			// The trace is only read for an end that is reported.
-+			if (AndroidExitRecord::has_trace(AndroidExitRecord::kind_from_reason(last.reason, last.importance))) {
-+				last.trace = OS_Android::get_singleton()->get_past_exit_trace(int(run.get("pid", 0)), last.time_ms);
-+			}
-+			AndroidExitRecord::save_report(dir, run, last, _setting_int("application/crash_reporter/log_tail_kb", 64) * 1024);
-+		}
-+		// After saving: a report has the name of its run, so a second try cannot double it.
-+		DirAccess::remove_absolute(path);
-+	}
-+	freeze_frames = 2;
-+#endif
-+}
-+
- String CrashReporter::write_minidump() {
- #ifndef USE_BREAKPAD
- 	return String();
-@@ -1483,7 +1662,7 @@ String CrashReporter::get_last_dump_path() const {
- }
- 
- void CrashReporter::induce_crash() {
--#ifdef USE_BREAKPAD
-+#ifdef CRASH_CONTEXT_ENABLED
- 	if (capture_context && Thread::is_main_thread()) {
- 		_sample_context(OS::get_singleton()->get_ticks_msec());
- 	}
-diff --git a/modules/crash_reporter/crash_reporter.h b/modules/crash_reporter/crash_reporter.h
-index a51f36b..60a4ce5 100644
---- a/modules/crash_reporter/crash_reporter.h
-+++ b/modules/crash_reporter/crash_reporter.h
-@@ -89,6 +89,20 @@ private:
- 	void _stop_watchdog();
- 	void _use_log();
- 	void _sync_breakpad_handler();
-+
-+	// Android writes down why a run ended. This run leaves a small file, so that
-+	// the next start can ask for the end of exactly this run.
-+	bool user_data_ready = false;
-+	String run_id;
-+	Dictionary run_record;
-+	bool run_changed = false;
-+	[[maybe_unused]] uint32_t run_hash = 0; // Only Android uses it.
-+	uint64_t run_saved_ms = 0;
-+	int freeze_frames = 0;
-+	void _sync_exit_record();
-+	void _read_last_exit();
-+	void _save_run_record();
-+	Dictionary _describe_build() const;
- 	static void _watchdog(void *p_data);
- 	static void _on_problem(void *p_userdata, const char *, const char *, int, const char *, const char *, bool, ErrorHandlerType p_type);
- 
-@@ -155,6 +169,7 @@ public:
- 	String get_crash_directory() const;
- 	TypedArray<Dictionary> get_pending_reports() const;
- 	bool has_pending_reports() const;
-+	TypedArray<Dictionary> get_freeze_reports() const;
- 
- 	Error launch_reporter(const String &p_report_id = String());
- 	Error upload_report(const String &p_id);
-diff --git a/modules/crash_reporter/crash_reporter_project_settings.cpp b/modules/crash_reporter/crash_reporter_project_settings.cpp
-index 49870cd..769a881 100644
---- a/modules/crash_reporter/crash_reporter_project_settings.cpp
-+++ b/modules/crash_reporter/crash_reporter_project_settings.cpp
-@@ -97,6 +97,7 @@ void crash_reporter_register_project_settings() {
- 	GLOBAL_DEF_BASIC("application/crash_reporter/include_logs", true);
- 	GLOBAL_DEF_BASIC("application/crash_reporter/capture_context", false);
- 	GLOBAL_DEF_BASIC("application/crash_reporter/detect_hangs", false);
-+	GLOBAL_DEF_BASIC("application/crash_reporter/android_exit_record", false);
- 	GLOBAL_DEF_BASIC("application/crash_reporter/capture_script_errors", false);
- 	GLOBAL_DEF_BASIC("application/crash_reporter/include_scene_tree", false);
- 	GLOBAL_DEF_BASIC("application/crash_reporter/include_screenshot", false);
 diff --git a/modules/crash_reporter/crash_reporter_util.cpp b/modules/crash_reporter/crash_reporter_util.cpp
-index 53c2582..67abcb0 100644
+index 67abcb028d98718e1c3532b7bc70de8b23e4448a..57aca2dbff98a3a7a4099616a058f031a89c29ba 100644
 --- a/modules/crash_reporter/crash_reporter_util.cpp
 +++ b/modules/crash_reporter/crash_reporter_util.cpp
-@@ -45,6 +45,10 @@ String report_id_from_dump_path(const String &p_dump_path) {
- 	return p_dump_path.get_file().get_basename();
- }
- 
-+bool is_exit_marker(const String &p_file) {
-+	return p_file.begins_with("exit-") && p_file.get_extension() == "exit";
-+}
-+
- String sidecar_path_for_dump(const String &p_dump_path) {
- 	return p_dump_path.get_basename() + ".json";
- }
-@@ -224,7 +228,7 @@ Vector<LocalReport> list_local_reports(const String &p_crash_dir) {
- 		}
- 		LocalReport report;
- 		report.is_script = fname.begins_with("script-") && fname.get_extension() == "script";
--		if (!report.is_script && fname.get_extension().to_lower() != "dmp") {
-+		if (!report.is_script && !is_exit_marker(fname) && fname.get_extension().to_lower() != "dmp") {
- 			continue;
- 		}
- 		report.path = p_crash_dir.path_join(fname);
-diff --git a/modules/crash_reporter/crash_reporter_util.h b/modules/crash_reporter/crash_reporter_util.h
-index 0e9d90a..34d205b 100644
---- a/modules/crash_reporter/crash_reporter_util.h
-+++ b/modules/crash_reporter/crash_reporter_util.h
-@@ -57,6 +57,8 @@ struct MultipartBody {
+@@ -199,8 +199,19 @@ struct LocalReport {
+ 	uint64_t modified = 0;
+ 	bool is_script = false;
+ 	bool submitted = false;
++	bool unfinished = false;
  };
  
- String report_id_from_dump_path(const String &p_dump_path);
-+// A crash or freeze that Android recorded. It has no dump, so an empty file stands for it.
-+bool is_exit_marker(const String &p_file);
- String sidecar_path_for_dump(const String &p_dump_path);
- String state_path_for_dump(const String &p_dump_path);
- String state_to_string(ReportState p_state);
-diff --git a/modules/crash_reporter/doc_classes/CrashReporter.xml b/modules/crash_reporter/doc_classes/CrashReporter.xml
-index 97a5dd4..23fabfe 100644
---- a/modules/crash_reporter/doc_classes/CrashReporter.xml
-+++ b/modules/crash_reporter/doc_classes/CrashReporter.xml
-@@ -94,6 +94,28 @@
- 				Returns the resolved ingest URL.
- 			</description>
- 		</method>
-+		<method name="get_freeze_reports" qualifiers="const">
-+			<return type="Dictionary[]" />
-+			<description>
-+				Returns the freezes on Android that wait for the player's answer, in the form of [method get_pending_reports]. They are never sent by themselves. Ask the player, then call [method upload_report] or [method discard_report]. See [member ProjectSettings.application/crash_reporter/android_exit_record].
-+				[codeblock]
-+				func _ready():
-+				    var freezes := CrashReporter.get_freeze_reports()
-+				    if not freezes.is_empty():
-+				        $AskFreeze.set_meta("id", freezes[0].id) # The newest one.
-+				        $AskFreeze.popup_centered()
-+
-+				func _on_ask_freeze_confirmed():
-+				    # A crash report can be on its way at the start.
-+				    while CrashReporter.is_uploading():
-+				        await get_tree().process_frame
-+				    CrashReporter.upload_report($AskFreeze.get_meta("id"))
-+
-+				func _on_ask_freeze_canceled():
-+				    CrashReporter.discard_report($AskFreeze.get_meta("id"))
-+				[/codeblock]
-+			</description>
-+		</method>
- 		<method name="get_last_dump_path" qualifiers="const">
- 			<return type="String" />
- 			<description>
-@@ -247,6 +269,12 @@
- 		</method>
- 	</methods>
- 	<signals>
-+		<signal name="freeze_report_ready">
-+			<param index="0" name="id" type="String" />
-+			<description>
-+				Emitted once for each freeze that waits for the player's answer, shortly after the start. A scene that is loaded later can call [method get_freeze_reports] instead.
-+			</description>
-+		</signal>
- 		<signal name="upload_failed">
- 			<param index="0" name="id" type="String" />
- 			<param index="1" name="error" type="String" />
-diff --git a/modules/crash_reporter/tests/test_crash_reporter.cpp b/modules/crash_reporter/tests/test_crash_reporter.cpp
-index dabc02d..cd94655 100644
---- a/modules/crash_reporter/tests/test_crash_reporter.cpp
-+++ b/modules/crash_reporter/tests/test_crash_reporter.cpp
-@@ -29,6 +29,7 @@
- 
- #include "test_crash_reporter.h"
- 
-+#include "modules/crash_reporter/android_exit_record.h"
- #include "modules/crash_reporter/breakpad_linuxbsd_windows.h"
- #include "modules/crash_reporter/crash_reporter.h"
- #include "modules/crash_reporter/crash_reporter_http.h"
-@@ -51,6 +52,7 @@
- #include "core/os/os.h"
- #include "core/os/thread.h"
- #include "core/os/time.h"
-+#include "tests/test_utils.h"
- 
- void test_crash_reporter_multipart() {
- 	Vector<uint8_t> dump;
-@@ -520,6 +522,273 @@ void test_crash_reporter_consent_and_cleanup() {
- #endif
- }
- 
-+// Android writes a native crash as a protocol buffer. These helpers build one.
-+static void _proto_varint(Vector<uint8_t> &r_out, uint64_t p_value) {
-+	while (p_value > 0x7f) {
-+		r_out.push_back(uint8_t(p_value & 0x7f) | 0x80);
-+		p_value >>= 7;
-+	}
-+	r_out.push_back(uint8_t(p_value));
-+}
-+
-+static void _proto_number(Vector<uint8_t> &r_out, int p_field, uint64_t p_value) {
-+	_proto_varint(r_out, uint64_t(p_field) << 3);
-+	_proto_varint(r_out, p_value);
-+}
-+
-+static void _proto_bytes(Vector<uint8_t> &r_out, int p_field, const Vector<uint8_t> &p_value) {
-+	_proto_varint(r_out, (uint64_t(p_field) << 3) | 2);
-+	_proto_varint(r_out, p_value.size());
-+	r_out.append_array(p_value);
-+}
-+
-+static void _proto_text(Vector<uint8_t> &r_out, int p_field, const String &p_value) {
-+	_proto_bytes(r_out, p_field, p_value.to_utf8_buffer());
-+}
-+
-+static Vector<uint8_t> _proto_thread_entry(int p_id, const String &p_name, const String &p_function, int p_frames = 1) {
-+	Vector<uint8_t> thread;
-+	_proto_number(thread, 1, p_id);
-+	_proto_text(thread, 2, p_name);
-+	Vector<uint8_t> reg;
-+	_proto_text(reg, 1, "REGISTER");
-+	_proto_number(reg, 2, 0xabcdef);
-+	_proto_bytes(thread, 3, reg);
-+	for (int i = 0; i < p_frames; i++) {
-+		Vector<uint8_t> frame;
-+		_proto_number(frame, 1, 0x1234 + i);
-+		_proto_number(frame, 2, 0x7fff00001234);
-+		_proto_text(frame, 4, p_function);
-+		_proto_number(frame, 5, 16);
-+		_proto_text(frame, 6, "/data/app/~~secretpath==/com.example.game-abc==/base.apk!/lib/arm64-v8a/libgodot_android.so");
-+		_proto_text(frame, 8, "0011aabb");
-+		_proto_bytes(thread, 4, frame);
-+	}
-+	Vector<uint8_t> memory;
-+	_proto_text(memory, 4, "MEMORY CONTENT");
-+	_proto_bytes(thread, 5, memory);
-+	Vector<uint8_t> entry;
-+	_proto_number(entry, 1, p_id);
-+	_proto_bytes(entry, 2, thread);
-+	return entry;
-+}
-+
-+static Vector<uint8_t> _android_tombstone(int p_frames = 1) {
-+	Vector<uint8_t> record;
-+	_proto_text(record, 2, "FINGERPRINT");
-+	_proto_number(record, 5, 100);
-+	_proto_number(record, 6, 102);
-+	_proto_text(record, 9, "COMMAND LINE");
-+	Vector<uint8_t> signal;
-+	_proto_number(signal, 1, 11);
-+	_proto_text(signal, 2, "SIGSEGV");
-+	_proto_text(signal, 4, "SEGV_MAPERR");
-+	_proto_bytes(record, 10, signal);
-+	_proto_text(record, 14, "ABORT MESSAGE");
-+	_proto_bytes(record, 16, _proto_thread_entry(100, "main", "looper"));
-+	_proto_bytes(record, 16, _proto_thread_entry(102, "GLThread 12", "CrashReporter::induce_crash()", p_frames));
-+	Vector<uint8_t> fd;
-+	_proto_text(fd, 2, "OPEN FILE");
-+	_proto_bytes(record, 19, fd);
-+	Vector<uint8_t> log;
-+	_proto_text(log, 1, "SYSTEM LOG");
-+	_proto_bytes(record, 18, log);
-+	return record;
-+}
-+
-+static const char *_android_freeze = R"(----- pid 100 at 2026-12-26 10:00:00.000 -----
-+Cmd line: com.example.game
-+Build fingerprint: 'FINGERPRINT'
-+Heap: 5% free, 10MB/11MB; 1000 objects
-+
-+DALVIK THREADS (3):
-+"Signal Catcher" daemon prio=10 tid=6 Runnable
-+  | group="system" sCount=0 ucsCount=0 flags=0 obj=0x1 self=0x2
-+  | stack=0x70-0x71 stackSize=991KB
-+  native: #00 pc 0000000000539b1c  /apex/com.android.art/lib64/libart.so (art::DumpNativeStack+120)
-+  (no managed stack frames)
-+
-+"main" prio=5 tid=1 Blocked
-+  | sysTid=100 nice=-10 cgrp=top-app sched=0/0 handle=0x3
-+  at com.example.game.Main.wait(Main.kt:10)
-+  - waiting to lock <0x0abc> (a java.lang.Object) held by thread 12
-+  at android.os.Looper.loop(Looper.java:288)
-+
-+"GLThread 12" prio=5 tid=12 Sleeping
-+  native: #00 pc 00000000000d1234  /data/app/~~secretpath==/com.example.game-abc==/lib/arm64/libgodot_android.so (OS::delay_usec(unsigned int)+20) (BuildId: 0011aabb)
-+  at app.blazium.godot.GodotLib.step(Native method)
-+
-+"player@example.com" prio=5 tid=13 Waiting
-+  at java.lang.Object.wait(Native method)
-+
-+----- end 100 -----
-+)";
-+
-+void test_crash_reporter_android_exit_kinds() {
-+	using namespace AndroidExitRecord;
-+	// The number of the reason, the importance, what it is, and the kind of the report.
-+	const struct {
-+		int reason;
-+		int importance;
-+		Kind kind;
-+		const char *report;
-+	} cases[] = {
-+		{ 0, 100, KIND_NONE, "" }, // Unknown.
-+		{ 1, 100, KIND_NONE, "" }, // The game closed itself.
-+		{ 2, 100, KIND_NONE, "" }, // A signal from outside.
-+		{ 3, 100, KIND_LOW_MEMORY, "" }, // Known, but not sent until the service knows it.
-+		{ 3, 400, KIND_NONE, "" }, // Closed in the background to make room.
-+		{ 3, 0, KIND_NONE, "" },
-+		{ 4, 100, KIND_JAVA_CRASH, "crash" },
-+		{ 5, 100, KIND_NATIVE_CRASH, "crash" },
-+		{ 5, 400, KIND_NATIVE_CRASH, "crash" },
-+		{ 6, 100, KIND_FREEZE, "hang" },
-+		{ 7, 100, KIND_NONE, "" },
-+		{ 10, 100, KIND_NONE, "" }, // The player closed it.
-+		{ 11, 100, KIND_NONE, "" },
-+		{ 99, 100, KIND_NONE, "" },
-+	};
-+	for (const auto &c : cases) {
-+		CAPTURE(c.reason);
-+		CHECK(kind_from_reason(c.reason, c.importance) == c.kind);
-+		CHECK(report_kind(c.kind) == c.report);
-+	}
-+}
-+
-+void test_crash_reporter_android_native_trace() {
-+	const Vector<uint8_t> record = _android_tombstone();
-+	String title;
-+	const String text = AndroidExitRecord::native_trace_to_text(record, 65536, &title);
-+	CHECK(title == "SIGSEGV in CrashReporter::induce_crash() (libgodot_android.so)");
-+	CHECK(text.begins_with("Native crash: SIGSEGV (SEGV_MAPERR)\n\nThread \"GLThread 12\" (crashed)\n  #00 pc 0000000000001234  libgodot_android.so (CrashReporter::induce_crash()+16) (BuildId: 0011aabb)\n"));
-+	CHECK(text.contains("Thread \"main\"\n  #00"));
-+	for (const char *secret : { "secretpath", "com.example", "REGISTER", "abcdef", "MEMORY", "ABORT", "OPEN FILE", "SYSTEM LOG", "COMMAND", "FINGERPRINT" }) {
-+		CAPTURE(secret);
-+		CHECK(!text.contains(secret));
-+	}
-+
-+	// A record can end anywhere. It must never be read past its end.
-+	for (int i = 0; i < record.size(); i++) {
-+		(void)AndroidExitRecord::native_trace_to_text(record.slice(0, i), 65536);
-+	}
-+	CHECK(AndroidExitRecord::native_trace_to_text(Vector<uint8_t>(), 65536).is_empty());
-+	CHECK(AndroidExitRecord::native_trace_to_text(String("this is no protocol buffer").to_utf8_buffer(), 65536).is_empty());
-+
-+	// A long trace keeps the thread that crashed.
-+	const String cut = AndroidExitRecord::native_trace_to_text(_android_tombstone(500), 1000);
-+	CHECK(cut.utf8().length() <= 1000);
-+	CHECK(cut.contains("(crashed)\n  #00 pc"));
-+	CHECK(!cut.contains("\"main\""));
-+	CHECK(AndroidExitRecord::native_trace_to_text(_android_tombstone(500), 1 << 20).contains("#127"));
-+	CHECK(!AndroidExitRecord::native_trace_to_text(_android_tombstone(500), 1 << 20).contains("#128"));
-+}
-+
-+void test_crash_reporter_android_freeze_trace() {
-+	String title;
-+	const String text = AndroidExitRecord::freeze_trace_to_text(_android_freeze, 65536, &title);
-+	CHECK(title == "Not responding in com.example.game.Main.wait");
-+	CHECK(text.begins_with("Not responding\n\nThread \"main\" Blocked\n  at com.example.game.Main.wait(Main.kt:10)\n  - waiting to lock"));
-+	CHECK(text.contains("  #00 pc 00000000000d1234  libgodot_android.so (OS::delay_usec(unsigned int)+20) (BuildId: 0011aabb)\n"));
-+	CHECK(text.find("\"main\"") < text.find("\"GLThread 12\""));
-+	CHECK(text.find("\"GLThread 12\"") < text.find("\"Signal Catcher\""));
-+	for (const char *left_out : { "secretpath", "Cmd line", "FINGERPRINT", "sysTid", "stackSize", "Heap" }) {
-+		CAPTURE(left_out);
-+		CHECK(!text.contains(left_out));
-+	}
-+	CHECK(AndroidExitRecord::freeze_trace_to_text("", 65536).is_empty());
-+	CHECK(AndroidExitRecord::freeze_trace_to_text("\"main", 65536).is_empty());
-+	CHECK(AndroidExitRecord::freeze_trace_to_text(_android_freeze, 200).utf8().length() <= 200);
-+}
-+
-+void test_crash_reporter_android_reports() {
-+	const String dir = TestUtils::get_temp_path("crash_reporter_android");
-+	Ref<DirAccess> da = DirAccess::create(DirAccess::ACCESS_FILESYSTEM);
-+	da->make_dir_recursive(dir);
-+
-+	Dictionary build;
-+	build["app_id"] = "the-app";
-+	build["build_id"] = "build-of-the-crash";
-+	build["os"] = "Android";
-+	Dictionary context;
-+	context["scene"] = "Level2";
-+	Dictionary run;
-+	run["id"] = String("0123456789abcdef").repeat(2);
-+	run["report"] = build;
-+	run["context"] = context;
-+
-+	AndroidExitRecord::Exit end;
-+	end.importance = 100;
-+	end.time_ms = int64_t(1798279200) * 1000;
-+
-+	// The player closed it, Android made room, or the file about the run is damaged.
-+	end.reason = 10;
-+	CHECK(AndroidExitRecord::save_report(dir, run, end, 65536).is_empty());
-+	end.reason = 3;
-+	CHECK(AndroidExitRecord::save_report(dir, run, end, 65536).is_empty());
-+	end.reason = 5;
-+	CHECK(AndroidExitRecord::save_report(dir, Dictionary(), end, 65536).is_empty());
-+	Dictionary bad = run.duplicate();
-+	bad["id"] = "../../0123456789abcdef0123456789";
-+	CHECK(AndroidExitRecord::save_report(dir, bad, end, 65536).is_empty());
-+	CHECK(CrashReporterUtil::scan_pending_reports(dir, 10, 0).is_empty());
-+
-+	// A save that fails half way leaves nothing behind: a folder stands where a file has to go.
-+	end.trace = _android_tombstone();
-+	da->make_dir_recursive(dir.path_join("exit-0123456789abcdef0123456789abcdef.json"));
-+	ERR_PRINT_OFF;
-+	CHECK(AndroidExitRecord::save_report(dir, run, end, 65536).is_empty());
-+	ERR_PRINT_ON;
-+	CHECK(!FileAccess::exists(dir.path_join("exit-0123456789abcdef0123456789abcdef.log")));
-+	CHECK(!FileAccess::exists(dir.path_join("exit-0123456789abcdef0123456789abcdef.exit")));
-+	da->remove(dir.path_join("exit-0123456789abcdef0123456789abcdef.json"));
-+
-+	// A native crash keeps the build and the scene of the run that crashed.
-+	const String id = AndroidExitRecord::save_report(dir, run, end, 65536);
-+	CHECK(id == "exit-0123456789abcdef0123456789abcdef");
-+	CHECK(AndroidExitRecord::save_report(dir, run, end, 65536) == id); // Again: still one report.
-+	TypedArray<Dictionary> pending = CrashReporterUtil::scan_pending_reports(dir, 10, 0);
-+	REQUIRE(pending.size() == 1);
-+	Dictionary meta = Dictionary(pending[0])["metadata"];
-+	Dictionary details = meta["metadata"];
-+	CHECK(String(details["kind"]) == "crash");
-+	CHECK(String(details["exit_reason"]) == "native_crash");
-+	CHECK(String(details["message"]).begins_with("SIGSEGV in ")); // The service groups by it.
-+	CHECK(String(Dictionary(details["context"])["scene"]) == "Level2");
-+	CHECK(String(meta["build_id"]) == "build-of-the-crash");
-+	CHECK(String(meta["crashed_at"]).begins_with("2026-12-26T"));
-+	CHECK(CrashReporterUtil::read_text_file(dir.path_join(id + ".log")).contains("induce_crash"));
-+	CHECK(!build.has("id")); // The caller's data stays as it was.
-+
-+	// A freeze, with a name in a thread name that must not stay.
-+	run["id"] = String("fedcba9876543210").repeat(2);
-+	end.reason = 6;
-+	end.trace = String(_android_freeze).to_utf8_buffer();
-+	const String freeze = AndroidExitRecord::save_report(dir, run, end, 65536);
-+	const String log = CrashReporterUtil::read_text_file(dir.path_join(freeze + ".log"));
-+	CHECK(log.contains("Thread \"main\" Blocked"));
-+	CHECK(!log.contains("player@example.com"));
-+
-+	// Android keeps no trace for a Java crash. The report says what it is.
-+	run["id"] = String("00112233aabbccdd").repeat(2);
-+	end.reason = 4;
-+	end.trace.clear();
-+	const String java = AndroidExitRecord::save_report(dir, run, end, 65536);
-+	CHECK(!java.is_empty());
-+	CHECK(!FileAccess::exists(dir.path_join(java + ".log")));
-+
-+	// The same limit and the same clearing as for the other reports.
-+	CHECK(CrashReporterUtil::scan_pending_reports(dir, 10, 0).size() == 3);
-+	CrashReporterUtil::prune_old_reports(dir, 1, 0);
-+	pending = CrashReporterUtil::scan_pending_reports(dir, 10, 0);
-+	CHECK(pending.size() == 1);
-+	CHECK(!CrashReporterUtil::has_unseen_crash(pending)); // No reporter program for these.
-+	for (int i = 0; i < pending.size(); i++) {
-+		CrashReporterUtil::discard_report_files(Dictionary(pending[i])["dump_path"]);
-+	}
-+	da->change_dir(dir);
-+	CHECK(da->get_files().is_empty());
-+}
-+
- // Plays the crash service on a local port. Each connection gets the next answer.
- struct CrashTestService {
- 	struct Request {
-diff --git a/modules/crash_reporter/tests/test_crash_reporter.h b/modules/crash_reporter/tests/test_crash_reporter.h
-index 8c5f5ea..8577850 100644
---- a/modules/crash_reporter/tests/test_crash_reporter.h
-+++ b/modules/crash_reporter/tests/test_crash_reporter.h
-@@ -42,6 +42,10 @@ void test_crash_reporter_sidecar_sha256();
- void test_crash_reporter_dump_apis();
- void test_crash_reporter_crash_time();
- void test_crash_reporter_consent_and_cleanup();
-+void test_crash_reporter_android_exit_kinds();
-+void test_crash_reporter_android_native_trace();
-+void test_crash_reporter_android_freeze_trace();
-+void test_crash_reporter_android_reports();
- void test_crash_reporter_two_step_upload();
- void test_crash_reporter_two_step_incomplete_answer();
- void test_crash_reporter_retries_only_what_can_pass();
-@@ -84,6 +88,16 @@ TEST_CASE("[Modules][CrashReporter] consent gating and per-category local cleanu
- 	test_crash_reporter_consent_and_cleanup();
- }
- 
-+TEST_CASE("[Modules][CrashReporter] Android: only a crash and a freeze become a report") {
-+	test_crash_reporter_android_exit_kinds();
-+	test_crash_reporter_android_reports();
-+}
-+
-+TEST_CASE("[Modules][CrashReporter] Android: a trace keeps the calls and nothing else") {
-+	test_crash_reporter_android_native_trace();
-+	test_crash_reporter_android_freeze_trace();
-+}
-+
- TEST_CASE("[Modules][CrashReporter] two-step upload sends the files to the offered addresses") {
- 	test_crash_reporter_two_step_upload();
- }
-diff --git a/platform/android/java/lib/src/main/java/app/blazium/godot/GodotIO.java b/platform/android/java/lib/src/main/java/app/blazium/godot/GodotIO.java
-index 75afe59..14bc7e9 100644
---- a/platform/android/java/lib/src/main/java/app/blazium/godot/GodotIO.java
-+++ b/platform/android/java/lib/src/main/java/app/blazium/godot/GodotIO.java
-@@ -34,6 +34,8 @@ import app.blazium.godot.error.Error;
- import app.blazium.godot.input.GodotEditText;
- 
- import android.app.Activity;
-+import android.app.ActivityManager;
-+import android.app.ApplicationExitInfo;
- import android.content.Context;
- import android.content.Intent;
- import android.content.pm.ActivityInfo;
-@@ -52,11 +54,15 @@ import android.view.View;
- import android.view.WindowInsets;
- import android.view.WindowManager;
- 
-+import androidx.annotation.RequiresApi;
- import androidx.core.content.FileProvider;
- import androidx.core.graphics.Insets;
- import androidx.core.view.WindowInsetsCompat;
- 
-+import java.io.ByteArrayOutputStream;
- import java.io.File;
-+import java.io.IOException;
-+import java.io.InputStream;
- import java.util.List;
- import java.util.Locale;
- 
-@@ -460,4 +466,69 @@ public class GodotIO {
- 	public String getUniqueID() {
- 		return uniqueId;
- 	}
-+
-+	/** A trace can hold the state of every thread. More than this is not read. */
-+	private static final int MAX_EXIT_TRACE_BYTES = 4 * 1024 * 1024;
-+
-+	/**
-+	 * Android's record of how an earlier run of this app ended, or null. The time must match,
-+	 * because Android can give the process number of an old run to a new one.
-+	 */
-+	@RequiresApi(Build.VERSION_CODES.R)
-+	private ApplicationExitInfo findPastExit(int pid, long sinceMs) {
-+		ActivityManager manager = (ActivityManager)getContext().getSystemService(Context.ACTIVITY_SERVICE);
-+		if (manager == null || pid <= 0) {
-+			return null;
-+		}
-+		ApplicationExitInfo found = null;
-+		for (ApplicationExitInfo exit : manager.getHistoricalProcessExitReasons(null, pid, 0)) {
-+			// The first end after the start belongs to the run.
-+			if (exit.getTimestamp() >= sinceMs && (found == null || exit.getTimestamp() < found.getTimestamp())) {
-+				found = exit;
-+			}
-+		}
-+		return found;
-+	}
-+
-+	/** Called from the engine. Returns the reason, the importance and the time, or null. */
-+	public long[] getPastExit(int pid, long sinceMs) {
-+		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-+			return null;
-+		}
-+		try {
-+			ApplicationExitInfo exit = findPastExit(pid, sinceMs);
-+			return exit == null ? null : new long[] { exit.getReason(), exit.getImportance(), exit.getTimestamp() };
-+		} catch (RuntimeException e) {
-+			Log.w(TAG, "Could not read how the last run ended", e);
-+			return null;
-+		}
-+	}
-+
-+	/** Called from the engine. Returns the trace that Android kept for this end, or null. */
-+	public byte[] getPastExitTrace(int pid, long timeMs) {
-+		if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-+			return null;
-+		}
-+		try {
-+			ApplicationExitInfo exit = findPastExit(pid, timeMs);
-+			if (exit == null) {
-+				return null;
-+			}
-+			try (InputStream stream = exit.getTraceInputStream()) {
-+				if (stream == null) {
-+					return null;
-+				}
-+				ByteArrayOutputStream trace = new ByteArrayOutputStream();
-+				byte[] buffer = new byte[16 * 1024];
-+				int count;
-+				while (trace.size() < MAX_EXIT_TRACE_BYTES && (count = stream.read(buffer)) > 0) {
-+					trace.write(buffer, 0, count);
-+				}
-+				return trace.toByteArray();
-+			}
-+		} catch (IOException | RuntimeException e) {
-+			Log.w(TAG, "Could not read the trace of the last run", e);
-+			return null;
-+		}
-+	}
- }
-diff --git a/platform/android/java_godot_io_wrapper.cpp b/platform/android/java_godot_io_wrapper.cpp
-index 561f2c5..5740ccb 100644
---- a/platform/android/java_godot_io_wrapper.cpp
-+++ b/platform/android/java_godot_io_wrapper.cpp
-@@ -64,6 +64,8 @@ GodotIOJavaWrapper::GodotIOJavaWrapper(JNIEnv *p_env, jobject p_godot_io_instanc
- 		_get_scaled_density = p_env->GetMethodID(cls, "getScaledDensity", "()F");
- 		_get_screen_refresh_rate = p_env->GetMethodID(cls, "getScreenRefreshRate", "(D)D");
- 		_get_unique_id = p_env->GetMethodID(cls, "getUniqueID", "()Ljava/lang/String;");
-+		_get_past_exit = p_env->GetMethodID(cls, "getPastExit", "(IJ)[J");
-+		_get_past_exit_trace = p_env->GetMethodID(cls, "getPastExitTrace", "(IJ)[B");
- 		_show_keyboard = p_env->GetMethodID(cls, "showKeyboard", "(Ljava/lang/String;IIII)V");
- 		_hide_keyboard = p_env->GetMethodID(cls, "hideKeyboard", "()V");
- 		_has_hardware_keyboard = p_env->GetMethodID(cls, "hasHardwareKeyboard", "()Z");
-@@ -232,6 +234,34 @@ String GodotIOJavaWrapper::get_unique_id() {
- 	}
- }
- 
-+Vector<int64_t> GodotIOJavaWrapper::get_past_exit(int p_pid, int64_t p_since_ms) {
-+	Vector<int64_t> result;
-+	ERR_FAIL_NULL_V(_get_past_exit, result);
-+	JNIEnv *env = get_jni_env();
-+	ERR_FAIL_NULL_V(env, result);
-+	jlongArray values = (jlongArray)env->CallObjectMethod(godot_io_instance, _get_past_exit, jint(p_pid), jlong(p_since_ms));
-+	if (values) {
-+		result.resize(env->GetArrayLength(values));
-+		env->GetLongArrayRegion(values, 0, result.size(), (jlong *)result.ptrw());
-+		env->DeleteLocalRef(values);
-+	}
-+	return result;
-+}
-+
-+Vector<uint8_t> GodotIOJavaWrapper::get_past_exit_trace(int p_pid, int64_t p_time_ms) {
-+	Vector<uint8_t> result;
-+	ERR_FAIL_NULL_V(_get_past_exit_trace, result);
-+	JNIEnv *env = get_jni_env();
-+	ERR_FAIL_NULL_V(env, result);
-+	jbyteArray bytes = (jbyteArray)env->CallObjectMethod(godot_io_instance, _get_past_exit_trace, jint(p_pid), jlong(p_time_ms));
-+	if (bytes) {
-+		result.resize(env->GetArrayLength(bytes));
-+		env->GetByteArrayRegion(bytes, 0, result.size(), (jbyte *)result.ptrw());
-+		env->DeleteLocalRef(bytes);
-+	}
-+	return result;
-+}
-+
- bool GodotIOJavaWrapper::has_vk() {
- 	return (_show_keyboard != nullptr) && (_hide_keyboard != nullptr);
- }
-diff --git a/platform/android/java_godot_io_wrapper.h b/platform/android/java_godot_io_wrapper.h
-index fa29519..a2369e4 100644
---- a/platform/android/java_godot_io_wrapper.h
-+++ b/platform/android/java_godot_io_wrapper.h
-@@ -55,6 +55,8 @@ private:
- 	jmethodID _get_scaled_density = nullptr;
- 	jmethodID _get_screen_refresh_rate = nullptr;
- 	jmethodID _get_unique_id = nullptr;
-+	jmethodID _get_past_exit = nullptr;
-+	jmethodID _get_past_exit_trace = nullptr;
- 	jmethodID _show_keyboard = nullptr;
- 	jmethodID _hide_keyboard = nullptr;
- 	jmethodID _has_hardware_keyboard = nullptr;
-@@ -80,6 +82,8 @@ public:
- 	TypedArray<Rect2> get_display_cutouts();
- 	Rect2i get_display_safe_area();
- 	String get_unique_id();
-+	Vector<int64_t> get_past_exit(int p_pid, int64_t p_since_ms);
-+	Vector<uint8_t> get_past_exit_trace(int p_pid, int64_t p_time_ms);
- 	bool has_vk();
- 	bool has_hardware_keyboard();
- 	void show_vk(const String &p_existing, int p_type, int p_max_input_length, int p_cursor_start, int p_cursor_end);
-diff --git a/platform/android/os_android.cpp b/platform/android/os_android.cpp
-index 58c4ee9..a0eebc0 100644
---- a/platform/android/os_android.cpp
-+++ b/platform/android/os_android.cpp
-@@ -803,6 +803,21 @@ String OS_Android::get_unique_id() const {
- 	return OS::get_unique_id();
- }
- 
-+bool OS_Android::get_past_exit(int p_pid, int64_t p_since_ms, int &r_reason, int &r_importance, int64_t &r_time_ms) const {
-+	const Vector<int64_t> values = godot_io_java->get_past_exit(p_pid, p_since_ms);
-+	if (values.size() != 3) {
++// The header is written last. Without it nobody can read the dump, for example
++// after the system ended the game while the report was written.
++bool is_unfinished_dump(const String &p_path) {
++	if (p_path.get_extension().to_lower() != "dmp") {
 +		return false;
 +	}
-+	r_reason = int(values[0]);
-+	r_importance = int(values[1]);
-+	r_time_ms = values[2];
-+	return true;
++	Ref<FileAccess> f = FileAccess::open(p_path, FileAccess::READ);
++	return f.is_valid() && (f->get_length() < 4 || f->get_32() == 0);
 +}
 +
-+Vector<uint8_t> OS_Android::get_past_exit_trace(int p_pid, int64_t p_time_ms) const {
-+	return godot_io_java->get_past_exit_trace(p_pid, p_time_ms);
-+}
-+
- String OS_Android::get_system_dir(SystemDir p_dir, bool p_shared_storage) const {
- 	return godot_io_java->get_system_dir(p_dir, p_shared_storage);
+ // Waiting reports come before sent ones, then the newest first. Dump names are
+ // random, so only the file time tells which report is older.
+ struct LocalReportOrder {
+@@ -233,6 +244,7 @@ Vector<LocalReport> list_local_reports(const String &p_crash_dir) {
+ 		}
+ 		report.path = p_crash_dir.path_join(fname);
+ 		report.modified = _file_mtime(report.path);
++		report.unfinished = is_unfinished_dump(report.path);
+ 		report.submitted = read_state(report.path) == STATE_SUBMITTED;
+ 		reports.push_back(report);
+ 	}
+@@ -247,6 +259,11 @@ bool is_expired(const LocalReport &p_report, int p_retain_days) {
+ 	return retain_sec > 0 && p_report.modified > 0 && now > p_report.modified && now - p_report.modified > retain_sec;
  }
-diff --git a/platform/android/os_android.h b/platform/android/os_android.h
-index 7daf316..72ae4e3 100644
---- a/platform/android/os_android.h
-+++ b/platform/android/os_android.h
-@@ -155,6 +155,10 @@ public:
  
- 	virtual String get_unique_id() const override;
- 
-+	// Android's own record of how an earlier run of this game ended (Android 11 and newer).
-+	bool get_past_exit(int p_pid, int64_t p_since_ms, int &r_reason, int &r_importance, int64_t &r_time_ms) const;
-+	Vector<uint8_t> get_past_exit_trace(int p_pid, int64_t p_time_ms) const;
++bool is_older_than(const LocalReport &p_report, uint64_t p_seconds) {
++	const uint64_t now = Time::get_singleton() ? Time::get_singleton()->get_unix_time_from_system() : 0;
++	return p_report.modified > 0 && now > p_report.modified + p_seconds;
++}
 +
- 	virtual String get_system_dir(SystemDir p_dir, bool p_shared_storage = true) const override;
+ } //namespace
  
- 	virtual Error move_to_trash(const String &p_path) override;
+ // The limit counts crashes and script errors apart, so that a script error
+@@ -255,7 +272,7 @@ TypedArray<Dictionary> scan_pending_reports(const String &p_crash_dir, int p_max
+ 	TypedArray<Dictionary> out;
+ 	int found[2] = { 0, 0 };
+ 	for (const LocalReport &report : list_local_reports(p_crash_dir)) {
+-		if (report.submitted || is_expired(report, p_retain_days)) {
++		if (report.submitted || report.unfinished || is_expired(report, p_retain_days)) {
+ 			continue;
+ 		}
+ 		if (p_max_pending > 0 && found[report.is_script] >= p_max_pending) {
+@@ -303,6 +320,13 @@ bool has_unseen_crash(const TypedArray<Dictionary> &p_pending) {
+ void prune_old_reports(const String &p_crash_dir, int p_max_pending, int p_retain_days) {
+ 	int kept[2] = { 0, 0 };
+ 	for (const LocalReport &report : list_local_reports(p_crash_dir)) {
++		if (report.unfinished) {
++			// Another copy of the game may be writing it right now.
++			if (is_older_than(report, 60)) {
++				discard_report_files(report.path);
++			}
++			continue;
++		}
+ 		if (is_expired(report, p_retain_days) || (p_max_pending > 0 && kept[report.is_script] >= p_max_pending)) {
+ 			discard_report_files(report.path);
+ 			continue;
+diff --git a/modules/crash_reporter/tests/test_crash_reporter.cpp b/modules/crash_reporter/tests/test_crash_reporter.cpp
+index 759b749739f6de487e21e0cfd8b69effbc0705a4..366a6a61455f91e22cfda4b8f1102718b58a8d6b 100644
+--- a/modules/crash_reporter/tests/test_crash_reporter.cpp
++++ b/modules/crash_reporter/tests/test_crash_reporter.cpp
+@@ -235,6 +235,18 @@ void test_crash_reporter_keeps_the_newest() {
+ 	CHECK(newest_crash);
+ 	CHECK(script_error);
+ 
++	// A dump without its header was never finished. It is not offered or sent.
++	const String broken = dir.path_join("77777777-broken.dmp");
++	Ref<FileAccess> unfinished = FileAccess::open(broken, FileAccess::WRITE);
++	REQUIRE(unfinished.is_valid());
++	unfinished->store_64(0);
++	unfinished->store_64(1);
++	unfinished.unref();
++	CHECK(CrashReporterUtil::scan_pending_reports(dir, 10, 0).size() == 3);
++	CrashReporterUtil::prune_old_reports(dir, 10, 0);
++	CHECK(FileAccess::exists(broken)); // It may still be written right now.
++	CrashReporterUtil::discard_report_files(broken);
++
+ 	CrashReporterUtil::prune_old_reports(dir, 2, 0);
+ 	CHECK(FileAccess::exists(newer));
+ 	CHECK(FileAccess::exists(older)); // A sent report goes before a waiting one.
 diff --git a/thirdparty/breakpad/patches/0001-macos-reports.patch b/thirdparty/breakpad/patches/0001-macos-reports.patch
 new file mode 100644
-index 0000000..ea9a69f
+index 0000000000000000000000000000000000000000..f7fafc2c60973543693dfc38d05cd2c077e5a7a5
 --- /dev/null
 +++ b/thirdparty/breakpad/patches/0001-macos-reports.patch
-@@ -0,0 +1,415 @@
+@@ -0,0 +1,451 @@
 +The macOS files come from https://github.com/google/breakpad, commit 676e50e8a63a224e94df938c5c6823798ff41a49.
 +Changes: a time limit for writing a report, no memory requests while other threads
 +are stopped, the process ends with its normal signal, and it builds with our headers.
@@ -1973,7 +458,7 @@ index 0000000..ea9a69f
 + #include <mach-o/dyld.h>
 + #include <mach-o/loader.h>
 +diff --git a/src/client/mac/handler/exception_handler.cc b/src/client/mac/handler/exception_handler.cc
-+index 1c08e58..be76811 100644
++index 1c08e58..e363349 100644
 +--- a/src/client/mac/handler/exception_handler.cc
 ++++ b/src/client/mac/handler/exception_handler.cc
 +@@ -33,10 +33,14 @@
@@ -1991,7 +476,7 @@ index 0000000..ea9a69f
 + #include <map>
 + #include <memory>
 + 
-+@@ -91,6 +95,86 @@ static union {
++@@ -91,6 +95,99 @@ static union {
 + 
 + using std::map;
 + 
@@ -2002,6 +487,9 @@ index 0000000..ea9a69f
 ++// such a lock, and ends a crashed process that is still not done after that.
 ++// Only Mach calls are used, no locks and no memory allocation.
 ++static const unsigned int kReportWaitSeconds = 5;
+++// How often a crashed process may use that time again before it is ended. A
+++// slow disk is no lock: ending it too early loses the report.
+++static const int kFatalWaits = 3;
 ++static std::atomic<thread_act_t> gGuardThread{MACH_PORT_NULL};
 ++static std::atomic<bool> gGuardFatal{false};
 ++static semaphore_t gGuardStart = MACH_PORT_NULL;
@@ -2038,9 +526,14 @@ index 0000000..ea9a69f
 ++    if (GuardWait())
 ++      continue;
 ++    ResumeOtherThreads();
+++    int waits = 0;
 ++    while (!GuardWait()) {
-++      if (gGuardFatal.load())
+++      // Count from the crash on. It can begin while another report is written.
+++      if (!gGuardFatal.load())
+++        continue;
+++      if (++waits >= kFatalWaits)
 ++        kill(getpid(), SIGKILL);
+++      ResumeOtherThreads();
 ++    }
 ++  }
 ++  return nullptr;
@@ -2062,11 +555,16 @@ index 0000000..ea9a69f
 ++  }
 ++}
 ++
-++static void ReportBegins(bool fatal) {
+++// Only the first crash is written, and nothing else after it has begun. The
+++// other threads run again when a report takes long. Then a second one, or the
+++// freeze check, would stop the writer and both files would stay unfinished.
+++static bool CrashBegins() {
+++  return !gGuardFatal.exchange(true);
+++}
+++
+++static void ReportBegins() {
 ++  if (gGuardThread.load() == MACH_PORT_NULL)
 ++    return;
-++  if (fatal)
-++    gGuardFatal.store(true);
 ++  semaphore_signal(gGuardStart);
 ++}
 ++
@@ -2078,7 +576,7 @@ index 0000000..ea9a69f
 + // These structures and techniques are illustrated in
 + // Mac OS X Internals, Amit Singh, ch 9.7
 + struct ExceptionMessage {
-+@@ -125,7 +209,7 @@ struct ExceptionReplyMessage {
++@@ -125,7 +222,7 @@ struct ExceptionReplyMessage {
 + exception_mask_t s_exception_mask = EXC_MASK_BAD_ACCESS |
 + EXC_MASK_BAD_INSTRUCTION | EXC_MASK_ARITHMETIC | EXC_MASK_BREAKPOINT;
 + 
@@ -2087,7 +585,7 @@ index 0000000..ea9a69f
 + extern "C" {
 +   // Forward declarations for functions that need "C" style compilation
 +   boolean_t exc_server(mach_msg_header_t* request,
-+@@ -149,7 +233,7 @@ kern_return_t ForwardException(mach_port_t task,
++@@ -149,7 +246,7 @@ kern_return_t ForwardException(mach_port_t task,
 +                                exception_data_t code,
 +                                mach_msg_type_number_t code_count);
 + 
@@ -2096,7 +594,7 @@ index 0000000..ea9a69f
 + // Implementation is based on the implementation generated by mig.
 + boolean_t breakpad_exc_server(mach_msg_header_t* InHeadP,
 +                               mach_msg_header_t* OutHeadP) {
-+@@ -197,7 +281,13 @@ boolean_t breakpad_exc_server(mach_msg_header_t* InHeadP,
++@@ -197,7 +294,13 @@ boolean_t breakpad_exc_server(mach_msg_header_t* InHeadP,
 +   Reply* OutP = (Reply*)OutHeadP;
 + 
 +   if (In0P->task.name != mach_task_self()) {
@@ -2111,7 +609,16 @@ index 0000000..ea9a69f
 +   }
 +   OutP->RetCode = ForwardException(In0P->task.name,
 +                                    In0P->thread.name,
-+@@ -296,12 +386,15 @@ bool ExceptionHandler::WriteMinidump(bool write_exception_stream) {
++@@ -281,7 +384,7 @@ ExceptionHandler::~ExceptionHandler() {
++ 
++ bool ExceptionHandler::WriteMinidump(bool write_exception_stream) {
++   // If we're currently writing, just return
++-  if (use_minidump_write_mutex_)
+++  if (use_minidump_write_mutex_ || gGuardFatal.load())
++     return false;
++ 
++   use_minidump_write_mutex_ = true;
++@@ -296,12 +399,15 @@ bool ExceptionHandler::WriteMinidump(bool write_exception_stream) {
 +                                                kWriteDumpMessage);
 +     if (!result) {
 +       pthread_mutex_unlock(&minidump_write_mutex_);
@@ -2127,7 +634,7 @@ index 0000000..ea9a69f
 +   }
 + 
 +   use_minidump_write_mutex_ = false;
-+@@ -461,11 +554,13 @@ kern_return_t ForwardException(mach_port_t task, mach_port_t failed_thread,
++@@ -461,11 +567,13 @@ kern_return_t ForwardException(mach_port_t task, mach_port_t failed_thread,
 + 
 +   // Nothing to forward
 +   if (found == current.count) {
@@ -2143,15 +650,15 @@ index 0000000..ea9a69f
 +   exception_behavior_t target_behavior = current.behaviors[found];
 + 
 +   kern_return_t result;
-+@@ -520,6 +615,7 @@ void* ExceptionHandler::WaitForMessage(void* exception_handler_class) {
++@@ -520,6 +628,7 @@ void* ExceptionHandler::WaitForMessage(void* exception_handler_class) {
 +         if (receive.header.msgh_id == kShutdownMessage)
 +           return nullptr;
 + 
-++        ReportBegins(false);
+++        ReportBegins();
 +         self->SuspendThreads();
 + 
 + #if USE_PROTECTED_ALLOCATIONS
-+@@ -556,6 +652,7 @@ void* ExceptionHandler::WaitForMessage(void* exception_handler_class) {
++@@ -556,6 +665,7 @@ void* ExceptionHandler::WaitForMessage(void* exception_handler_class) {
 + #endif
 + 
 +         self->ResumeThreads();
@@ -2159,15 +666,22 @@ index 0000000..ea9a69f
 + 
 +         if (self->use_minidump_write_mutex_)
 +           pthread_mutex_unlock(&self->minidump_write_mutex_);
-+@@ -569,6 +666,7 @@ void* ExceptionHandler::WaitForMessage(void* exception_handler_class) {
++@@ -568,7 +678,13 @@ void* ExceptionHandler::WaitForMessage(void* exception_handler_class) {
++         // still need to call into the exception server and have it return
 +         // KERN_FAILURE (see catch_exception_raise) in order for the kernel
 +         // to move onto the host exception handler for the child task
-+         if (receive.task.name == mach_task_self()) {
-++          ReportBegins(true);
++-        if (receive.task.name == mach_task_self()) {
+++        if (receive.task.name == mach_task_self() && !CrashBegins()) {
+++          // Blazium: abort() is being reported. It ends the process.
+++          while (*static_cast<ExceptionHandler* volatile*>(
+++              &gProtectedData.handler))
+++            usleep(1000);
+++        } else if (receive.task.name == mach_task_self()) {
+++          ReportBegins();
 +           self->SuspendThreads();
 + 
 + #if USE_PROTECTED_ALLOCATIONS
-+@@ -599,13 +697,18 @@ void* ExceptionHandler::WaitForMessage(void* exception_handler_class) {
++@@ -599,13 +715,18 @@ void* ExceptionHandler::WaitForMessage(void* exception_handler_class) {
 +         if (gBreakpadAllocator)
 +           gBreakpadAllocator->Protect();
 + #endif
@@ -2188,7 +702,7 @@ index 0000000..ea9a69f
 + 
 +         // Send a reply and exit
 +         mach_msg(&(reply.header), MACH_SEND_MSG,
-+@@ -615,7 +718,7 @@ void* ExceptionHandler::WaitForMessage(void* exception_handler_class) {
++@@ -615,7 +736,7 @@ void* ExceptionHandler::WaitForMessage(void* exception_handler_class) {
 +     }
 +   }
 + 
@@ -2197,22 +711,21 @@ index 0000000..ea9a69f
 + }
 + 
 + // static
-+@@ -624,7 +727,22 @@ void ExceptionHandler::SignalHandler(int sig, siginfo_t* info, void* uc) {
++@@ -624,7 +745,21 @@ void ExceptionHandler::SignalHandler(int sig, siginfo_t* info, void* uc) {
 +   if (gBreakpadAllocator)
 +     gBreakpadAllocator->Unprotect();
 + #endif
 +-  gProtectedData.handler->WriteMinidumpWithException(
 ++  // Blazium: only the first thread writes a report. Others that abort at the
 ++  // same time wait for it and then end the process too.
-++  static std::atomic<bool> writing{false};
 ++  ExceptionHandler* handler = gProtectedData.handler;
-++  if (!handler || writing.exchange(true)) {
+++  if (!handler || !CrashBegins()) {
 ++    while (*static_cast<ExceptionHandler* volatile*>(&gProtectedData.handler))
 ++      usleep(1000);
 ++    raise(sig);
 ++    return;
 ++  }
-++  ReportBegins(true);
+++  ReportBegins();
 ++  // Blazium: abort() blocks signals in every thread for a moment. A second
 ++  // thread in abort() can miss this handler, set the default action and end the
 ++  // process while the report is written. So stop the others until it is done.
@@ -2221,7 +734,7 @@ index 0000000..ea9a69f
 +       EXC_SOFTWARE,
 +       MD_EXCEPTION_CODE_MAC_ABORT,
 +       0,
-+@@ -632,6 +750,13 @@ void ExceptionHandler::SignalHandler(int sig, siginfo_t* info, void* uc) {
++@@ -632,6 +767,12 @@ void ExceptionHandler::SignalHandler(int sig, siginfo_t* info, void* uc) {
 +       mach_thread_self(),
 +       true,
 +       true);
@@ -2229,13 +742,21 @@ index 0000000..ea9a69f
 ++  // Blazium: abort() ends the process by itself, but raise() and a signal from
 ++  // another program do not. Send it again to the handler that was there before.
 ++  handler->UninstallHandler(true);
-++  writing.store(false);
 ++  ReportEnds();
 ++  raise(sig);
 + #if USE_PROTECTED_ALLOCATIONS
 +   if (gBreakpadAllocator)
 +     gBreakpadAllocator->Protect();
-+@@ -706,7 +831,11 @@ bool ExceptionHandler::UninstallHandler(bool in_exception) {
++@@ -643,6 +784,8 @@ bool ExceptionHandler::InstallHandler() {
++   if (gProtectedData.handler != nullptr) {
++     return false;
++   }
+++  // Blazium: a program can survive abort() with a handler of its own.
+++  gGuardFatal.store(false);
++   if (!IsOutOfProcess()) {
++     struct sigaction sa;
++     memset(&sa, 0, sizeof(sa));
++@@ -706,7 +849,11 @@ bool ExceptionHandler::UninstallHandler(bool in_exception) {
 +     mprotect(gProtectedData.protected_buffer, PAGE_SIZE,
 +         PROT_READ | PROT_WRITE);
 + #endif
@@ -2248,7 +769,7 @@ index 0000000..ea9a69f
 +     gProtectedData.handler = nullptr;
 +   }
 + 
-+@@ -742,6 +871,7 @@ bool ExceptionHandler::UninstallHandler(bool in_exception) {
++@@ -742,6 +889,7 @@ bool ExceptionHandler::UninstallHandler(bool in_exception) {
 + bool ExceptionHandler::Setup(bool install_handler) {
 +   if (pthread_mutex_init(&minidump_write_mutex_, nullptr))
 +     return false;
@@ -2256,7 +777,7 @@ index 0000000..ea9a69f
 + 
 +   // Create a receive right
 +   mach_port_t current_task = mach_task_self();
-+@@ -834,32 +964,21 @@ bool ExceptionHandler::SuspendThreads() {
++@@ -834,32 +982,21 @@ bool ExceptionHandler::SuspendThreads() {
 +   if (task_threads(mach_task_self(), &threads_for_task, &thread_count))
 +     return false;
 + 
@@ -2360,7 +881,7 @@ index 0000000..ea9a69f
 + // static
 diff --git a/thirdparty/breakpad/src/client/mac/crash_generation/client_info.h b/thirdparty/breakpad/src/client/mac/crash_generation/client_info.h
 new file mode 100644
-index 0000000..30870f1
+index 0000000000000000000000000000000000000000..30870f17989308140d17d5232f3e6869565c20ef
 --- /dev/null
 +++ b/thirdparty/breakpad/src/client/mac/crash_generation/client_info.h
 @@ -0,0 +1,46 @@
@@ -2412,7 +933,7 @@ index 0000000..30870f1
 +#endif  // CLIENT_MAC_CRASH_GENERATION_CLIENT_INFO_H_
 diff --git a/thirdparty/breakpad/src/client/mac/crash_generation/crash_generation_client.cc b/thirdparty/breakpad/src/client/mac/crash_generation/crash_generation_client.cc
 new file mode 100644
-index 0000000..7622ddd
+index 0000000000000000000000000000000000000000..7622dddd2a8a6809ce7cf8ebb85ba10d1f9a165d
 --- /dev/null
 +++ b/thirdparty/breakpad/src/client/mac/crash_generation/crash_generation_client.cc
 @@ -0,0 +1,75 @@
@@ -2493,7 +1014,7 @@ index 0000000..7622ddd
 +}  // namespace google_breakpad
 diff --git a/thirdparty/breakpad/src/client/mac/crash_generation/crash_generation_client.h b/thirdparty/breakpad/src/client/mac/crash_generation/crash_generation_client.h
 new file mode 100644
-index 0000000..06cc0a3
+index 0000000000000000000000000000000000000000..06cc0a313e27db01ecf9341a11fd08c94d4b1df0
 --- /dev/null
 +++ b/thirdparty/breakpad/src/client/mac/crash_generation/crash_generation_client.h
 @@ -0,0 +1,64 @@
@@ -2563,7 +1084,7 @@ index 0000000..06cc0a3
 +#endif  // GOOGLE_BREAKPAD_CLIENT_MAC_CRASH_GENERATION_CRASH_GENERATION_CLIENT_H_
 diff --git a/thirdparty/breakpad/src/client/mac/crash_generation/crash_generation_server.h b/thirdparty/breakpad/src/client/mac/crash_generation/crash_generation_server.h
 new file mode 100644
-index 0000000..2c4b56c
+index 0000000000000000000000000000000000000000..2c4b56cf5986aab0ebbd3882ec3eaa11e9ae5c11
 --- /dev/null
 +++ b/thirdparty/breakpad/src/client/mac/crash_generation/crash_generation_server.h
 @@ -0,0 +1,149 @@
@@ -2718,7 +1239,7 @@ index 0000000..2c4b56c
 +#endif  // GOOGLE_BREAKPAD_CLIENT_MAC_CRASH_GENERATION_CRASH_GENERATION_SERVER_H_
 diff --git a/thirdparty/breakpad/src/client/mac/handler/breakpad_nlist_64.cc b/thirdparty/breakpad/src/client/mac/handler/breakpad_nlist_64.cc
 new file mode 100644
-index 0000000..fcf09ba
+index 0000000000000000000000000000000000000000..fcf09baefbb498f805ddc28ee4151130185f1226
 --- /dev/null
 +++ b/thirdparty/breakpad/src/client/mac/handler/breakpad_nlist_64.cc
 @@ -0,0 +1,403 @@
@@ -3127,7 +1648,7 @@ index 0000000..fcf09ba
 +}
 diff --git a/thirdparty/breakpad/src/client/mac/handler/breakpad_nlist_64.h b/thirdparty/breakpad/src/client/mac/handler/breakpad_nlist_64.h
 new file mode 100644
-index 0000000..7093d28
+index 0000000000000000000000000000000000000000..7093d2849d3ca0866bdcd5cc35034116549fa433
 --- /dev/null
 +++ b/thirdparty/breakpad/src/client/mac/handler/breakpad_nlist_64.h
 @@ -0,0 +1,47 @@
@@ -3180,7 +1701,7 @@ index 0000000..7093d28
 +#endif  /* CLIENT_MAC_HANDLER_BREAKPAD_NLIST_H__ */
 diff --git a/thirdparty/breakpad/src/client/mac/handler/dynamic_images.cc b/thirdparty/breakpad/src/client/mac/handler/dynamic_images.cc
 new file mode 100644
-index 0000000..7ca1e60
+index 0000000000000000000000000000000000000000..7ca1e60acc23aa909312584e6afe48f5256392d7
 --- /dev/null
 +++ b/thirdparty/breakpad/src/client/mac/handler/dynamic_images.cc
 @@ -0,0 +1,577 @@
@@ -3763,7 +2284,7 @@ index 0000000..7ca1e60
 +}  // namespace google_breakpad
 diff --git a/thirdparty/breakpad/src/client/mac/handler/dynamic_images.h b/thirdparty/breakpad/src/client/mac/handler/dynamic_images.h
 new file mode 100644
-index 0000000..da14dbe
+index 0000000000000000000000000000000000000000..da14dbee29b4283d7f897d1b4b5f6db4cd41f588
 --- /dev/null
 +++ b/thirdparty/breakpad/src/client/mac/handler/dynamic_images.h
 @@ -0,0 +1,320 @@
@@ -4089,10 +2610,10 @@ index 0000000..da14dbe
 +#endif // CLIENT_MAC_HANDLER_DYNAMIC_IMAGES_H__
 diff --git a/thirdparty/breakpad/src/client/mac/handler/exception_handler.cc b/thirdparty/breakpad/src/client/mac/handler/exception_handler.cc
 new file mode 100644
-index 0000000..be76811
+index 0000000000000000000000000000000000000000..e363349262dd32e75cf7fc8f0c112ed41606495a
 --- /dev/null
 +++ b/thirdparty/breakpad/src/client/mac/handler/exception_handler.cc
-@@ -0,0 +1,985 @@
+@@ -0,0 +1,1003 @@
 +// Copyright 2006 Google LLC
 +//
 +// Redistribution and use in source and binary forms, with or without
@@ -4197,6 +2718,9 @@ index 0000000..be76811
 +// such a lock, and ends a crashed process that is still not done after that.
 +// Only Mach calls are used, no locks and no memory allocation.
 +static const unsigned int kReportWaitSeconds = 5;
++// How often a crashed process may use that time again before it is ended. A
++// slow disk is no lock: ending it too early loses the report.
++static const int kFatalWaits = 3;
 +static std::atomic<thread_act_t> gGuardThread{MACH_PORT_NULL};
 +static std::atomic<bool> gGuardFatal{false};
 +static semaphore_t gGuardStart = MACH_PORT_NULL;
@@ -4233,9 +2757,14 @@ index 0000000..be76811
 +    if (GuardWait())
 +      continue;
 +    ResumeOtherThreads();
++    int waits = 0;
 +    while (!GuardWait()) {
-+      if (gGuardFatal.load())
++      // Count from the crash on. It can begin while another report is written.
++      if (!gGuardFatal.load())
++        continue;
++      if (++waits >= kFatalWaits)
 +        kill(getpid(), SIGKILL);
++      ResumeOtherThreads();
 +    }
 +  }
 +  return nullptr;
@@ -4257,11 +2786,16 @@ index 0000000..be76811
 +  }
 +}
 +
-+static void ReportBegins(bool fatal) {
++// Only the first crash is written, and nothing else after it has begun. The
++// other threads run again when a report takes long. Then a second one, or the
++// freeze check, would stop the writer and both files would stay unfinished.
++static bool CrashBegins() {
++  return !gGuardFatal.exchange(true);
++}
++
++static void ReportBegins() {
 +  if (gGuardThread.load() == MACH_PORT_NULL)
 +    return;
-+  if (fatal)
-+    gGuardFatal.store(true);
 +  semaphore_signal(gGuardStart);
 +}
 +
@@ -4466,7 +3000,7 @@ index 0000000..be76811
 +
 +bool ExceptionHandler::WriteMinidump(bool write_exception_stream) {
 +  // If we're currently writing, just return
-+  if (use_minidump_write_mutex_)
++  if (use_minidump_write_mutex_ || gGuardFatal.load())
 +    return false;
 +
 +  use_minidump_write_mutex_ = true;
@@ -4710,7 +3244,7 @@ index 0000000..be76811
 +        if (receive.header.msgh_id == kShutdownMessage)
 +          return nullptr;
 +
-+        ReportBegins(false);
++        ReportBegins();
 +        self->SuspendThreads();
 +
 +#if USE_PROTECTED_ALLOCATIONS
@@ -4760,8 +3294,13 @@ index 0000000..be76811
 +        // still need to call into the exception server and have it return
 +        // KERN_FAILURE (see catch_exception_raise) in order for the kernel
 +        // to move onto the host exception handler for the child task
-+        if (receive.task.name == mach_task_self()) {
-+          ReportBegins(true);
++        if (receive.task.name == mach_task_self() && !CrashBegins()) {
++          // Blazium: abort() is being reported. It ends the process.
++          while (*static_cast<ExceptionHandler* volatile*>(
++              &gProtectedData.handler))
++            usleep(1000);
++        } else if (receive.task.name == mach_task_self()) {
++          ReportBegins();
 +          self->SuspendThreads();
 +
 +#if USE_PROTECTED_ALLOCATIONS
@@ -4824,15 +3363,14 @@ index 0000000..be76811
 +#endif
 +  // Blazium: only the first thread writes a report. Others that abort at the
 +  // same time wait for it and then end the process too.
-+  static std::atomic<bool> writing{false};
 +  ExceptionHandler* handler = gProtectedData.handler;
-+  if (!handler || writing.exchange(true)) {
++  if (!handler || !CrashBegins()) {
 +    while (*static_cast<ExceptionHandler* volatile*>(&gProtectedData.handler))
 +      usleep(1000);
 +    raise(sig);
 +    return;
 +  }
-+  ReportBegins(true);
++  ReportBegins();
 +  // Blazium: abort() blocks signals in every thread for a moment. A second
 +  // thread in abort() can miss this handler, set the default action and end the
 +  // process while the report is written. So stop the others until it is done.
@@ -4849,7 +3387,6 @@ index 0000000..be76811
 +  // Blazium: abort() ends the process by itself, but raise() and a signal from
 +  // another program do not. Send it again to the handler that was there before.
 +  handler->UninstallHandler(true);
-+  writing.store(false);
 +  ReportEnds();
 +  raise(sig);
 +#if USE_PROTECTED_ALLOCATIONS
@@ -4863,6 +3400,8 @@ index 0000000..be76811
 +  if (gProtectedData.handler != nullptr) {
 +    return false;
 +  }
++  // Blazium: a program can survive abort() with a handler of its own.
++  gGuardFatal.store(false);
 +  if (!IsOutOfProcess()) {
 +    struct sigaction sa;
 +    memset(&sa, 0, sizeof(sa));
@@ -5080,7 +3619,7 @@ index 0000000..be76811
 +}  // namespace google_breakpad
 diff --git a/thirdparty/breakpad/src/client/mac/handler/exception_handler.h b/thirdparty/breakpad/src/client/mac/handler/exception_handler.h
 new file mode 100644
-index 0000000..fc93408
+index 0000000000000000000000000000000000000000..fc93408181fcc0859cd3045d6c2afa435efcc30f
 --- /dev/null
 +++ b/thirdparty/breakpad/src/client/mac/handler/exception_handler.h
 @@ -0,0 +1,280 @@
@@ -5366,7 +3905,7 @@ index 0000000..fc93408
 +#endif  // CLIENT_MAC_HANDLER_EXCEPTION_HANDLER_H__
 diff --git a/thirdparty/breakpad/src/client/mac/handler/mach_vm_compat.h b/thirdparty/breakpad/src/client/mac/handler/mach_vm_compat.h
 new file mode 100644
-index 0000000..b7dc159
+index 0000000000000000000000000000000000000000..b7dc159b55f76e4d7d5da50468b809fa6264da44
 --- /dev/null
 +++ b/thirdparty/breakpad/src/client/mac/handler/mach_vm_compat.h
 @@ -0,0 +1,47 @@
@@ -5419,7 +3958,7 @@ index 0000000..b7dc159
 +#endif  // CLIENT_MAC_GENERATOR_MACH_VM_COMPAT_H_
 diff --git a/thirdparty/breakpad/src/client/mac/handler/minidump_generator.cc b/thirdparty/breakpad/src/client/mac/handler/minidump_generator.cc
 new file mode 100644
-index 0000000..bb5ddff
+index 0000000000000000000000000000000000000000..bb5ddffa1f9f12331029d959f8aab1f5a87c5ea2
 --- /dev/null
 +++ b/thirdparty/breakpad/src/client/mac/handler/minidump_generator.cc
 @@ -0,0 +1,1608 @@
@@ -7033,7 +5572,7 @@ index 0000000..bb5ddff
 +}  // namespace google_breakpad
 diff --git a/thirdparty/breakpad/src/client/mac/handler/minidump_generator.h b/thirdparty/breakpad/src/client/mac/handler/minidump_generator.h
 new file mode 100644
-index 0000000..6e58664
+index 0000000000000000000000000000000000000000..6e586648488113750d3eb049c1072dd7e06b1b5b
 --- /dev/null
 +++ b/thirdparty/breakpad/src/client/mac/handler/minidump_generator.h
 @@ -0,0 +1,253 @@
@@ -7292,7 +5831,7 @@ index 0000000..6e58664
 +#endif  // CLIENT_MAC_GENERATOR_MINIDUMP_GENERATOR_H__
 diff --git a/thirdparty/breakpad/src/client/mac/handler/ucontext_compat.h b/thirdparty/breakpad/src/client/mac/handler/ucontext_compat.h
 new file mode 100644
-index 0000000..853b1ca
+index 0000000000000000000000000000000000000000..853b1caa7737e970d940f392e473eed0059c1bc0
 --- /dev/null
 +++ b/thirdparty/breakpad/src/client/mac/handler/ucontext_compat.h
 @@ -0,0 +1,46 @@
@@ -7344,7 +5883,7 @@ index 0000000..853b1ca
 +#endif  // CLIENT_MAC_HANDLER_UCONTEXT_COMPAT_H_
 diff --git a/thirdparty/breakpad/src/common/mac/MachIPC.h b/thirdparty/breakpad/src/common/mac/MachIPC.h
 new file mode 100644
-index 0000000..dd8fb91
+index 0000000000000000000000000000000000000000..dd8fb91d0c511177fefe061832823e8cde4e19e7
 --- /dev/null
 +++ b/thirdparty/breakpad/src/common/mac/MachIPC.h
 @@ -0,0 +1,312 @@
@@ -7662,7 +6201,7 @@ index 0000000..dd8fb91
 +#endif // MACH_IPC_H__
 diff --git a/thirdparty/breakpad/src/common/mac/MachIPC.mm b/thirdparty/breakpad/src/common/mac/MachIPC.mm
 new file mode 100644
-index 0000000..96a66c8
+index 0000000000000000000000000000000000000000..96a66c820b054ec7931417e55e69148892705425
 --- /dev/null
 +++ b/thirdparty/breakpad/src/common/mac/MachIPC.mm
 @@ -0,0 +1,306 @@
@@ -7974,7 +6513,7 @@ index 0000000..96a66c8
 +}  // namespace google_breakpad
 diff --git a/thirdparty/breakpad/src/common/mac/arch_utilities.cc b/thirdparty/breakpad/src/common/mac/arch_utilities.cc
 new file mode 100644
-index 0000000..c0d6494
+index 0000000000000000000000000000000000000000..c0d6494d11c931eec4326eaedf3e7a79cd6a6276
 --- /dev/null
 +++ b/thirdparty/breakpad/src/common/mac/arch_utilities.cc
 @@ -0,0 +1,227 @@
@@ -8207,7 +6746,7 @@ index 0000000..c0d6494
 +#endif  // __APPLE__
 diff --git a/thirdparty/breakpad/src/common/mac/arch_utilities.h b/thirdparty/breakpad/src/common/mac/arch_utilities.h
 new file mode 100644
-index 0000000..3b03673
+index 0000000000000000000000000000000000000000..3b036738aa894f941102a4b11d05803ac2573e5b
 --- /dev/null
 +++ b/thirdparty/breakpad/src/common/mac/arch_utilities.h
 @@ -0,0 +1,56 @@
@@ -8269,7 +6808,7 @@ index 0000000..3b03673
 +#endif  // COMMON_MAC_ARCH_UTILITIES_H__
 diff --git a/thirdparty/breakpad/src/common/mac/bootstrap_compat.cc b/thirdparty/breakpad/src/common/mac/bootstrap_compat.cc
 new file mode 100644
-index 0000000..408589b
+index 0000000000000000000000000000000000000000..408589ba9c7d1a53980225a1e56239be329e2e8c
 --- /dev/null
 +++ b/thirdparty/breakpad/src/common/mac/bootstrap_compat.cc
 @@ -0,0 +1,45 @@
@@ -8320,7 +6859,7 @@ index 0000000..408589b
 +}  // namesapce breakpad
 diff --git a/thirdparty/breakpad/src/common/mac/bootstrap_compat.h b/thirdparty/breakpad/src/common/mac/bootstrap_compat.h
 new file mode 100644
-index 0000000..b57d907
+index 0000000000000000000000000000000000000000..b57d907008807b711045ab7c079af3684692dc6f
 --- /dev/null
 +++ b/thirdparty/breakpad/src/common/mac/bootstrap_compat.h
 @@ -0,0 +1,53 @@
@@ -8379,7 +6918,7 @@ index 0000000..b57d907
 +#endif  // COMMON_MAC_BOOTSTRAP_COMPAT_H_
 diff --git a/thirdparty/breakpad/src/common/mac/byteswap.h b/thirdparty/breakpad/src/common/mac/byteswap.h
 new file mode 100644
-index 0000000..c4c7e61
+index 0000000000000000000000000000000000000000..c4c7e6178d92fd24bc90e1fc7def808573eda56b
 --- /dev/null
 +++ b/thirdparty/breakpad/src/common/mac/byteswap.h
 @@ -0,0 +1,72 @@
@@ -8457,7 +6996,7 @@ index 0000000..c4c7e61
 +#endif  // COMMON_MAC_BYTESWAP_H_
 diff --git a/thirdparty/breakpad/src/common/mac/file_id.cc b/thirdparty/breakpad/src/common/mac/file_id.cc
 new file mode 100644
-index 0000000..7c79f6f
+index 0000000000000000000000000000000000000000..7c79f6f45eef1662387a8fac3ccf75354d12a64b
 --- /dev/null
 +++ b/thirdparty/breakpad/src/common/mac/file_id.cc
 @@ -0,0 +1,96 @@
@@ -8559,7 +7098,7 @@ index 0000000..7c79f6f
 +}  // namespace google_breakpad
 diff --git a/thirdparty/breakpad/src/common/mac/file_id.h b/thirdparty/breakpad/src/common/mac/file_id.h
 new file mode 100644
-index 0000000..a14cd13
+index 0000000000000000000000000000000000000000..a14cd137765597bc01b7fbb7180c68e7c15cb09e
 --- /dev/null
 +++ b/thirdparty/breakpad/src/common/mac/file_id.h
 @@ -0,0 +1,91 @@
@@ -8656,7 +7195,7 @@ index 0000000..a14cd13
 +#endif  // COMMON_MAC_FILE_ID_H__
 diff --git a/thirdparty/breakpad/src/common/mac/macho_id.cc b/thirdparty/breakpad/src/common/mac/macho_id.cc
 new file mode 100644
-index 0000000..aba3b30
+index 0000000000000000000000000000000000000000..aba3b306e2730385a20ba6b6a4bd7c0ff61bbe68
 --- /dev/null
 +++ b/thirdparty/breakpad/src/common/mac/macho_id.cc
 @@ -0,0 +1,240 @@
@@ -8902,7 +7441,7 @@ index 0000000..aba3b30
 +}  // namespace MacFileUtilities
 diff --git a/thirdparty/breakpad/src/common/mac/macho_id.h b/thirdparty/breakpad/src/common/mac/macho_id.h
 new file mode 100644
-index 0000000..b9cbdb0
+index 0000000000000000000000000000000000000000..b9cbdb00baeb8182facfd51a15ec3755359cb623
 --- /dev/null
 +++ b/thirdparty/breakpad/src/common/mac/macho_id.h
 @@ -0,0 +1,106 @@
@@ -9014,7 +7553,7 @@ index 0000000..b9cbdb0
 +#endif  // COMMON_MAC_MACHO_ID_H__
 diff --git a/thirdparty/breakpad/src/common/mac/macho_utilities.cc b/thirdparty/breakpad/src/common/mac/macho_utilities.cc
 new file mode 100644
-index 0000000..113e8d3
+index 0000000000000000000000000000000000000000..113e8d3fa4a1c7ecc2cd5d4558fb9fcbbb909f75
 --- /dev/null
 +++ b/thirdparty/breakpad/src/common/mac/macho_utilities.cc
 @@ -0,0 +1,158 @@
@@ -9178,7 +7717,7 @@ index 0000000..113e8d3
 +}
 diff --git a/thirdparty/breakpad/src/common/mac/macho_utilities.h b/thirdparty/breakpad/src/common/mac/macho_utilities.h
 new file mode 100644
-index 0000000..470cb5d
+index 0000000000000000000000000000000000000000..470cb5d22a4f98269e013994f64a6c94ca83880b
 --- /dev/null
 +++ b/thirdparty/breakpad/src/common/mac/macho_utilities.h
 @@ -0,0 +1,94 @@
@@ -9278,7 +7817,7 @@ index 0000000..470cb5d
 +#endif
 diff --git a/thirdparty/breakpad/src/common/mac/macho_walker.cc b/thirdparty/breakpad/src/common/mac/macho_walker.cc
 new file mode 100644
-index 0000000..c047da9
+index 0000000000000000000000000000000000000000..c047da998dbeb55030d083bb499f21bfd8af77c3
 --- /dev/null
 +++ b/thirdparty/breakpad/src/common/mac/macho_walker.cc
 @@ -0,0 +1,270 @@
@@ -9554,7 +8093,7 @@ index 0000000..c047da9
 +}  // namespace MacFileUtilities
 diff --git a/thirdparty/breakpad/src/common/mac/macho_walker.h b/thirdparty/breakpad/src/common/mac/macho_walker.h
 new file mode 100644
-index 0000000..13e8232
+index 0000000000000000000000000000000000000000..13e8232e92296fe4a6b6aa58bd3adcc13a30fbd1
 --- /dev/null
 +++ b/thirdparty/breakpad/src/common/mac/macho_walker.h
 @@ -0,0 +1,118 @@
@@ -9678,7 +8217,7 @@ index 0000000..13e8232
 +#endif  // COMMON_MAC_MACHO_WALKER_H__
 diff --git a/thirdparty/breakpad/src/common/mac/scoped_task_suspend-inl.h b/thirdparty/breakpad/src/common/mac/scoped_task_suspend-inl.h
 new file mode 100644
-index 0000000..a4957d7
+index 0000000000000000000000000000000000000000..a4957d7a7d8463282df3bab29dc27d63914ae82f
 --- /dev/null
 +++ b/thirdparty/breakpad/src/common/mac/scoped_task_suspend-inl.h
 @@ -0,0 +1,55 @@
@@ -9739,7 +8278,7 @@ index 0000000..a4957d7
 +#endif  // GOOGLE_BREAKPAD_COMMON_MAC_SCOPED_TASK_SUSPEND_H_
 diff --git a/thirdparty/breakpad/src/common/mac/string_utilities.cc b/thirdparty/breakpad/src/common/mac/string_utilities.cc
 new file mode 100644
-index 0000000..3b83351
+index 0000000000000000000000000000000000000000..3b83351f46013d9ecdad3604b452967b45534d01
 --- /dev/null
 +++ b/thirdparty/breakpad/src/common/mac/string_utilities.cc
 @@ -0,0 +1,87 @@
@@ -9832,7 +8371,7 @@ index 0000000..3b83351
 +}  // namespace MacStringUtils
 diff --git a/thirdparty/breakpad/src/common/mac/string_utilities.h b/thirdparty/breakpad/src/common/mac/string_utilities.h
 new file mode 100644
-index 0000000..de282a9
+index 0000000000000000000000000000000000000000..de282a94139d363a154f0e9688bc22a575f0cb7f
 --- /dev/null
 +++ b/thirdparty/breakpad/src/common/mac/string_utilities.h
 @@ -0,0 +1,51 @@
@@ -9889,7 +8428,7 @@ index 0000000..de282a9
 +#endif  // COMMON_MAC_STRING_UTILITIES_H__
 diff --git a/thirdparty/breakpad/src/common/mac/super_fat_arch.h b/thirdparty/breakpad/src/common/mac/super_fat_arch.h
 new file mode 100644
-index 0000000..046fe16
+index 0000000000000000000000000000000000000000..046fe166a06536ca8d979884928476e8efc1763e
 --- /dev/null
 +++ b/thirdparty/breakpad/src/common/mac/super_fat_arch.h
 @@ -0,0 +1,87 @@
@@ -9981,7 +8520,7 @@ index 0000000..046fe16
 +
 +#endif  // BREAKPAD_COMMON_MAC_SUPER_FAT_ARCH_H_
 diff --git a/thirdparty/breakpad/src/common/memory_allocator.h b/thirdparty/breakpad/src/common/memory_allocator.h
-index c845236..e3d1b86 100644
+index c845236f811dfd467bc3b990b29828989285406f..e3d1b86cf0332dd9bc70ea9985d1dccbb853ded9 100644
 --- a/thirdparty/breakpad/src/common/memory_allocator.h
 +++ b/thirdparty/breakpad/src/common/memory_allocator.h
 @@ -41,6 +41,12 @@
@@ -9997,3 +8536,6 @@ index c845236..e3d1b86 100644
  #if defined(MEMORY_SANITIZER)
  #include <sanitizer/msan_interface.h>
  #endif
+-- 
+2.52.0.windows.1
+
