@@ -20,7 +20,7 @@ jobs:
 
         git init -q e; cd e; git remote add origin https://github.com/blazium-games/blazium.git; git fetch -q --depth 1 origin $E; git checkout -q FETCH_HEAD; git submodule update --init --recursive --depth 1; git apply --index --ignore-whitespace ../e.patch
 
-        pip install -q scons; python misc/scripts/install_d3d12_sdk_windows.py | tail -2; python misc/scripts/install_accesskit.py > /dev/null && echo A=yes >> $GITHUB_ENV || echo A=no >> $GITHUB_ENV
+        pip install -q scons zstandard; python misc/scripts/install_d3d12_sdk_windows.py | tail -2; python misc/scripts/install_accesskit.py > /dev/null && echo A=yes >> $GITHUB_ENV || echo A=no >> $GITHUB_ENV
 
         '
     - uses: ilammy/msvc-dev-cmd@v1
