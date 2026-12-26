@@ -396,6 +396,7 @@ blazium-cli deploy itch login
 blazium-cli deploy itch push ./build --target user/game:windows
 blazium-cli deploy itch steam-sync --dry-run
 blazium-cli deploy itch steam-logout
+blazium-cli deploy check game.apk --for meta          # or pico, android-tv. Contacts nobody
 blazium-cli deploy google-play upload game.aab --package com.example.game --dry-run
 blazium-cli deploy meta upload game.apk --app-id ID --channel alpha --age-group TEENS_AND_ADULTS
 blazium-cli deploy poki upload ./build --game GAME_ID --wait

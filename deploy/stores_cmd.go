@@ -1,7 +1,9 @@
 package deploy
 
 import (
+	"fmt"
 	"os"
+	"strings"
 
 	"github.com/blazium-games/blazium-cli/deploy/config"
 	"github.com/blazium-games/blazium-cli/deploy/stores"
@@ -141,6 +143,7 @@ func storeCommands(opts Options, configPath *string) []*cobra.Command {
 	questCmd.Flags().BoolVar(&quest.DryRun, "dry-run", false, "Check the settings without contacting SideQuest")
 
 	return []*cobra.Command{
+		checkCommand(opts),
 		group("google-play", "Google Play uploads through the Play Developer API", playCmd),
 		group("meta", "Meta Horizon Store uploads", metaCmd),
 		group("poki", "Poki uploads", pokiCmd),
@@ -158,6 +161,32 @@ func storeCommands(opts Options, configPath *string) []*cobra.Command {
 		group("aptoide", "Aptoide uploads", aptoideCommand(opts, configPath)),
 		group("altstore", "The source file for AltStore, SideStore and Feather", altStoreCommand(opts, configPath)),
 	}
+}
+
+// checkCommand prints everything it finds, and fails when a store would refuse the build.
+func checkCommand(opts Options) *cobra.Command {
+	var target string
+	cmd := &cobra.Command{
+		Use:   "check <game.apk|game.aab>",
+		Short: "Check an Android build for headsets or TVs before you upload it (contacts nobody)",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			res, err := stores.CheckAndroid(args[0], target)
+			if err != nil {
+				return err
+			}
+			if err := output.Write(formatOf(opts), res); err != nil {
+				return err
+			}
+			if !res.OK {
+				return fmt.Errorf("validation: %s would refuse this build, problems: %d", target, len(res.Problems))
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&target, "for", "", strings.Join(stores.AndroidTargets, ", "))
+	_ = cmd.MarkFlagRequired("for")
+	return cmd
 }
 
 // uploadCommand is a command that takes one file and the settings of a store.
