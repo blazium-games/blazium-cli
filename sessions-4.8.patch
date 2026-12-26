@@ -11,7 +11,7 @@ index 749a2c3..530cbf7 100644
  		<member name="application/analytics/performance/cpu_gpu" type="bool" setter="" getter="" default="false">
  			Measures process, physics, render and, where the driver can tell, GPU time once a second. Turns on [method RenderingServer.viewport_set_measure_render_time] for the main viewport. Not used by headless servers.
 diff --git a/modules/analytics/analytics.cpp b/modules/analytics/analytics.cpp
-index 0f7e69e..a6a6c3c 100644
+index 0f7e69e..6fe39d9 100644
 --- a/modules/analytics/analytics.cpp
 +++ b/modules/analytics/analytics.cpp
 @@ -245,7 +245,7 @@ bool Analytics::_is_reserved_envelope_key(const String &p_key) {
@@ -55,7 +55,30 @@ index 0f7e69e..a6a6c3c 100644
  }
  
  void Analytics::report_user_data_dir_ready() {
-@@ -1565,6 +1576,14 @@ String Analytics::get_session_id() const {
+@@ -1394,6 +1405,12 @@ Error Analytics::set_telemetry_consent(const Dictionary &p_choices) {
+ // Not for scripts: only TelemetryConsentDialog knows which words the player read.
+ Error Analytics::set_consent_from_window(const Dictionary &p_choices, int p_window_text) {
+ 	has_consent_override = false;
++	// The record of a play session starts with the yes to it, not before. So close
++	// the run that began under the older words and start a new session.
++	const bool renew = p_window_text >= 2 && session_start_sent && !is_play_session_agreed() && bool(p_choices.get(TelemetryConsent::CATEGORY_USAGE, false));
++	if (renew) {
++		end_session();
++	}
+ 	const Error err = TelemetryConsent::set_choices(p_choices, p_window_text);
+ 	if (err != OK) {
+ 		// The choice already counts for this run, even if it could not be saved.
+@@ -1406,6 +1423,9 @@ Error Analytics::set_consent_from_window(const Dictionary &p_choices, int p_wind
+ 	}
+ #endif
+ 	_apply_consent_side_effects();
++	if (renew) {
++		start_session();
++	}
+ 	emit_signal(SNAME("consent_changed"), get_telemetry_consent());
+ 	return OK;
+ }
+@@ -1565,6 +1585,14 @@ String Analytics::get_session_id() const {
  	return session_id;
  }
  
@@ -70,7 +93,7 @@ index 0f7e69e..a6a6c3c 100644
  String Analytics::get_install_id() const {
  	if (!_install_health_enabled()) {
  		return String();
-@@ -1683,6 +1702,11 @@ Error Analytics::reset_install_id() {
+@@ -1683,6 +1711,11 @@ Error Analytics::reset_install_id() {
  	// Preserve session_end delivery on shutdown if this run already had an active
  	// session and consent remains active, without eagerly recreating install_id.
  	session_active_after_reset = had_active_session && _can_queue();
@@ -82,7 +105,7 @@ index 0f7e69e..a6a6c3c 100644
  	_debugger_push_queue();
  	return OK;
  }
-@@ -1720,6 +1744,11 @@ Error Analytics::delete_my_data() {
+@@ -1720,6 +1753,11 @@ Error Analytics::delete_my_data() {
  	session_id_used = false;
  	session_start_sent = false;
  	session_active_after_reset = false;
@@ -94,7 +117,7 @@ index 0f7e69e..a6a6c3c 100644
  	_debugger_push_queue();
  
  	if (!raw_install_id.is_empty() && !app.is_empty() && !endpoint.is_empty() &&
-@@ -1741,6 +1770,9 @@ void Analytics::_prepare_crash_event() {
+@@ -1741,6 +1779,9 @@ void Analytics::_prepare_crash_event() {
  #if defined(USE_BREAKPAD) && defined(MODULE_CRASH_REPORTER_ENABLED)
  	breakpad_cache_health(nullptr, nullptr);
  	CrashReporter *cr = CrashReporter::get_singleton();
@@ -104,7 +127,7 @@ index 0f7e69e..a6a6c3c 100644
  	if (!_install_health_enabled() || !is_category_allowed(TelemetryConsent::CATEGORY_CRASHES) || !_setting_bool("application/analytics/record_crash_events", false) ||
  			!cr || !cr->is_enabled() || cr->get_app_id() != get_app_id() || cr->get_build_id() != get_build_id() ||
  			session_id.is_empty() || _install_id().is_empty()) {
-@@ -2500,6 +2532,8 @@ void Analytics::flush() {
+@@ -2500,6 +2541,8 @@ void Analytics::flush() {
  	const bool crashes = _setting_bool("application/analytics/record_crash_events", false) && is_category_allowed(TelemetryConsent::CATEGORY_CRASHES);
  	const int batch_cap = CLAMP(max_batch_events_override, 1, 100);
  	const TypedArray<Dictionary> events = AnalyticsQueue::load(queue_dir, batch_cap + 1);
@@ -113,7 +136,7 @@ index 0f7e69e..a6a6c3c 100644
  	String build;
  	String batch_os = _normalized_platform();
  	String batch_arch = Engine::get_singleton() ? Engine::get_singleton()->get_architecture_name() : String();
-@@ -2537,12 +2571,14 @@ void Analytics::flush() {
+@@ -2537,12 +2580,14 @@ void Analytics::flush() {
  		const String id = row.get("event_id", String());
  		const String row_build = row.get("build_id", get_build_id());
  		const String ev_name = String(row.get("event", String()));
@@ -129,7 +152,7 @@ index 0f7e69e..a6a6c3c 100644
  		// A privacy setting may have changed after the row was written.
  		if (!_can_queue_event(ev_name) || (anonymous && !bool(row.get("anonymous", false))) || row.has("device_uid") || row.has("install_id") ||
  				String(row.get("app_id", String())) != app ||
-@@ -2565,6 +2601,7 @@ void Analytics::flush() {
+@@ -2565,6 +2610,7 @@ void Analytics::flush() {
  		sending_ids[id] = true;
  		sending_event_names.push_back(ev_name);
  		build = row_build;
@@ -137,7 +160,7 @@ index 0f7e69e..a6a6c3c 100644
  		if (count > 0) {
  			body += ",";
  		}
-@@ -2574,6 +2611,30 @@ void Analytics::flush() {
+@@ -2574,6 +2620,30 @@ void Analytics::flush() {
  	}
  	queued_since_flush = 0;
  	draining = events.size() > sending_ids.size();
@@ -168,7 +191,7 @@ index 0f7e69e..a6a6c3c 100644
  	if (!count) {
  		const Error status = AnalyticsQueue::acknowledge(queue_dir, sending_ids);
  		sending_ids.clear();
-@@ -2599,7 +2660,7 @@ void Analytics::flush() {
+@@ -2599,7 +2669,7 @@ void Analytics::flush() {
  		emit_signal(SNAME("flush_failed"), "Analytics retries are paused for this app/build after HTTP 403.");
  		return;
  	}
@@ -254,7 +277,7 @@ index a4a6c47..776ad9a 100644
  
  // Sends the counts in batches after the player allowed error reports. It never
 diff --git a/modules/analytics/tests/test_analytics.cpp b/modules/analytics/tests/test_analytics.cpp
-index 644e936..0d3c19d 100644
+index 644e936..6418549 100644
 --- a/modules/analytics/tests/test_analytics.cpp
 +++ b/modules/analytics/tests/test_analytics.cpp
 @@ -987,7 +987,13 @@ void test_analytics_reset_install_id_preserves_session_end() {
@@ -271,7 +294,7 @@ index 644e936..0d3c19d 100644
  	CHECK(a->get_queue_size() == 0);
  	const String second_sid = a->get_session_id();
  	CHECK(second_sid != first_sid);
-@@ -1251,6 +1257,76 @@ void test_analytics_http_403_429_and_refused_events() {
+@@ -1251,6 +1257,90 @@ void test_analytics_http_403_429_and_refused_events() {
  #endif
  }
  
@@ -316,10 +339,24 @@ index 644e936..0d3c19d 100644
 +	// A yes in the window to the text that names it.
 +	Dictionary yes;
 +	yes[TelemetryConsent::CATEGORY_USAGE] = true;
-+	CHECK(TelemetryConsent::set_choices(yes, 2) == OK);
-+	a->start_session();
++	const String older = a->get_session_id();
++	CHECK(a->set_consent_from_window(yes, 2) == OK);
++	CHECK(a->get_session_id() != older); // What happened before the yes stays out of the record.
++	CHECK(a->get_agreed_session_id() == a->get_session_id());
++	const TypedArray<Dictionary> waiting = AnalyticsQueue::load(dir);
++	REQUIRE(waiting.size() == 2);
++	const Dictionary old_end = waiting[0];
++	const Dictionary new_start = waiting[1];
++	CHECK(String(old_end["event"]) == "session_end");
++	CHECK(String(old_end["session_id"]) == older);
++	CHECK(!old_end.has("_sessions_agreed"));
++	CHECK(String(new_start["event"]) == "session_start");
++	CHECK(bool(new_start.get("_sessions_agreed", false)));
++	// The same answer again changes nothing.
++	CHECK(a->set_consent_from_window(yes, 2) == OK);
++	CHECK(a->get_agreed_session_id() == String(new_start["session_id"]));
 +	a->process_frame();
-+	AnalyticsQueue::clear(dir); // The end of the first session is not part of this.
++	AnalyticsQueue::clear(dir);
 +	a->_alive_due_for_testing();
 +	a->level_start("w1-1");
 +	const String after = send(2);
