@@ -1,12 +1,12 @@
 # Stops the game for 8 seconds as soon as it writes a report: a very slow disk.
-import glob, os, re, signal, sys, time
+import glob, os, signal, subprocess, sys, time
 folder, out = sys.argv[1:]
 end = time.time() + 50; pid = 0
 while time.time() < end:
     if not pid:
-        try: m = re.search(r"ioscrash: (\d+)", open(out).read())
-        except OSError: m = None
-        if m: pid = int(m.group(1))
+        # simctl names the process only after its end.
+        m = subprocess.run(["pgrep", "-n", "-x", "IosCrash"], capture_output=True, text=True).stdout.strip()
+        if m: pid = int(m)
         time.sleep(0.05); continue
     d = glob.glob(folder + "/*.dmp")
     if d:
