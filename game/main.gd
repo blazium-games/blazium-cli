@@ -14,8 +14,8 @@ func _process(_d: float) -> void:
 	n += 1
 	$Label.text = "Page size test\nframe %d, taps %d" % [n, taps]
 	queue_redraw()
-	if n == 120:
-		print("T348 frame 120")
+	if n % 120 == 0:
+		print("T348 frame ", n)
 func _draw() -> void:
 	draw_circle(Vector2(640 + 300 * sin(n * 0.05), 480), 60, Color.ORANGE)
 func _input(e: InputEvent) -> void:
