@@ -8,7 +8,7 @@ class S(http.server.BaseHTTPRequestHandler):
         if raw[:2] == b"\x1f\x8b": raw = gzip.decompress(raw)
         body = json.loads(raw); got.append((self.path, body))
         count = len(body.get("events", body.get("windows", [])))
-        out = json.dumps({"ok": True, "count": count, "accepted": count}).encode()
+        out = json.dumps({"ok": True, "count": count, "inserted": count, "rejected": []}).encode()
         self.send_response(202); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
     def do_GET(self): got.append((self.path, {})); self.send_error(404)
     def log_message(self, *a): pass
