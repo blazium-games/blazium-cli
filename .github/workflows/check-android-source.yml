@@ -1,10 +1,10 @@
 name: check-android-source
 on: {push: {branches: [check-android-source]}}
 permissions: {contents: read}
-env: {E: 9f4eb5d8f069458d95e715225825893d031bdd68, V: v0.9.142, R: https://github.com/blazium-games/blazium/releases/download, GODOT_ANDROID_KEYSTORE_RELEASE_PATH: /tmp/k.jks, GODOT_ANDROID_KEYSTORE_RELEASE_USER: test, GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: testtest}
+env: {E: 701d09336435c828de6fcb41b9d12fbcb2eae4cd, V: v0.9.142, R: https://github.com/blazium-games/blazium/releases/download, GODOT_ANDROID_KEYSTORE_RELEASE_PATH: /tmp/k.jks, GODOT_ANDROID_KEYSTORE_RELEASE_USER: test, GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: testtest}
 jobs:
   compile:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 300
     strategy: {fail-fast: false, matrix: {part: [editor, template]}}
     steps:
@@ -22,7 +22,7 @@ jobs:
           else python3 misc/scripts/install_swappy_android.py > /dev/null && W=yes || W=no
             scons platform=android target=template_release arch=x86_64 swappy=$W accesskit=$A debug_symbols=no tests=no -j4 2>&1 | tail -15
             cd platform/android/java && ./gradlew generateGodotTemplates 2>&1 | tail -15; cd ../../..; ls -la bin; python3 misc/scripts/check_android_manifest.py bin/android_release.apk; fi
-          mkdir -p ../o; cp bin/*editor* bin/android_release.apk bin/android_source.zip ../o/ 2>/dev/null; ls -la ../o
+          mkdir -p ../o; cp bin/*editor* bin/android_release.apk bin/android_source.zip ../o/ 2>/dev/null || true; ls -la ../o; [ "$(ls ../o)" ]
       - uses: actions/upload-artifact@v4
         with: {name: "bin-${{ matrix.part }}", path: o, retention-days: 3}
   export:
@@ -74,15 +74,16 @@ jobs:
           timeout 300 adb wait-for-device || { cat shots/emu.log; exit 1; }
           for i in $(seq 100); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 4; done
           adb root; sleep 5; timeout 60 adb wait-for-device; adb shell setprop bionic.linker.16kb.app_compat.enabled false; adb shell setprop pm.16kb.app_compat.disabled true
+          adb shell settings put secure immersive_mode_confirmations confirmed; adb shell settings put global policy_control immersive.preconfirms=*
           echo "PAGE_SIZE $(adb shell getconf PAGE_SIZE)"; P=app.blazium.pagesize
           for a in plain gradle aab stale old; do echo "=== $a"; [ -f out/$a.apk ] || { echo missing; continue; }
             adb logcat -c; adb install -r out/$a.apk | tail -1
             echo "launcher entries:"; adb shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER $P | grep "/"
             [ $a = gradle ] && { adb shell cmd locale set-app-locales $P --locales de-DE; adb shell dumpsys package $P | grep -i "versionName" | head -1; }
-            adb shell monkey -p $P -c android.intent.category.LAUNCHER 1 | tail -1
+            adb shell monkey -p $P -c android.intent.category.LAUNCHER 1 | grep -i "injected\|abort"
             for i in $(seq 25); do adb logcat -d | grep -q "T348 frame 120\|FATAL EXCEPTION" && break; sleep 3; done
-            adb shell input tap 900 500; adb shell input keyevent KEYCODE_B; sleep 5; adb exec-out screencap -p > shots/$a.png; adb logcat -d > shots/$a.log
-            grep -o "T348.*\|FATAL EXCEPTION.*\|Caused by: java.lang.*Exception.\{0,90\}\|dlopen failed.*" shots/$a.log | head -14; adb uninstall $P > /dev/null; done
+            adb shell input tap 900 500; sleep 1; adb shell input keyevent KEYCODE_B; sleep 4; adb exec-out screencap -p > shots/$a.png; adb logcat -d > shots/$a.log
+            grep -o "T348.*\|FATAL EXCEPTION.*\|ClassNotFoundException.\{0,70\}" shots/$a.log | head -14; adb uninstall $P > /dev/null; done
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: "shots-${{ matrix.image }}", path: shots, retention-days: 3}
