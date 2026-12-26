@@ -1,89 +1,18 @@
 name: check-android-source
 on: {push: {branches: [check-android-source]}}
-permissions: {contents: read}
-env: {E: 701d09336435c828de6fcb41b9d12fbcb2eae4cd, V: v0.9.142, R: https://github.com/blazium-games/blazium/releases/download, GODOT_ANDROID_KEYSTORE_RELEASE_PATH: /tmp/k.jks, GODOT_ANDROID_KEYSTORE_RELEASE_USER: test, GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: testtest}
+permissions: {contents: read, actions: read}
 jobs:
-  compile:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 300
-    strategy: {fail-fast: false, matrix: {part: [editor, template]}}
-    steps:
-      - uses: actions/checkout@v4
-        with: {path: t}
-      - run: |
-          git init -q e; cd e; git remote add origin https://github.com/blazium-games/blazium.git; git fetch -q --depth 1 origin $E; git checkout -q FETCH_HEAD; git submodule update --init --recursive --depth 1
-          git log -1 --format=%H
-      - uses: actions/setup-java@v4
-        with: {distribution: temurin, java-version: 17}
-      - run: |
-          cd e; pip install -q scons zstandard; python3 misc/scripts/install_accesskit.py > /dev/null && A=yes || A=no
-          if [ ${{ matrix.part }} = editor ]; then sudo apt-get update -q > /dev/null; sudo apt-get install -y -q libwayland-bin > /dev/null
-            scons platform=linuxbsd target=editor debug_symbols=no accesskit=$A tests=no -j4 2>&1 | tail -15; ls -la bin
-          else python3 misc/scripts/install_swappy_android.py > /dev/null && W=yes || W=no
-            scons platform=android target=template_release arch=x86_64 swappy=$W accesskit=$A debug_symbols=no tests=no -j4 2>&1 | tail -15
-            cd platform/android/java && ./gradlew generateGodotTemplates 2>&1 | tail -15; cd ../../..; ls -la bin; python3 misc/scripts/check_android_manifest.py bin/android_release.apk; fi
-          mkdir -p ../o; cp bin/*editor* bin/android_release.apk bin/android_source.zip ../o/ 2>/dev/null || true; ls -la ../o; [ "$(ls ../o)" ]
-      - uses: actions/upload-artifact@v4
-        with: {name: "bin-${{ matrix.part }}", path: o, retention-days: 3}
-  export:
-    needs: compile
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: {pattern: bin-*, merge-multiple: true, path: ed}
-      - run: |
-          set +e
-          mkdir -p out; X=$PWD/ed/blazium; mv $(find ed -type f -name "*editor*" | head -1) $X; chmod +x $X; touch ed/._sc_ ed/_sc_; $X --version
-          sed -i 's/architectures\/arm64-v8a=true/architectures\/arm64-v8a=false/' game/export_presets.cfg
-          timeout 120 $X --headless --editor --path game --quit > /dev/null 2>&1
-          F=$(find ed -name "editor_settings*.tres" | head -1); [ -n "$F" ] || { mkdir -p ed/editor_data; F=ed/editor_data/editor_settings-4.8.tres; printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\n' > $F; }
-          printf 'export/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\n' "$JAVA_HOME_17_X64" "$ANDROID_HOME" >> "$F"
-          keytool -genkeypair -keystore /tmp/k.jks -alias test -storepass testtest -keypass testtest -keyalg RSA -keysize 2048 -validity 9000 -dname "CN=Test" 2>/dev/null
-          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
-          curl -sSfL -o /tmp/t.tpz $R/$V/Blazium_${V}_export_templates.tpz; unzip -q -j /tmp/t.tpz '*version.txt' '*android_source.zip' -d /tmp/v; rm /tmp/t.tpz; TV=$($X --version | tail -1 | cut -d' ' -f1); echo "templates $TV"
-          D="ed/editor_data/export_templates/$TV"; mkdir -p "$D"; cp ed/android_release.apk ed/android_source.zip "$D"; cp ed/android_release.apk "$D/android_debug.apk"; echo -n "$TV" > "$D/version.txt"
-          e() { $X --headless --path game "$@" 2>&1 | tail -400 > out/log.txt; grep -i "error\|FAIL" out/log.txt | grep -v "adb\|EditorSettings" | head -6; }
-          echo "== plain"; e --export-release Android ../out/plain.apk
-          echo "== gradle"; e --install-android-build-template --export-release AndroidGradle ../out/gradle.apk
-          echo "== aab"; e --export-release AndroidAAB ../out/new.aab
-          CP=$(find ~/.gradle -name "*.jar" | tr '\n' ':'); $JAVA_HOME_17_X64/bin/java -cp $CP com.android.tools.build.bundletool.BundleToolMain build-apks --bundle=out/new.aab --output=out/g.apks --mode=universal --aapt2=$BT/aapt2 --ks=/tmp/k.jks --ks-key-alias=test --ks-pass=pass:testtest --key-pass=pass:testtest && unzip -q -j out/g.apks universal.apk -d /tmp && mv /tmp/universal.apk out/aab.apk
-          echo "== project that still has the installed template of 0.9.142"; rm -rf game/android; mkdir -p game/android/build; unzip -q /tmp/v/android_source.zip -d game/android/build; touch game/android/build/.gdignore; echo 0.9.142.release > game/android/.build_version
-          $X --headless --path game --export-release AndroidGradle ../out/stale.apk 2>&1 | grep -i "error\|directory\|template" | head -6; cat game/android/.build_version; ls out/stale.apk
-          echo "== 0.9.142 template chosen as custom template"; rm -rf game/android; sed -i 's#^gradle_build/export_format=0#gradle_build/export_format=0\ngradle_build/android_source_template="/tmp/v/android_source.zip"#' game/export_presets.cfg; e --install-android-build-template --export-release AndroidGradle ../out/old.apk
-          for a in out/*.apk; do echo "=== $a"; python3 check_android_manifest.py $a; $BT/zipalign -c -P 16 4 $a && echo zipalign ok
-            $BT/aapt2 dump badging $a | grep "application-label:\|application-label-de\|application-label-fr\|launchable\|^application:\|targetSdk"; $BT/aapt2 dump xmltree --file AndroidManifest.xml $a | grep -A3 "E: activity" | grep "E: \|:name\|targetAct"; done
-      - uses: actions/upload-artifact@v4
-        with: {name: apks, path: "out/*.apk\nout/*.txt\n", retention-days: 3}
   start:
-    needs: export
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy: {fail-fast: false, matrix: {image: [google_apis, google_apis_ps16k]}}
+    timeout-minutes: 50
+    strategy: {fail-fast: false, matrix: {args: ["fresh new a", "fresh new b", "fresh pub a", "fresh pub b", "warm"]}}
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: {name: apks, path: out}
-      - name: start
-        run: |
-          set +e
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules >/dev/null; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
-          export ANDROID_AVD_HOME=$PWD/avd; mkdir -p avd shots; S=$(ls -d $ANDROID_HOME/cmdline-tools/*/bin | head -1); export PATH=$S:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH
-          I="system-images;android-36;${{ matrix.image }};x86_64"; sdkmanager "emulator" "$I" < /dev/null > sdk.txt 2>&1; echo no | avdmanager create avd -n p -k "$I" -d pixel_6 2>&1 | tail -1
-          (emulator -avd p -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > shots/emu.log 2>&1 &)
-          timeout 300 adb wait-for-device || { cat shots/emu.log; exit 1; }
-          for i in $(seq 100); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 4; done
-          adb root; sleep 5; timeout 60 adb wait-for-device; adb shell setprop bionic.linker.16kb.app_compat.enabled false; adb shell setprop pm.16kb.app_compat.disabled true
-          adb shell settings put secure immersive_mode_confirmations confirmed; adb shell settings put global policy_control immersive.preconfirms=*
-          echo "PAGE_SIZE $(adb shell getconf PAGE_SIZE)"; P=app.blazium.pagesize
-          for a in plain gradle aab stale old; do echo "=== $a"; [ -f out/$a.apk ] || { echo missing; continue; }
-            adb logcat -c; adb install -r out/$a.apk | tail -1
-            echo "launcher entries:"; adb shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER $P | grep "/"
-            [ $a = gradle ] && { adb shell cmd locale set-app-locales $P --locales de-DE; adb shell dumpsys package $P | grep -i "versionName" | head -1; }
-            adb shell monkey -p $P -c android.intent.category.LAUNCHER 1 | grep -i "injected\|abort"
-            for i in $(seq 25); do adb logcat -d | grep -q "T348 frame 120\|FATAL EXCEPTION" && break; sleep 3; done
-            adb shell input tap 900 500; sleep 1; adb shell input keyevent KEYCODE_B; sleep 4; adb exec-out screencap -p > shots/$a.png; adb logcat -d > shots/$a.log
-            grep -o "T348.*\|FATAL EXCEPTION.*\|ClassNotFoundException.\{0,70\}" shots/$a.log | head -14; adb uninstall $P > /dev/null; done
+        with: {name: apks, path: new, run-id: 51932376127, github-token: "${{ github.token }}"}
+      - uses: actions/download-artifact@v4
+        with: {name: apks, path: pub, run-id: 51928613519, github-token: "${{ github.token }}"}
+      - run: bash start.sh ${{ matrix.args }}
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: "shots-${{ matrix.image }}", path: shots, retention-days: 3}
+        with: {name: "starts-${{ matrix.args }}", path: shots, retention-days: 3}
