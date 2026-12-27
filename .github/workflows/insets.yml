@@ -1,0 +1,49 @@
+name: Build dev Back and insets test game
+on:
+  push:
+    branches: [check-insets-1156]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 160
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: bash build.sh source
+      - run: bash build.sh compile platform=android target=template_release arch=x86_64
+      - name: Generate x86_64 emulator templates
+        run: |
+          cd e/platform/android/java
+          ./gradlew generateGodotTemplates > "$RUNNER_TEMP/gradle.log" 2>&1 || { tail -70 "$RUNNER_TEMP/gradle.log"; exit 1; }
+          cd ../../..
+          python3 misc/scripts/check_android_manifest.py bin/android*.apk
+
+      - name: Export non-immersive game
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          . ./helpers.sh
+          RUN=52100829982
+          editor
+          unset GH_TOKEN
+          mkdir -p tpl out
+          cp e/bin/android_release.apk e/bin/android_source.zip tpl/
+          cp tpl/android_release.apk tpl/android_debug.apk
+          sed -i "s#TEMPLATE#$ROOT/tpl/android_release.apk#" edges/export_presets.cfg
+          android edges
+          "$X" --headless --path edges --export-release Android "$ROOT/out/edges.apk"
+          test -s out/edges.apk
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 out/edges.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: edges
+          path: out/edges.apk
+          retention-days: 3
