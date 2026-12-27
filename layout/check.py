@@ -96,7 +96,10 @@ debug/export_console_wrapper=0
             text=log.read_text(encoding='utf8',errors='replace')
             layout=next(s for s in text.splitlines() if 'LAYOUT_RESULT' in s)
             print(layout[:150])
-            if version=='after':assert '(1280, 720)' in layout.split(',\"(')[0],layout[:200]
+            observed=json.loads(layout.split('LAYOUT_RESULT ',1)[1])
+            if version=='after':
+                dimensions=list(map(float,observed[0].strip('()').split(',')))
+                assert len(dimensions)==2 and all(abs(x-y)<1 for x,y in zip(dimensions,[1280,720])),layout[:200]
     for image in folder.glob('*.png'):
         with Image.open(image) as im:
             assert max(ImageStat.Stat(im.convert('RGB')).stddev)>5,image
