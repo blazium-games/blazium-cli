@@ -16,6 +16,7 @@ P
 D=$(prog linux_debug.x86_64.mono.zip); R=$(prog linux_release.x86_64.mono.zip); cd t/cserr
 sed -i "s#^ED=.*#ED=\"$X\"#; s#^T=.*##; s#^chmod .*##; s#^dotnet nuget.*#dotnet nuget add source \"$N\" -n trial#; s#ls got/editor-mono/nupkgs#ls \"$N\"#; s#\$T/debug/bin/blazium.linuxbsd.template_debug.x86_64.mono#$D#; s#\$T/release/bin/blazium.linuxbsd.template_release.x86_64.mono#$R#; s# \$ED --headless# \"\$ED\" --headless#g" play.sh
 bash play.sh > play.txt 2>&1; c=$?; grep -vE '^\+' play.txt | grep -aE '^====|missing|gdscript|luau|csharp|\.cs:|nothing sent|sdk:|rror' | cut -c1-300 | head -60
+for f in out/debug.log out/release.log out/export-release.log; do echo "---- $f"; grep -av '^$' $f | head -25 | cut -c1-300; done
 S=$(ls out/*.jsonl 2>/dev/null | wc -l); [ -f ex/release/game ] || { echo "no exported game"; tail -40 play.txt | cut -c1-300; exit; }
 if [ $c = 0 ]; then r 1034 PASS "Luau and C# errors arrive with file, line and stack, in debug and release. Nothing arrives without a yes"; else r 1034 FAIL "$(grep -a '^missing' play.txt | head -1)$([ $S = 0 ] && echo ' No error arrived at all')"; fi
 H=$(cat out/debug.jsonl out/release.jsonl 2>/dev/null | grep -oE 'engine_hash[^,}]{0,60}' | head -1); [ -n "$H" ] && r 213 PASS "the engine sends its commit with script errors: $H" || r 213 FAIL "engine_hash is not sent with script errors ($S receivers got something)"
