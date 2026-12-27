@@ -1,0 +1,27 @@
+name: Check .NET callback layout on release assemblies
+on:
+  push:
+    branches: [check-callbacks-1192]
+permissions:
+  contents: read
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 6.0.x
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python callbacks/test.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: dotnet run --project callbacks
