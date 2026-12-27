@@ -15,7 +15,7 @@ luaumac: 1107
 mac: 854
 consent: 210 565 571
 sessions: 565 571
-personal: 585
+personal: 585 CrashLog
 longframe: 210
 angle: 948
 webnames: 1033

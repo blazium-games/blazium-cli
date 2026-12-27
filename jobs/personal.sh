@@ -9,12 +9,16 @@ s=s[:i]+'\tprint("mail tess.miller@example.com ip 203.0.113.77 file /home/tessmi
 k=s.index('\tmatch mode:'); s=s[:k]+'\tprint("mail tess.miller@example.com ip 203.0.113.77 file /home/tessmiller/game/save.dat token=tess4242abcd4242abcd password=hunter2 end of line 2")\n'+s[k:]
 open('game/main.gd','w').write(s)
 P
-grep -q include_logs game/project.godot || sed -i 's/^crash_reporter\/enabled=true/crash_reporter\/enabled=true\ncrash_reporter\/include_logs=true/' game/project.godot; import game; "$X" --headless --path game --export-release linux "$PWD/ex/game" > ex.txt 2>&1; [ -f ex/game ] || { errs ex.txt; exit; }
-python3 server.py keep > keep/server.txt 2>&1 & S=$!; sleep 2
-for m in say-accepted crash none; do MODE=$m timeout 60 ./ex/game --headless > keep/$m.txt 2>&1; echo "$m exit $?"; [ $m = crash ] && find ~/.local/share -name '*.dmp' -o -name '*.log' | grep -v node | xargs ls -la; done; kill $S; cat keep/server.txt; ls -la keep
-f=$(ls keep/up*.bin 2>/dev/null | head -1); [ -n "$f" ] || exit; grep -aq 'end of line' "$f" || { echo "the log is not in the report"; strings "$f" | grep -a -B2 -A12 'name="log"' | head -40; exit; }; grep -a 'end of line' "$f" | head -2; bad=
+grep -q include_logs game/project.godot || sed -i 's/^crash_reporter\/enabled=true/crash_reporter\/enabled=true\ncrash_reporter\/include_logs=true/' game/project.godot; python3 server.py keep > keep/server.txt 2>&1 & S=$!; sleep 2
+# plain: as most games are. flush: with application/run/flush_stdout_on_print, so that the log is there to look at.
+for v in plain flush; do [ $v = flush ] && sed -i 's/^crash_reporter\/enabled=true/crash_reporter\/enabled=true\nrun\/flush_stdout_on_print=true/' game/project.godot
+  rm -f ex/*; import game; "$X" --headless --path game --export-release linux "$PWD/ex/game" > ex.txt 2>&1; [ -f ex/game ] || { errs ex.txt; kill $S; exit; }
+  echo "== $v"; for m in say-accepted crash none; do MODE=$m timeout 60 ./ex/game --headless > keep/$v-$m.txt 2>&1; echo "$m exit $?"; [ $m = crash ] && find ~/.local/share -name '*.dmp' -o -name '*.log' | grep crashes | xargs ls -la; done
+  mkdir -p $v; mv keep/up*.bin $v/ 2>/dev/null; done; kill $S; cat keep/server.txt; f=$(ls plain/*.bin 2>/dev/null | head -1); g=$(ls flush/*.bin 2>/dev/null | head -1)
+[ -n "$f" ] || { echo "no report arrived"; exit; }; grep -aq 'end of line 2' "$f"; pf $? CrashLog "the log of a crash arrives with the last lines of the game" "the report of a crash has no log, or not the last lines, unless the game sets flush_stdout_on_print or the player said yes in the same run"
+[ -n "$g" ] && grep -aq 'end of line' "$g" || { echo "the log is not in the report"; exit; }; grep -a 'end of line' "$g" | head -2; bad=
 # the dump itself may hold everything, so only the text parts count
-python3 - "$f" > parts.txt <<'P'
+python3 - "$g" > parts.txt <<'P'
 import re,sys
 b=open(sys.argv[1],'rb').read(); m=re.match(rb'--[^\r\n]+',b); [print(p[:200000].decode('utf8','replace')) for p in b.split(m.group(0)) if b'MDMP' not in p]
 P

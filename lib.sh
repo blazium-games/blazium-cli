@@ -6,7 +6,14 @@ mkdir -p results out tpl
 r() { local t; t=$(printf '%s' "$3" | tr '\n|' '  ' | cut -c1-300); echo "RESULT|$1|$2|$t"; echo "$1|$2|$t" >> "$ROOT/results/$JOB.txt"; }
 pf() { [ "$1" = 0 ] && r "$2" PASS "$3" || r "$2" FAIL "${4:-$3}"; }
 dl() { curl -fsSL --retry 4 --retry-all-errors -o "$2" "$1" || { echo "NOT FOUND: $1"; return 1; }; }
-cdn() { [ -f "$ROOT/tpl/$1" ] || dl "$CDN/$1" "$ROOT/tpl/$1"; }
+cdn() { [ -f "$ROOT/tpl/$1" ] || trial "$1" "$ROOT/tpl/$1" || dl "$CDN/$1" "$ROOT/tpl/$1"; }
+# trial NAME FILE: when trial.txt names a test build for NAME, take it instead of the public file.
+# This proves that a check passes with a fix. Lines: NAME REPOSITORY RUN ARTIFACT FILE-PATTERN
+trial() {
+  local n repo run art pat f; [ -s "$ROOT/trial.txt" ] || return 1; read -r n repo run art pat <<< "$(grep "^$1 " "$ROOT/trial.txt" | tr -d '\r')"; [ -n "$n" ] || return 1
+  gh run download "$run" -R "blazium-games/$repo" -n "$art" -D "$ROOT/trial/$1"; f=$(find "$ROOT/trial/$1" -type f -name "$pat" -size +5M | grep -v console | sort | head -1)
+  [ -n "$f" ] || { echo "TRIAL $1: no file, there is:"; find "$ROOT/trial/$1" -type f | head -20; return 1; }
+  echo "TRIAL $1: $f" >&2; case "$2:$f" in *.zip:*.zip) cp "$f" "$2";; *.zip:*) (cd "$(dirname "$f")"; zip -q "$2" "$(basename "$f")");; *) cp "$f" "$2";; esac; }
 unz() { mkdir -p "$2"; if command -v unzip > /dev/null; then unzip -qo "$1" -d "$2"; else 7z x -y "-o$2" "$1" > /dev/null; fi; }
 # editor [mono]: the public editor in $X, its template name in $TV, its own template folder in $TD
 editor() {
@@ -14,6 +21,7 @@ editor() {
   dl $GHR/BlaziumEditor_v${V}_$p.zip ed.zip && unz ed.zip ed; rm -f ed.zip
   X=$(find "$ROOT/ed" -type f -size +50M | head -1); [ -n "$X" ] || { echo "no editor"; exit 3; }; chmod +x "$X"
   touch "$(dirname "$X")/._sc_" "$(dirname "$X")/_sc_"
+  trial "editor${1:+-$1}" "$X" && chmod +x "$X"
   TV=$("$X" --version | tail -1 | tr -d '\r' | sed -E 's/ .*//; s/\.[0-9a-f]{7,}$//'); echo "EDITOR $("$X" --version | tail -1), templates $TV"
   case "$TV" in "$V"*) ;; *) echo "WRONG VERSION: wanted $V";; esac
   TD="$(dirname "$X")/editor_data/export_templates/$TV"; mkdir -p "$TD"; printf '%s' "$TV" > "$TD/version.txt"

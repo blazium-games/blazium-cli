@@ -5,7 +5,7 @@ one() { # preset, word
   mkdir -p "out/$1"; f=index.html; case "$1" in WeChat|Douyin|TikTok) f=game.json;; esac
   timeout 300 "$X" --headless --path t/features --export-release "$1" "$ROOT/out/$1/$f" > out/$1.log 2>&1
   P=$(find out/$1 -type f \( -name '*.pck' -o -name '*pck*' \) | head -1); [ -n "$P" ] || P=$(grep -rlaE '^GDPC' out/$1 | head -1)
-  [ -n "$P" ] || { echo "$1: no pack"; find out/$1 -type f | head -20; errs out/$1.log; echo nopack; return; }
+  [ -n "$P" ] || { echo "$1: no pack"; find out/$1 -type f | head -20 >&2; errs out/$1.log >&2; echo nopack; return; }
   rm -rf out/play; mkdir out/play; cp "$L" out/play/game; cp "$P" out/play/game.pck; timeout 60 out/play/game --headless > out/play.log 2>&1; grep "^FEATURE $2 " out/play.log || { echo "$1 $P" >&2; head -12 out/play.log >&2; echo "no answer"; }; }
 one Control reddit > out/a.txt; cat out/a.txt; grep -q "FEATURE reddit true setting special" out/a.txt || { r 1108 ERROR "a game with the name written into Custom Features does not know it either: $(tail -1 out/a.txt)"; exit; }
 bad=; good=
