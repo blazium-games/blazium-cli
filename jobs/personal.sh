@@ -1,3 +1,4 @@
+# The lines come twice: right at the start and 2 seconds later. A line from before the first frame reaches the log file only with the next line.
 # A crash of an exported game whose log is full of made-up personal data.
 editor; L=$(prog linux_release.x86_64.zip); cd t/mac; mkdir -p keep ex
 python3 - "$L" <<'P'
@@ -5,6 +6,7 @@ import sys
 open('game/export_presets.cfg','w').write(f'[preset.0]\nname="linux"\nplatform="Linux"\nrunnable=true\nexport_filter="all_resources"\nexport_path=""\n[preset.0.options]\ncustom_template/release="{sys.argv[1]}"\nbinary_format/architecture="x86_64"\n')
 s=open('game/main.gd').read(); i=s.index('\tawait get_tree().create_timer(2.0)')
 s=s[:i]+'\tprint("mail tess.miller@example.com ip 203.0.113.77 file /home/tessmiller/game/save.dat token=tess4242abcd4242abcd password=hunter2 end of line")\n'+s[i:]
+k=s.index('\tmatch mode:'); s=s[:k]+'\tprint("mail tess.miller@example.com ip 203.0.113.77 file /home/tessmiller/game/save.dat token=tess4242abcd4242abcd password=hunter2 end of line 2")\n'+s[k:]
 open('game/main.gd','w').write(s)
 P
 grep -q include_logs game/project.godot || sed -i 's/^crash_reporter\/enabled=true/crash_reporter\/enabled=true\ncrash_reporter\/include_logs=true/' game/project.godot; import game; "$X" --headless --path game --export-release linux "$PWD/ex/game" > ex.txt 2>&1; [ -f ex/game ] || { errs ex.txt; exit; }
