@@ -18,10 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install blazium-cli
-        run: |
-          curl -fsSL -o blazium-cli "https://cdn.blazium.app/cli/linux/x86_64/latest/blazium-cli"
-          chmod +x blazium-cli
-          sudo mv blazium-cli /usr/local/bin/blazium-cli
+        uses: blazium-games/setup-blazium-cli@v0.2.1
       - name: Ensure steamcmd
         run: blazium-cli deploy tools ensure
       - uses: actions/download-artifact@v4
