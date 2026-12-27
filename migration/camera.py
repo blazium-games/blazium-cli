@@ -1,145 +1,104 @@
 from prepare import *
-import re, traceback, time, base64,zlib,contextlib,threading
-from PIL import Image, ImageDraw
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from functools import partial
-
-mode=os.environ['CHECK']
-v='0.9.155'
-names=json.loads(Path('starters.json').read_text())
-if mode=='mobile': names={k:names[k] for k in ('template_android','template_ios')}
-names={"template_2d_empty":"ab937bb980a689a6c60537408e1ba286adcb50e1","template_3d_empty":"1f89cd4fa20b8bea2f48d6e36cd605fd857fb5bd"}
-if os.getenv('SUBSET'): names={k:names[k] for k in os.environ['SUBSET'].split(',')}
-if WIN:
-    import ctypes
-    ctypes.windll.kernel32.SetErrorMode(3)
+import re,traceback,base64,zlib
+from PIL import Image,ImageDraw
 BASE.mkdir()
 EVIDENCE.mkdir()
-editor,template=release(v,False)
+names={n:v for n,v in json.loads(Path('starters.json').read_text()).items() if not n.endswith('_empty')}
+assert len(names)==26
+platform='win' if WIN else 'linux'
+asset='BlaziumEditor_v0.9.155_'+('windows.64bit' if WIN else 'linux.x86_64')+'.zip'
+release=json.loads(cmd('gh','api','repos/blazium-games/blazium/releases/tags/v0.9.155'))
+meta=next(a for a in release['assets'] if a['name']==asset)
+archive=BASE/asset
+cmd("gh","release","download","v0.9.155","-R","blazium-games/blazium","-p",asset,"-O",archive)
+assert archive.stat().st_size==meta['size']
+with archive.open('rb') as f: assert meta.get('digest') in (None,'sha256:'+hashlib.file_digest(f,'sha256').hexdigest())
+with zipfile.ZipFile(archive) as z: z.extractall(BASE/'editor')
+editor=max((f for f in (BASE/'editor').rglob('*') if f.is_file()),key=lambda f:f.stat().st_size)
+editor.chmod(0o755)
+(editor.parent/'_sc_').touch()
 os.environ.pop('GH_TOKEN',None)
-tpl=Path(template).parent
+print(cmd(editor,'--version'))
+source=BASE/'launch'
+checkout('template_web','c725f536d64b6ad69b1abe46f96b1da1f0b6f5fd',source)
+originals={'autoload/launch_events.gd':'e8c48bad48114e7fc0667a51ffd739d187f0bbb2','tests/gdscript/test_session.gd':'210c8bc692b54b31a253afcf03053530077f22b8'}
+before='if not view_current():'
+after='if get_tree().current_scene != null and not view_current():'
+camera='No current camera. Add one and mark it current before shipping a build.'
 rows={}
-N='win' if WIN else mode
+N=platform
 
 def send(tag,data):
     s=base64.b64encode(data).decode()
-    for i in range(0,len(s),3600): print('TPLDATA',N,tag,s[i:i+3600])
+    for i in range(0,len(s),3600):print('TPLDATA',N,tag,s[i:i+3600])
 
-def record(phase,code,log):
-    errors=set()
-    warnings=set()
-    for l in log.splitlines():
-        l=l.strip()[:230]
-        if re.search('SCRIPT ERROR|ERROR:|FATAL|Parse Error|Uncaught|RuntimeError',l): errors.add(l)
-        if 'WARNING:' in l: warnings.add(l)
-    row[phase]=dict(code=code,errors=sorted(errors)[:10],warnings=sorted(warnings)[:8])
-    if code or errors: print(phase,code,log[-650:])
-    return code
+def run(label,args,screen=False):
+    log=folder/(label+'.log')
+    opts=['--headless'] if not screen else ['--windowed','--audio-driver','Dummy','--resolution','1280x720','--rendering-method','gl_compatibility']
+    with log.open('wb') as out:
+        code=sp.run([editor,*opts,'--path',p,'--disable-crash-handler',*args],cwd=editor.parent,stdout=out,stderr=sp.STDOUT,timeout=135,
+                    env=dict(os.environ,SHOT=str(folder/'preview.png'))).returncode
+    text=log.read_text(errors='replace')
+    row[label]={'exit':code,'camera':text.count(camera),'launch':len(re.findall(r'WARNING: .*Launch events skipped',text)),
+        'other':sorted(set(l.strip()[:180] for l in text.splitlines() if re.search('ERROR:|SCRIPT ERROR|FATAL|Parse Error',l) and camera not in l))[:8]}
+    summary=re.search(r'Autowork done: pass=(\d+) fail=(\d+) pending=(\d+)',text)
+    if summary:row[label]['suite']=list(map(int,summary.groups()))
+    return text
 
-def execute(phase,exe,args,timeout=90):
-    f=folder/(phase+'.log')
-    with f.open('wb') as out:
-        try:
-            rc=sp.run([exe,*args],cwd=Path(exe).parent,stdout=out,stderr=sp.STDOUT,env=dict(os.environ,SHOT=str(folder/(phase+'.png'))),timeout=timeout).returncode
-        except sp.TimeoutExpired:rc='timeout'
-    txt=f.read_text(encoding='utf8',errors='replace')
-    runtime=folder/(phase+'.txt')
-    if runtime.exists(): txt+='\n'+runtime.read_text(encoding='utf8',errors='replace')
-    return record(phase,rc,txt)
-
-def launch(exe,phase,extra):
-    args=['--audio-driver','Dummy','--windowed','--resolution','1280x720','--rendering-method','gl_compatibility','--disable-crash-handler','--log-file',str(folder/(phase+'.txt'))]
-    if WIN: args+=['--rendering-driver','opengl3_angle']
-    execute(phase,exe,extra+args,60)
-
-class Local(SimpleHTTPRequestHandler):
-    def end_headers(self):
-        self.send_header("Cross-Origin-Opener-Policy", "same-origin")
-        self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
-        super().end_headers()
-    def log_message(self,*args): pass
-
-def browser():
-    from playwright.sync_api import sync_playwright
-    with ThreadingHTTPServer(('127.0.0.1',0),partial(Local,directory=str(out))) as server,sync_playwright() as pw:
-        threading.Thread(target=server.serve_forever,daemon=True).start()
-        chrome=pw.chromium.launch(channel='chrome',args=['--enable-unsafe-swiftshader','--use-angle=swiftshader','--no-sandbox'])
-        page=chrome.new_page(viewport={'width':1280,'height':720})
-        url='http://127.0.0.1:%d/'%server.server_port
-        log=[]
-        page.route('**/*',lambda r:r.continue_() if r.request.url.startswith((url,'blob:','data:')) else r.abort())
-        page.on('console',lambda m:log.append(m.text))
-        page.on('pageerror',lambda m:log.append('Uncaught '+str(m)))
-        page.goto(url+'index.html')
-        for i in range(45):
-            page.wait_for_timeout(500)
-            if page.locator('#status').count()==0 or not page.locator('#status').is_visible(): break
-        page.wait_for_timeout(3400)
-        page.screenshot(path=str(folder/'web.png'))
-        ready=page.locator('canvas').first.is_visible() and not page.locator('#status').is_visible()
-        (folder/'browser.log').write_text('\n'.join(log))
-        record('web',0 if ready else 1,'\n'.join(log))
-        chrome.close()
-        server.shutdown()
-
-def preset(platform,opts):
-    (p/'export_presets.cfg').write_text(f'''[preset.0]
-name="Smoke"
-platform="{platform}"
-runnable=true
-export_filter="all_resources"
-include_filter=""
-exclude_filter=""
-export_path=""
-[preset.0.options]
-{opts}
-''')
-
-def inspect():
+def check():
     assert checkout(name,names[name],p)==names[name]
-    project=next(p.glob("project.blazium"),p/"project.godot")
-    cfg=project.read_text(encoding="utf-8-sig")
+    project=next(p.glob('project.blazium'),p/'project.godot')
+    cfg=project.read_text(encoding='utf-8-sig')
     assert not re.search(r'crash_reporter/(app_id|build_id)="[^"]+',cfg)
-    if mode=='linux':
-        readme=(p/'README.md').read_text()
-        lic=(p/'LICENSE').read_text()
-        row['docs']=[readme.splitlines()[0],lic.splitlines()[0],hashlib.sha256(lic.encode()).hexdigest()[:10]]
-        row['missing']=[s for s in re.findall(r'(?:\x60|\()((?:scenes|scripts|assets|docs|tests)/[A-Za-z0-9_/.+-]+)(?:\x60|\))',readme) if not (p/s).exists()]
-        row['media']=[s for s in ['header.png','screenshot.png','preview.mp4'] if not (p/'docs/media'/s).is_file()]
-        row['license']=[l[:160] for l in readme.splitlines() if re.search(r'MIT|license|licence',l,re.I)][:4]
-    common=['--headless','--disable-crash-handler','--path',str(p)]
-    execute('import',editor,common+['--import'],150)
-    if mode!='web':
-        execute('tests',editor,common+['-s','res://run_tests.gd'])
-        text=(folder/'tests.log').read_text(errors='replace')
-        print("TESTS",name,[l for l in text.splitlines() if 'Autowork done:' in l])
-        row['autowork']=bool(re.search('Autowork done:.*fail=0',text))
-        camera_checks(common)
-        if mode=='linux':
-            record('names',sp.run([sys.executable,'tools/check_names.py'],cwd=p).returncode,'')
-    if mode=='mobile':
-        mobile(common)
-        return
-    if mode=='web':
-        z=next(tpl.glob("web_nothreads_release.zip"),tpl/'web_release.zip')
-        preset('Web',f'custom_template/release="{z.as_posix()}"\nvariant/thread_support=false\nhtml/export_icon=false')
-        if not execute('export',editor,common+['--export-release','Smoke',str(out/'index.html')],180):
-            browser()
-        return
-    if '[autoload]' not in cfg:cfg+='\n[autoload]\n'
-    project.write_text(cfg.replace('[autoload]','[autoload]\nTemplateCapture="*res://template_capture.gd"'),encoding='utf8')
-    probe=Path('migration/probe.gd').read_text()
-    probe=probe[:probe.index('    var save')] + probe[probe.index('    await get_tree().create_timer'):].replace('1.5','3.0')
-    (p/'template_capture.gd').write_text(probe)
-    if not WIN: launch(editor,'preview',['--path',str(p)])
-    game=out/('play.exe' if WIN else 'play')
-    preset('Windows Desktop' if WIN else 'Linux',f'custom_template/release="{Path(template).as_posix()}"\nbinary_format/architecture="x86_64"\napplication/modify_resources=false\ndebug/export_console_wrapper=0')
-    execute('export',editor,common+['--export-release','Smoke',str(game)],180)
-    if game.is_file():
-        game.chmod(0o755)
-        launch(game,N,[])
+    guard=p/'autoload/boot_guard.gd'
+    code=guard.read_text()
+    assert code.count(before)==1
+    row['guard']=cmd('git','-C',p,'rev-parse','HEAD:autoload/boot_guard.gd')
+    run('import',['--import'])
+    run('baseline',['-s','res://run_tests.gd'])
+    guard.write_bytes(guard.read_bytes().replace(before.encode(),after.encode()))
+    run('camera_only',['-s','res://run_tests.gd'])
+    for rel,oid in originals.items():
+        assert cmd('git','-C',p,'rev-parse','HEAD:'+rel)==oid
+        shutil.copyfile(source/rel,p/rel)
+    run('combined',['-s','res://run_tests.gd'])
+    run('startup',['--quit-after','16'])
+    lens='Camera3D' if re.search(r'const USE_3D.*true',code) else 'Camera2D'
+    flag='current' if lens=='Camera3D' else 'enabled'
+    scene=p/'guard_check.tscn'
+    blank='[gd_scene format=3]\n\n[node name="Authored" type="Node"]\n'
+    scene.write_text(blank)
+    run('missing',['res://guard_check.tscn','--quit-after','8'])
+    scene.write_text(blank+f'\n[node name="Lens" type="{lens}" parent="."]\n{flag} = true\n')
+    run('present',['res://guard_check.tscn','--quit-after','8'])
+    if not WIN:
+        project.write_text(cfg.replace('[autoload]','[autoload]\nCheckFrame="*res://check_frame.gd"'))
+        probe=Path('migration/probe.gd').read_text()
+        probe=probe[:probe.index('    var save')] + probe[probe.index('    await get_tree().create_timer'):].replace('1.5','2.4')
+        (p/'check_frame.gd').write_text(probe)
+        run('preview',[],True)
+        assert (folder/'preview.png').exists() and not row['preview']['camera'] and not row['preview']['launch']
+    for phase,want in [('camera_only',0),('combined',0),('startup',0),('missing',1),('present',0)]:
+        got=row[phase]
+        assert got['exit']==0 and got['camera']==want and not any('SCRIPT ERROR' in l or 'Parse Error' in l for l in got['other']),(phase,got)
+    assert not row['startup']['launch']
+    for phase in ('baseline','camera_only','combined'):
+        assert row[phase]['suite'][1:]==[0,0],row[phase]
+    assert row['baseline']['suite']==row['camera_only']['suite']
+    assert row['combined']['suite'][0]>row['baseline']['suite'][0]
 
-def sheet(phase):
+for name in names:
+    print('Testing',name)
+    p=BASE/'games'/name
+    folder=EVIDENCE/name
+    folder.mkdir()
+    row=rows[name]={'sha':names[name]}
+    try:check()
+    except Exception: row['exception']=traceback.format_exc()[-440:]
+    print('RESULT',name,row.get('exception','OK'))
+    (EVIDENCE/'rows.json').write_text(json.dumps(rows,indent=2))
+
+if not WIN:
     for start in range(0,len(names),12):
         group=list(names)[start:start+12]
         im=Image.new('RGB',(4*264,((len(group)+3)//4)*184),'#151b26')
@@ -147,68 +106,14 @@ def sheet(phase):
         for i,n in enumerate(group):
             x=i%4*264
             y=i//4*184
-            draw.text((x+4,y+2),phase+' '+n.removeprefix('template_'),fill='white')
-            shot=EVIDENCE/n/(phase+'.png')
-            if shot.exists():
-                with Image.open(shot) as pic:
-                    pic.thumbnail((260,160))
-                    im.paste(pic,(x+(264-pic.width)//2,y+20))
-                    rows[n][phase+'_colors']=len(set(pic.convert('RGB').resize((60,40)).getdata()))
-            else: draw.text((x+40,y+55),'No image',fill='orange')
-        path=EVIDENCE/(phase+str(start)+'.jpg')
-        im.save(path,quality=89)
-        send(path.stem,path.read_bytes())
-
-def camera_checks(common):
-    opener=p/'scenes/opener.tscn'
-    original=opener.read_text()
-    lens='Camera2D' if name=='template_2d_empty' else 'Camera3D'
-    setting='enabled' if lens=='Camera2D' else 'current'
-    authored='\n[node name="Added" type="Node" parent="."]\n'
-    camera=f'\n[node name="Lens" type="{lens}" parent="."]\n{setting} = true\n'
-    without_welcome=original.split('[node name="Welcome"')[0]
-    cases={'stock':(original,0),'authored':(original+authored,1),'removed':(without_welcome,1),'valid':(original+camera,0)}
-    try:
-        for case,(scene,want) in cases.items():
-            opener.write_text(scene)
-            phase='camera_'+case
-            code=execute(phase,editor,common+['--quit-after','6'])
-            result=row[phase]
-            message='ERROR: No current camera. Add one and mark it current before shipping a build.'
-            actual=(folder/(phase+'.log')).read_text(errors='replace').count(message)
-            print('CAMERA',name,case,'expected',want,'got',actual,flush=True)
-            result['expected_camera_errors']=want
-            result['actual_camera_errors']=actual
-            assert not code and actual==want and result['errors']==([message] if want else []),result
-    finally:
-        opener.write_text(original)
-
-for name in names:
-    print('Checking',name)
-    folder=EVIDENCE/name
-    folder.mkdir()
-    p=BASE/'games'/name
-    out=BASE/'out'/name
-    out.mkdir(parents=True)
-    row=rows[name]={'sha':names[name]}
-    try: inspect()
-    except Exception:
-        row['exception']=traceback.format_exc()[-550:]
-        print(row['exception'])
-    print(name,str(row)[:600])
-    (EVIDENCE/'rows.json').write_text(json.dumps(rows,indent=2))
-for phase in {'linux':['preview','linux'],'win':['win'],'web':['web'],'mobile':['android']}[N]: sheet(phase)
+            draw.text((x+4,y+2),n,fill='white')
+            file=EVIDENCE/n/'preview.png'
+            if file.exists():
+                with Image.open(file) as shot:
+                    shot.thumbnail((260,160))
+                    im.paste(shot,(x+(264-shot.width)//2,y+20))
+        jpg=EVIDENCE/('preview'+str(start)+'.jpg')
+        im.save(jpg,quality=89)
+        send(jpg.stem,jpg.read_bytes())
 send('rows',zlib.compress(json.dumps(rows).encode()))
-for n,r in rows.items():
-    assert 'exception' not in r and r.get('autowork',True)
-    for phase,item in r.items():
-        if not isinstance(item,dict):continue
-        assert item['code']==0
-        if phase.startswith('camera_'): continue
-        errors=item['errors']
-        if phase=='web':
-            errors=[e for e in errors if not any(x in e for x in ('JustAMCP: Failed to listen','[MCP Runtime]','Condition "err != OK"'))]
-        assert not errors,(n,phase,errors)
-    assert r.get(N+'_colors',0)>1
-    if N=='linux':assert r['preview_colors']>1
-    print('PASS',n,N)
+assert not any('exception' in r for r in rows.values())
