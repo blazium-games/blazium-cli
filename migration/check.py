@@ -5,7 +5,7 @@ from PIL import Image
 
 bins=json.loads((BASE/"bins.json").read_text())
 sources=json.loads((EVIDENCE/"sources.json").read_text())["resolved"]
-versions=["0.9.149","0.9.155","back"]
+versions=["0.9.149"]
 ext=".exe" if WIN else ""
 if WIN:
     import ctypes
@@ -34,7 +34,7 @@ script = ExtResource("2")
 ''')
     (p/"Player.cs").write_text('using Godot;\npublic partial class Player:Label {public override void _Ready(){Text="C# game loaded";GD.Print("MANAGED_OK");}}\n')
     (p/"enemy.luau").write_text('local Enemy = { extends = "Node" }\nfunction Enemy:_ready()\n print("LUAU_OK")\nend\nreturn Enemy\n')
-    if name=="managed_cs":
+    if name.startswith("managed_"):
         (p/"enemy.luau").unlink()
         scene=p/"main.tscn"
         scene.write_text("".join(l for l in scene.read_text().splitlines(True) if "enemy.luau" not in l and "Enemy" not in l and 'ExtResource("2")' not in l))
@@ -127,6 +127,7 @@ debug/export_console_wrapper=0
                     packages=Path(editor).parent/"GodotSharp/Tools/nupkgs"
                     row["sdk"]=[f.name for f in packages.glob("*.NET.Sdk.*.nupkg")]
                     row["hashes"]={f.name:hashlib.sha256(f.read_bytes()).hexdigest()[:12] for f in packages.glob("*.nupkg")}
+                    if name=="managed_stale": packages=BASE/"old"
                     if name in sources:
                         cfgpath=p/"NuGet.Config"
                         cfgpath.write_text(re.sub('key="engine" value="[^"]+"',lambda m:'key="engine" value="'+str(packages)+'"',cfgpath.read_text()))
@@ -140,8 +141,11 @@ debug/export_console_wrapper=0
                     row["menu"]=code==0 and "Starter menu and HUD passed" in log
                     if not row["menu"]: print("MENU",log[-500:])
                 row["export"],b=run(folder,"export",editor,args+["--export-release","Upgrade",str(game)],env,360)
+                for line in b.splitlines():
+                    if any(word in line for word in ["callback layout","failed to export","ERROR:","error NU","error MSB","ERROR ","Export .NET","error CS"]):print(line[:500])
+                row["rejected"]="incompatible native callback layout" in b and "NUGET_PACKAGES" in b
                 c=""
-                if game.is_file():
+                if game.is_file() and not row["rejected"]:
                     game.chmod(0o755)
                     flags=["--audio-driver","Dummy","--windowed","--resolution","800x500","--rendering-method","gl_compatibility","--disable-crash-handler"]
                     if WIN: flags+=["--rendering-driver","opengl3_angle"]
@@ -176,6 +180,10 @@ debug/export_console_wrapper=0
         (root/"failed.txt").write_text(traceback.format_exc())
         print(name,traceback.format_exc()[-400:])
 
-for name in ["managed_sources","managed_cache","managed_clean","managed_matched"]:
+for name in ["managed_stale","managed_current"]:
     sources[name]=""
     inspect(name)
+rows=[json.loads((EVIDENCE/k/"checks.json").read_text())[0] for k in sources]
+print([(r.get("export"),r.get("rejected"),r.get("languages"),r.get("SCENE"),r.get("problem")) for r in rows])
+assert rows[0]["rejected"] and rows[0]["export"]!=0
+assert rows[1]["export"]==0 and rows[1]["game"]==0 and rows[1]["languages"][0]

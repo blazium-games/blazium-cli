@@ -1,27 +1,31 @@
-name: Check .NET callback layout on release assemblies
+name: Check real Mono export guard
 on:
   push:
     branches: [check-callbacks-1192]
 permissions:
   contents: read
+  actions: read
 jobs:
-  compare:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, windows-latest]
-    runs-on: ${{ matrix.os }}
+  export:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 6.0.x
+          dotnet-version: 10.0.x
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python callbacks/test.py
+      - run: python -m pip install pillow
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb libgl1-mesa-dri libglx-mesa0
+          gh run download 52095927193 -R blazium-games/blazium -n linux-editor-mono -D editor
+          gh run download 52095927193 -R blazium-games/blazium -n linux-template-mono -D template
+          python migration/editor.py
         env:
           GH_TOKEN: ${{ github.token }}
-      - run: dotnet run --project callbacks
+      - run: xvfb-run -a python -u migration/check.py
