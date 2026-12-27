@@ -36,6 +36,7 @@ type UploadResult struct {
 	State     string `json:"state,omitempty"`
 	Submitted bool   `json:"submitted"`
 	Next      string `json:"next,omitempty"`
+	Answer    any    `json:"answer,omitempty"`
 	DryRun    bool   `json:"dry_run"`
 }
 
@@ -51,6 +52,15 @@ func (e *httpError) Error() string { return e.text }
 func unclear(err error) bool {
 	var refused *httpError
 	return !errors.As(err, &refused) || refused.status >= 500
+}
+
+// hideIn takes secrets out of the text that a server sent back.
+func hideIn(err error, secrets ...string) error {
+	var refused *httpError
+	if !errors.As(err, &refused) {
+		return err
+	}
+	return &httpError{refused.status, hideAll(refused.text, secrets)}
 }
 
 func readAnswer(resp *http.Response, answer any) error {

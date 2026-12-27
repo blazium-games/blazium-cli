@@ -26,6 +26,9 @@ import (
 
 // The test program is also the fake upload tool.
 func TestMain(m *testing.M) {
+	if os.Getenv("FAKE_TOOL_LOG") != "" {
+		recordTool()
+	}
 	if os.Getenv("FAKE_STORE_TOOL") != "" {
 		args, _ := json.Marshal(os.Args[1:])
 		_ = os.WriteFile(os.Getenv("FAKE_STORE_TOOL"), args, 0o600)
