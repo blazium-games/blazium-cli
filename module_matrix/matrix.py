@@ -6,7 +6,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import signal
 import subprocess
 import sys
@@ -19,6 +18,7 @@ EDITOR = set("anticheat assettags coldstorage json multiuser_editor navimesh_exp
              "obfuscation semanticsearch trenchbroom warcry justaacp".split())
 SKIP = {"town_sdk": "withdrawn", "dddbrowser": "withdrawn",
         "games_enet_webrtc": "unshipped", "xbox": "unshipped"}
+WINDOWS_ONLY = {"inter_dvd", "livewallpaper", "screensaver"}
 WINDOWS = os.name == "nt"
 OS = "Windows" if WINDOWS else "Linux"
 RESULTS = Path("results")
@@ -66,6 +66,17 @@ def fetch():
     print(name, digest)
     with zipfile.ZipFile(name) as z:
         z.extractall("editor")
+    # JustAACP exercises the public command line client using its local mock agent.
+    cli = "blazium-cli-windows-x86_64.exe" if WINDOWS else "blazium-cli-linux-x86_64"
+    sha = ("76129b0416bd89924aa17841a1f65642dc2b47d1e21993779a349049c4ff0481" if WINDOWS
+           else "4ecaa8f68af4e7ce067639a7d4e77d3a76f3420e6a4457c093032cf8b14856a0")
+    dest = Path("editor", cli)
+    subprocess.run(["gh", "release", "download", "v0.1.58", "-R", "blazium-games/blazium-cli",
+                    "-p", cli, "-O", str(dest)], check=True)
+    with dest.open("rb") as f:
+        if hashlib.file_digest(f, "sha256").hexdigest() != sha:
+            raise ValueError("CLI checksum mismatch")
+    dest.chmod(0o755)
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(fetch_project, sorted(PROJECTS.keys() - SKIP.keys())))
     RESULTS.mkdir()
@@ -97,11 +108,25 @@ def run(name, editor):
     cmd.extend(["--path", ".", "-s", "run_tests.gd"])
     env = {k: v for k, v in os.environ.items()
            if not re.search("TOKEN|SECRET|PASSWORD|GITHUB|ACTIONS_", k, re.I)}
+    if name == "justaacp":
+        env["BLAZIUM_CLI_BIN"] = str(next(Path("editor").glob("blazium-cli-*")).resolve())
+        env["BLAZIUM_PYTHON"] = sys.executable
+    if name == "crash_reporter":
+        env["BLAZIUM_TEST_LOCAL_DUMP"] = "1"
     home = Path("home", name).resolve()
     for key in ("HOME", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"):
         (home / key).mkdir(parents=True)
         env[key] = str(home / key)
     log = RESULTS / (name + ".log")
+    if name == "tiled_importer":
+        # The map fixtures refer to generated scenes missing in clean checkouts.
+        with (RESULTS / "tiled_import.log").open("wb") as f:
+            result = subprocess.run([str(editor), "--headless", "--import", "--path", "."],
+                                    cwd=Path("projects", name), env=env, stdout=f,
+                                    stderr=subprocess.STDOUT, timeout=120)
+            if result.returncode:
+                print("ROW tiled_importer import failed", flush=True)
+                return "import failed"
     with log.open("wb") as f:
         proc = subprocess.Popen(cmd, cwd=Path("projects", name), env=env, stdout=f,
                                 stderr=subprocess.STDOUT, start_new_session=not WINDOWS)
@@ -122,14 +147,25 @@ def run(name, editor):
                  if re.search(r"FAIL|ERROR|Tests Run:|Failing Asserts:|crash", line, re.I)]
         for line in (lines[:12] or output.splitlines()[-6:]):
             print("   |", line[:300])
+    if name == "justamcp":
+        calls = [line for line in output.splitlines() if "Catalog test (" in line]
+        if calls:
+            print("Last catalog call", calls[-1][:200])
     return state
 
 
 def test():
     editor = max((p for p in Path("editor").rglob("*") if p.is_file()
-                  and p.name.lower().startswith("blazium")), key=lambda p: p.stat().st_size).resolve()
+                  and p.name.lower().startswith("blaziumeditor")), key=lambda p: p.stat().st_size).resolve()
     editor.chmod(0o755)
-    rows = {name: SKIP.get(name) or run(name, editor) for name in PROJECTS}
+    rows = {}
+    for name in PROJECTS:
+        if name in SKIP:
+            rows[name] = SKIP[name]
+        elif not WINDOWS and name in WINDOWS_ONLY:
+            rows[name] = "Windows only"
+        else:
+            rows[name] = run(name, editor)
     (RESULTS / "rows.json").write_text(json.dumps(rows, indent=2))
 
 
@@ -144,7 +180,8 @@ def compare():
     failed = False
     for name, sha in PROJECTS.items():
         cells = [data.get(key, {}).get(name, "missing") for key in keys]
-        failed |= any(c != SKIP.get(name, "pass") for c in cells[-2:])
+        expected = SKIP.get(name, "pass")
+        failed |= cells[-2:] != ["Windows only" if name in WINDOWS_ONLY else expected, expected]
         link = f"https://github.com/blazium-games/{name}_module_tests/tree/{sha}"
         lines.append(f"| [{name}]({link}) | " + " | ".join(cells) + " |")
     summary = "\n".join(lines) + "\n"
