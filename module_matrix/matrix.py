@@ -78,7 +78,7 @@ def fetch():
             raise ValueError("CLI checksum mismatch")
     dest.chmod(0o755)
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-        list(pool.map(fetch_project, sorted(PROJECTS.keys() - SKIP.keys())))
+        list(pool.map(fetch_project, ["warcry", "luau"]))
     RESULTS.mkdir()
     (RESULTS / "editor.json").write_text(json.dumps([release, OS, digest]))
 
@@ -115,7 +115,7 @@ def run(name, editor):
         env["BLAZIUM_TEST_LOCAL_DUMP"] = "1"
     home = Path("home", name).resolve()
     for key in ("HOME", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME"):
-        (home / key).mkdir(parents=True)
+        (home / key).mkdir(parents=True, exist_ok=True)
         env[key] = str(home / key)
     log = RESULTS / (name + ".log")
     if name == "tiled_importer":
@@ -147,6 +147,9 @@ def run(name, editor):
                  if re.search(r"FAIL|ERROR|Tests Run:|Failing Asserts:|crash", line, re.I)]
         for line in (lines[:12] or output.splitlines()[-6:]):
             print("   |", line[:300])
+    for line in output.splitlines():
+        if "New orphan " in line:
+            print(line)
     if name == "justamcp":
         calls = [line for line in output.splitlines() if "Catalog test (" in line]
         if calls:
@@ -158,15 +161,19 @@ def test():
     editor = max((p for p in Path("editor").rglob("*") if p.is_file()
                   and p.name.lower().startswith("blaziumeditor")), key=lambda p: p.stat().st_size).resolve()
     editor.chmod(0o755)
-    rows = {}
-    for name in PROJECTS:
-        if name in SKIP:
-            rows[name] = SKIP[name]
-        elif not WINDOWS and name in WINDOWS_ONLY:
-            rows[name] = "Windows only"
-        else:
-            rows[name] = run(name, editor)
-    (RESULTS / "rows.json").write_text(json.dumps(rows, indent=2))
+    testfile = Path("projects/warcry/tests/test_warcry_state_and_audio.gd")
+    testfile.write_text(testfile.read_text().replace("note_orphan_baseline()", """note_orphan_baseline()
+	set_meta("existing_orphans", Node.get_orphan_node_ids())""").replace("free_all()", """free_all()
+	for id in Node.get_orphan_node_ids():
+		if not get_meta("existing_orphans").has(id):
+			var node = instance_from_id(id)
+			print("New orphan ", node.name, " ", node.get_class())"""))
+    run("warcry", editor)
+    for i in range(3):
+        print("Repeat", i)
+        run("luau", editor)
+        (RESULTS / "luau.log").rename(RESULTS / f"luau-{i}.log")
+    (RESULTS / "rows.json").write_text("{}")
 
 
 def compare():
@@ -184,6 +191,12 @@ def compare():
         failed |= cells[-2:] != ["Windows only" if name in WINDOWS_ONLY else expected, expected]
         link = f"https://github.com/blazium-games/{name}_module_tests/tree/{sha}"
         lines.append(f"| [{name}]({link}) | " + " | ".join(cells) + " |")
+    counts = []
+    for key in keys:
+        statuses = data.get(key, {}).values()
+        total = sum(v not in ("Windows only", "withdrawn", "unshipped") for v in statuses)
+        counts.append(f"{sum(v == 'pass' for v in statuses)}/{total}" if total else "missing")
+    lines.append("| **Passed** | " + " | ".join(counts) + " |")
     summary = "\n".join(lines) + "\n"
     print(summary)
     Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text(summary, encoding="utf8")

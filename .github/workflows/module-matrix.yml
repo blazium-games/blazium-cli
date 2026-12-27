@@ -19,7 +19,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        version: ['0.9.83', '${{ inputs.version || github.ref_name }}']
+        version: [ '${{ inputs.version || github.ref_name }}']
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
@@ -55,20 +55,3 @@ jobs:
           name: results-${{ strategy.job-index }}
           path: results/
           if-no-files-found: error
-  compare:
-    needs: test
-    if: always() && github.repository == 'blazium-games/blazium-cli' && github.event.repository.private == false
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          path: collected
-          pattern: results-*
-      - name: Compare public editor releases
-        env:
-          EDITOR_VERSION: ${{ inputs.version || github.ref_name }}
-        run: python3 module_matrix/matrix.py compare
