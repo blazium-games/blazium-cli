@@ -161,18 +161,7 @@ def test():
     editor = max((p for p in Path("editor").rglob("*") if p.is_file()
                   and p.name.lower().startswith("blaziumeditor")), key=lambda p: p.stat().st_size).resolve()
     editor.chmod(0o755)
-    testfile = Path("projects/warcry/tests/test_warcry_state_and_audio.gd")
-    testfile.write_text(testfile.read_text().replace("note_orphan_baseline()", """note_orphan_baseline()
-	set_meta("existing_orphans", Node.get_orphan_node_ids())""").replace("free_all()", """free_all()
-	for id in Node.get_orphan_node_ids():
-		if not get_meta("existing_orphans").has(id):
-			var node = instance_from_id(id)
-			print("New orphan ", node.name, " ", node.get_class())"""))
     run("warcry", editor)
-    for i in range(3):
-        print("Repeat", i)
-        run("luau", editor)
-        (RESULTS / "luau.log").rename(RESULTS / f"luau-{i}.log")
     (RESULTS / "rows.json").write_text("{}")
 
 
