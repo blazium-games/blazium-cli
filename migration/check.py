@@ -17,7 +17,7 @@ def fixture(name):
     (p/"project.godot").write_text('''config_version=5
 [application]
 config/name="UpgradeManaged"
-config/features=PackedStringArray("4.3", "C#", "GL Compatibility")
+config/features=PackedStringArray("4.8", "C#", "GL Compatibility")
 run/main_scene="res://main.tscn"
 [dotnet]
 project/assembly_name="UpgradeManaged"
@@ -127,11 +127,7 @@ debug/export_console_wrapper=0
                     packages=Path(editor).parent/"GodotSharp/Tools/nupkgs"
                     row["sdk"]=[f.name for f in packages.glob("*.NET.Sdk.*.nupkg")]
                     row["hashes"]={f.name:hashlib.sha256(f.read_bytes()).hexdigest()[:12] for f in packages.glob("*.nupkg")}
-                    if name=="managed_stale":
-                        # Reproduce a wrong assembly in the publish directory without mixing SDK versions.
-                        (p/"Directory.Build.targets").write_text(f'''<Project><Target Name="TestOldApi" AfterTargets="Publish">
-                        <Copy SourceFiles="{BASE/'old'/'GodotSharp.dll'}" DestinationFiles="$(PublishDir)/GodotSharp.dll"/>
-                        </Target></Project>''')
+                    if name=="managed_stale": packages=BASE/"old"
                     if name in sources:
                         cfgpath=p/"NuGet.Config"
                         cfgpath.write_text(re.sub('key="engine" value="[^"]+"',lambda m:'key="engine" value="'+str(packages)+'"',cfgpath.read_text()))
@@ -148,7 +144,7 @@ debug/export_console_wrapper=0
                 for line in b.splitlines():
                     if any(word in line for word in ["callback layout","failed to export","ERROR:","error NU","error MSB","ERROR ","Export .NET","error CS"]):print(line[:500])
                 row["rejected"]="incompatible native callback layout" in b and "NUGET_PACKAGES" in b
-                print("export",row["export"],"file",game.is_file(),"rejected",row["rejected"],b[-1000:])
+                print("export",row["export"],"file",game.is_file(),"rejected",row["rejected"],b[-800:])
                 c=""
                 if name=="managed_current" and game.is_file() and not row["rejected"]:
                     game.chmod(0o755)
@@ -190,5 +186,5 @@ for name in ["managed_stale","managed_current"]:
     inspect(name)
 rows=[json.loads((EVIDENCE/k/"checks.json").read_text())[0] for k in sources]
 print([(r.get("export"),r.get("rejected"),r.get("languages"),r.get("SCENE"),r.get("problem")) for r in rows])
-assert rows[0]["rejected"] and rows[0]["export"]!=0
+assert rows[0]["rejected"] and rows[0]["export"]==1
 assert rows[1]["export"]==0 and rows[1]["game"]==0 and rows[1]["languages"][0]
