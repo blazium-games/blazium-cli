@@ -46,27 +46,38 @@ device)
     adb shell settings put secure immersive_mode_confirmations confirmed
     adb shell settings put global hide_error_dialogs 1
     adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural || true
-    for mode in incremental no-incremental incremental no-incremental; do
-        adb uninstall app.blazium.tvtest >/dev/null || true
-        echo "INSTALL $mode"
-        adb install --"$mode" -r out/play.apk
+    adb install --no-incremental -r out/play.apk
+    adb shell dumpsys package app.blazium.tvtest | grep 'targetSdk=36'
+    for i in 1; do
+        adb shell am force-stop app.blazium.tvtest
         adb logcat -c
-        adb shell monkey -p app.blazium.tvtest -c android.intent.category.LAUNCHER 1 >/dev/null
-        for j in $(seq 75); do
-            adb logcat -d > shots/current.log
-            grep -qE 'UPGRADE_READY|Fatal signal' shots/current.log && break
-            sleep 1
-        done
-        sleep 2
-        adb logcat -d > shots/current.log
-        grep -E 'UPGRADE_READY|Fatal signal| F DEBUG .*#0[012] |AndroidRuntime: FATAL|UnsatisfiedLinkError' shots/current.log | head -12 || true
-        if grep -q UPGRADE_READY shots/current.log; then
-            echo "$mode ready" >> shots/results.txt
-        else
-            echo "$mode failed" >> shots/results.txt
-        fi
+        adb shell monkey -p app.blazium.tvtest -c android.intent.category.LAUNCHER 1 > /dev/null
+        for j in $(seq 75); do adb logcat -d > "shots/open$i.log"; grep -q UPGRADE_READY "shots/open$i.log" && break; sleep 1; done
+        grep UPGRADE_READY "shots/open$i.log" || { grep -E 'tvtest|blazium|FATAL|AndroidRuntime|linker|SIGSEGV|[Cc]rash|UnsatisfiedLink|dlopen' "shots/open$i.log" | tail -85; exit 1; }
     done
-    cat shots/results.txt
-    test "$(grep -c 'ready' shots/results.txt)" = 4
+    sleep 2
+    adb exec-out screencap -p > shots/screen.png
+    convert shots/screen.png -resize 640x -quality 85 jpg:- | base64 -w 3000 | sed 's/^/SHOT /'
+    adb shell settings get secure navigation_mode
+    adb shell dumpsys window | grep -Ei 'mCurrentFocus|mFocusedApp|backcallback|backinvoked|systemgestureexclusion' | head -25 || true
+    adb shell input -d 0 touchscreen swipe 1200 0 1200 200 150
+    sleep 0.5
+    for swipe in "2390 670 1650 670 300" "2390 670 1650 670 150" "5 300 650 300 300"; do
+        adb shell input -d 0 touchscreen swipe $swipe
+        sleep 1
+        adb logcat -d > shots/gesture.log
+        if grep UPGRADE_BACK shots/gesture.log; then exit 0; fi
+        adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" | head -2 || true
+        adb exec-out screencap -p | convert - -resize 480x -quality 65 jpg:- | base64 -w 3000 | sed 's/^/AFTER /'
+    done
+    adb shell dumpsys activity service com.android.systemui/.SystemUIService EdgeBackGestureHandler | grep -Ei 'gesture|exclude|allow|reject' | tail -20 || true
+    grep -Ei 'onback|backinvok|edgeback|backgesture|backnavigation|UPGRADE_|FATAL EXCEPTION' shots/gesture.log | tail -20 || true
+    adb shell am start -a android.settings.DISPLAY_SETTINGS
+    sleep 4
+    adb shell dumpsys window | grep mCurrentFocus | head -1 || true
+    adb shell input -d 0 touchscreen swipe 2 700 680 700 250
+    sleep 2
+    adb shell dumpsys window | grep mCurrentFocus | head -1 || true
+    exit 1
     ;;
 esac
