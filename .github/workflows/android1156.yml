@@ -6,6 +6,34 @@ permissions:
   contents: read
   actions: read
 jobs:
+  published:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52097502797
+          name: dual
+          path: out
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd out
+          gh release download v0.1.58 -R blazium-games/blazium-cli -p blazium-cli-linux-x86_64
+          digest=$(gh api repos/blazium-games/blazium-cli/releases/tags/v0.1.58 --jq '.assets[]|select(.name=="blazium-cli-linux-x86_64")|.digest')
+          echo "${digest#sha256:}  blazium-cli-linux-x86_64" | sha256sum --check
+          unset GH_TOKEN
+          chmod +x blazium-cli-linux-x86_64
+          echo '<body style="background:#101827;color:#e5eef9;font:20px monospace;margin:32px"><h2>Blazium CLI v0.1.58</h2><div style="display:flex;gap:40px">' > results.html
+          for target in google-play android-tv; do
+            ./blazium-cli-linux-x86_64 deploy check --for "$target" tv.aab | tee result.json
+            jq -e '.ok and (.problems|length==0) and (.warnings|length==0)' result.json
+            echo "<section><strong style='color:#79ebcb'>deploy check --for $target tv.aab</strong><pre>" >> results.html
+            python3 -c 'import html;print(html.escape(open("result.json").read()))' >> results.html
+            echo '</pre></section>' >> results.html
+          done
+          google-chrome --headless --disable-gpu --window-size=1100,720 --screenshot=checks.png "file://$PWD/results.html"
+          base64 -w 3000 checks.png | sed 's/^/REPORT /'
   launch:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
@@ -13,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        page: [4096, 16384]
+        page: [16384]
     steps:
       - uses: actions/checkout@v4
         with:

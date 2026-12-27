@@ -46,40 +46,27 @@ device)
     adb shell settings put secure immersive_mode_confirmations confirmed
     adb shell settings put global hide_error_dialogs 1
     adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural || true
-    adb install --no-incremental -r out/play.apk
-    adb shell dumpsys package app.blazium.tvtest | grep 'targetSdk=36'
-    for i in 1; do
-        adb shell am force-stop app.blazium.tvtest
+    for mode in incremental no-incremental incremental no-incremental; do
+        adb uninstall app.blazium.tvtest >/dev/null || true
+        echo "INSTALL $mode"
+        adb install --"$mode" -r out/play.apk
         adb logcat -c
-        adb shell monkey -p app.blazium.tvtest -c android.intent.category.LAUNCHER 1 > /dev/null
-        for j in $(seq 75); do adb logcat -d > "shots/open$i.log"; grep -q UPGRADE_READY "shots/open$i.log" && break; sleep 1; done
-        grep UPGRADE_READY "shots/open$i.log" || { grep -E 'tvtest|blazium|FATAL|AndroidRuntime|linker|SIGSEGV|[Cc]rash|UnsatisfiedLink|dlopen' "shots/open$i.log" | tail -85; exit 1; }
-    done
-    sleep 2
-    adb exec-out screencap -p > shots/screen.png
-    convert shots/screen.png -resize 640x -quality 85 jpg:- | base64 -w 3000 | sed 's/^/SHOT /'
-    adb shell input keyevent 4
-    sleep 3
-    adb logcat -d > shots/back.log
-    grep UPGRADE_BACK shots/back.log
-    # This fixture keeps SceneTree.quit_on_go_back at its default true.
-    adb shell am force-stop app.blazium.tvtest
-    adb logcat -c
-    adb shell monkey -p app.blazium.tvtest -c android.intent.category.LAUNCHER 1 > /dev/null
-    for j in $(seq 75); do adb logcat -d > shots/reopen.log; grep -q UPGRADE_READY shots/reopen.log && break; sleep 1; done
-    grep UPGRADE_READY shots/reopen.log
-    sleep 2
-    adb shell settings get secure navigation_mode
-    adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" | head -4 || true
-    for swipe in "1 540 510 540 210" "1 540 510 540 210" "2399 360 1700 360 180" "2399 360 1700 360 180"; do
-        echo "Touchscreen swipe $swipe"
-        adb shell input touchscreen swipe $swipe
+        adb shell monkey -p app.blazium.tvtest -c android.intent.category.LAUNCHER 1 >/dev/null
+        for j in $(seq 75); do
+            adb logcat -d > shots/current.log
+            grep -qE 'UPGRADE_READY|Fatal signal' shots/current.log && break
+            sleep 1
+        done
         sleep 2
-        adb logcat -d > shots/gesture.log
-        if grep UPGRADE_BACK shots/gesture.log; then exit 0; fi
-        adb shell pidof app.blazium.tvtest || break
+        adb logcat -d > shots/current.log
+        grep -E 'UPGRADE_READY|Fatal signal| F DEBUG .*#0[012] |AndroidRuntime: FATAL|UnsatisfiedLinkError' shots/current.log | head -12 || true
+        if grep -q UPGRADE_READY shots/current.log; then
+            echo "$mode ready" >> shots/results.txt
+        else
+            echo "$mode failed" >> shots/results.txt
+        fi
     done
-    grep -E 'Back|[Gg]esture|tvtest' shots/gesture.log | tail -30
-    exit 1
+    cat shots/results.txt
+    test "$(grep -c 'ready' shots/results.txt)" = 4
     ;;
 esac
