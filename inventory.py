@@ -56,6 +56,11 @@ if sys.argv[1]!='rank':
     (out/(b+phase+'.json')).write_text(json.dumps(own))
     sys.exit()
 counts=collections.Counter()
+known=set()
+for f in out.glob('*.json'):
+    if f.name.endswith('classes.json'):continue
+    known.update(k.split('|')[0] for k in json.loads(f.read_text()))
+
 with (out/'refs.txt').open('w') as refs:
     for repo in sorted(P('corpus').iterdir()):
         assert any(p.name!='.git' for p in repo.iterdir()),repo
@@ -63,7 +68,11 @@ with (out/'refs.txt').open('w') as refs:
         for p in repo.rglob('*'):
             if '.git' in p.parts or not p.is_file():continue
             text=p.read_text(errors='ignore')
-            counts.update(set(re.findall(r'\b\w+(?:/\w+)*\b',text)))
+            tokens=set(re.findall(r'@?\w+(?:/\w+)*',text))
+            counts.update(tokens)
+            for cls in known & tokens:
+                counts.update((cls,token) for token in tokens)
+
             counts.update(set(re.findall(r'\b\w+\.\w+\b',text)))
 allrows={}
 for b in ['blazium_4.8','blazium-dev']:
@@ -78,9 +87,32 @@ for b in ['blazium_4.8','blazium-dev']:
         if mod=='core' and name not in ('ProjectSettings','EditorSettings'):continue
         if name in ('ProjectSettings','EditorSettings') and kind!='setting':continue
         if key in gen and gen[key][1] and file.endswith(('.cpp','.h','.mm')):continue
-        score=counts[m or name]
+        score=counts[m or name] if '/' in m or not m else counts[name,m]
+        if kind=='setting' and name not in ('EditorSettings','ProjectSettings'):
+            kind='property'
+            key='|'.join((name,kind,m))
         allrows.setdefault(key,[score,mod,file,[]])[-1].append(b)
 with (out/'gaps.tsv').open('w') as f:
     for k,(n,m,p,bs) in sorted(allrows.items(), key=lambda i:(-i[1][0],i[0])):
         print(n,m,*k.split('|'),','.join(bs),p,sep='\t',file=f)
 print(len(allrows))
+
+# Keep line references and short implementation excerpts for checking drafts.
+targets=[k for k,(_,m,_,_) in sorted(allrows.items(),key=lambda i:(-i[1][0],i[0])) if m not in ('crash_reporter','blazium_games')][:70]
+for b in ['blazium_4.8','blazium-dev']:
+    snippets={}
+    cache={}
+    for key in targets:
+        cls,kind,name=key.split('|')
+        _,mod,_,branches=allrows[key]
+        if b not in branches:continue
+        if mod not in cache:
+            cache[mod]={str(f.relative_to(b)):f.read_text(errors='ignore').splitlines() for f in (P(b)/'modules'/mod).rglob('*') if f.suffix in ('.cpp','.h','.mm') and 'thirdparty' not in f.parts}
+        examples=[]
+        for path,lines in cache[mod].items():
+            if not any(cls in l for l in lines) and kind!='setting':continue
+            for idx,line in enumerate(lines):
+                if (name and ('"'+name+'"' in line or cls+'::'+name+'(' in line or cls+'::set_'+name+'(' in line)) or (not name and ('class '+cls+' ' in line or cls+'::_bind_methods' in line)):
+                    examples.append([path,idx+1,'\n'.join(lines[idx:idx+12])[:1100]])
+        snippets[key]=examples[:15]
+    (out/(b+'-snippets.json')).write_text(json.dumps(snippets))
