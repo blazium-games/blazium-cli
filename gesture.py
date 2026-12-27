@@ -15,6 +15,7 @@ top,left,right=ys[len(ys)//3]
 print("surface",ys[0],ys[-1],left,right,flush=True)
 width=right-left
 def swipe(x,y,dx,dy):
+    print("edge swipe",x,y,dx,dy,flush=True)
     click("mousemove",x,y)
     time.sleep(0.25)
     click("mousedown",1)

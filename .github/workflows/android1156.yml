@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        page: [4096]
+        page: [16384]
     steps:
       - uses: actions/checkout@v4
         with:
