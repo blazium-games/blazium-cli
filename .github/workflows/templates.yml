@@ -1,41 +1,23 @@
-name: Desktop shutdown comparison
+name: Combined starter checks
 on:
   push:
-    branches: [check-exit-1232]
+    branches: [check-combined-starters]
 permissions:
   contents: read
 jobs:
-  smoke:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {os: ubuntu-24.04, target: linux}
-          - {os: windows-latest, target: win}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 48
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: python -m pip install soundfile numpy
       - env:
           GH_TOKEN: ${{ github.token }}
-          CHECK: ${{ matrix.target }}
-        shell: bash
-        run: |
-          if [[ "$CHECK" == linux ]]; then
-            xvfb-run -a -s "-screen 0 1600x1000x24" python -u migration/minimal.py
-          else
-            python -u migration/minimal.py
-          fi
+        run: python -u migration/all.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: shutdown-${{ matrix.target }}
+          name: combined
           path: evidence
           retention-days: 5
-
