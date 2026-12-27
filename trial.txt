@@ -5,6 +5,10 @@ blazium_host_release.zip blazium 52023313834 web-blazium-host-template *.zip
 linux_release.x86_64.zip blazium-cli 52023525424 template-linux template-linux
 linux_release.x86_64.mono.zip blazium 52023313834 linux-template-mono blazium*template_release*
 linux_debug.x86_64.mono.zip blazium 52023313834 linux-template-mono-debug blazium*template_debug*
-windows_release_x86_64.exe blazium 52023313834 windows-template *template_release*.exe
+windows_release_x86_64.exe blazium-cli 51973937106 new-x86_64 *.exe
 macos.zip blazium-cli 52023384296 tpl macos.zip
 apks blazium-cli 51953622870 apks *.apk
+windows_release_x86_32.exe blazium-cli 51973937106 new-x86_32 *.exe
+windows_release_arm64.exe blazium-cli 51973937106 new-arm64 *.exe
+ios.zip blazium-cli 51939435374 template *release*.zip
+ios.mono.zip blazium-cli 51939435374 template *release*.zip
