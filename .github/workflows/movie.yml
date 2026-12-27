@@ -7,6 +7,10 @@ permissions:
   actions: read
 jobs:
   check:
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [52117444629, 52117471570]
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -15,11 +19,11 @@ jobs:
           persist-credentials: false
       - run: |
           . ./helpers.sh
-          RUN=52093967582
+          RUN=${{ matrix.run }}
           editor
           unset GH_TOKEN
           sudo apt-get update -qq
           sudo apt-get install -y xvfb python3-pil ffmpeg libgl1-mesa-dri
-          xvfb-run -a -s "-screen 0 1280x960x24" /usr/bin/python3 movie.py "$X"
+          xvfb-run -a -s "-screen 0 1280x960x24" /usr/bin/python3 -u movie.py "$X"
         env:
           GH_TOKEN: ${{ github.token }}

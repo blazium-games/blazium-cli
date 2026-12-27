@@ -107,20 +107,27 @@ func record():
     assert movi+u(movi-4)==idx and idx+8+u(idx+4)==len(data)
     assert frames>=45 and u(idx+4)==frames*32
     mismatches=0
+    cursor=movi+4
+    odd=0
     for i in range(frames*2):
         tag,flags,offset,size=struct.unpack_from("<4sIII",data,idx+8+16*i)
         pos=movi+offset
-        assert tag==data[pos:pos+4]
+        assert pos==cursor
+        assert tag==data[pos:pos+4] and tag==[b"00db",b"01wb"][i%2]
+        cursor+=8+u(pos+4)+(u(pos+4)&1)
+        odd+=u(pos+4)&1
         if size!=u(pos+4):
             if not mismatches: print("INDEX_MISMATCH",i,tag,size,u(pos+4))
             assert size==u(pos+4)+1 and u(pos+4)%2==1 and tag==b"00db"
             mismatches+=1
-    print("PADDED_INDEX_ENTRIES",mismatches)
+    assert cursor==idx and odd>0
+    print("ODD_PAYLOADS",odd,"PADDED_INDEX_ENTRIES",mismatches)
     decoded=sp.check_output(["ffmpeg","-v","error","-xerror","-i",avi,"-map","0:v:0","-pix_fmt","rgb24","-f","rawvideo","-"])
     stride=320*180*3
     assert len(decoded)==frames*stride
     film=Image.new("RGB",(640,180))
     for x,i in enumerate([0,frames-1]):film.paste(Image.frombytes("RGB",(320,180),decoded[i*stride:(i+1)*stride]),(320*x,0))
+    assert decoded[:stride]!=decoded[-stride:]
     f=io.BytesIO()
     film.save(f,"JPEG",quality=90)
     code=base64.b64encode(f.getvalue()).decode()
