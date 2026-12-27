@@ -38,7 +38,11 @@ ran = [log(j) for _, s in mine for c, j in s if c == "success"]
 if not mine: print(f"1170|ERROR|no release run of {V} was found")
 else: say(1170, ran, "the release run uploaded the engine to blazium.games by itself", "the release run skipped its upload to blazium.games" + (". Somebody started it by hand later" if any(f"v{V}..." in t for t in by_hand) else ""))
 sent = [m for t in ran + by_hand for m in re.finditer(rf"(Verified native release symbols\s+(?:Verified telemetry[^\n]*\s+)?)?Uploading files for (\S+) (\w+)/(\w+) \(stable\) v{re.escape(V)}\.\.\.", re.sub(r"(?m)^\S+Z ", "", t))]
-got = {(m[2], m[3], m[4]): bool(m[1]) for m in sent}; print("in the store:", sorted((*k, "with symbols" if v else "no symbols") for k, v in got.items()))
+got = {(m[2], m[3], m[4]): bool(m[1]) for m in sent}
+# A second try skips what is there already. The upload sends the symbols before the files, so a build with files has them.
+for t in ran + by_hand:
+    for m in re.finditer(rf"Already on blazium\.games, not uploaded again: (\S+) (\w+)/(\w+) \(stable\) v{re.escape(V)}\s", t): got.setdefault((m[1], m[2], m[3]), m[1] in ("main", "editor-mono", "export-templates", "export-templates-mono"))
+print("in the store:", sorted((*k, "with symbols" if v else "no symbols") for k, v in got.items()))
 need = [(w, s, a) for w in ("main", "editor-mono") for s, a in (("windows", "x86_64"), ("windows", "x86"), ("windows", "arm64"), ("linux", "x86_64"), ("linux", "x86"))]; lack = ["/".join(k) for k in need if k not in got]; bare = ["/".join(k) for k in need if got.get(k) is False]
 templates = [k for k, v in got.items() if "template" in k[0] and v]
 say(1170, not lack and not bare and templates, f"{len(got)} engine files are uploaded to blazium.games, the desktop editors with their symbols, and {len(templates)} template packages with theirs", f"on blazium.games: editors missing {lack}, editors without symbols {bare}, templates with symbols {len(templates)}")
