@@ -48,25 +48,8 @@ if __name__=="__main__":
     BASE.mkdir()
     EVIDENCE.mkdir(exist_ok=True)
     versions={}
-    for v in ["0.9.83","0.9.149","0.9.155","0.6.1001"]:
-        for mono in ([False,True] if v!="0.6.1001" else [False]):
-            key=v+("-mono" if mono else "")
-            try: versions[key]=release(v,mono)
-            except Exception as err: print("missing",key,err)
-    asset="Godot_v4.8-stable_"+("win64.exe.zip" if WIN else "linux.x86_64.zip")
-    cmd("gh","release","download","4.8-stable","-R","godotengine/godot","-p",asset,"-O",BASE/asset)
-    with zipfile.ZipFile(BASE/asset) as z: z.extractall(BASE/"godot")
-    official=max((BASE/"godot").rglob("*"),key=lambda f:f.stat().st_size)
-    official.chmod(0o755)
-    versions["official"]=str(official)
+    for v in ["0.9.149","0.9.155"]:
+        versions[v+"-mono"]=release(v,True)
     (BASE/"bins.json").write_text(json.dumps(versions))
-    projects={}
-    catalog=BASE/"catalog"
-    sha=checkout("blazium-templates","HEAD",catalog)
-    sources={"default_project":"18d7c02e1db9a7ebbfc870b64aa0aaad86bb73a9","games_plugin":"419fbbd9904939c5bcce8b3a4a26fd6ac825f62c"}
-    for name,rev in sources.items():
-        try:
-            projects[name]=checkout(name,rev,BASE/"games"/name)
-            print("Source",name,projects[name])
-        except Exception as err: print("missing",name,err)
-    (EVIDENCE/"sources.json").write_text(json.dumps({"catalog":sha,"requested":sources,"resolved":projects},indent=2))
+    (BASE/"games").mkdir()
+    (EVIDENCE/"sources.json").write_text('{"resolved":{}}')

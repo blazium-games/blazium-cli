@@ -5,7 +5,7 @@ from PIL import Image
 
 bins=json.loads((BASE/"bins.json").read_text())
 sources=json.loads((EVIDENCE/"sources.json").read_text())["resolved"]
-versions=["0.9.83","0.9.149","0.9.155","back"]
+versions=["0.9.149","0.9.155","back"]
 ext=".exe" if WIN else ""
 if WIN:
     import ctypes
@@ -38,7 +38,7 @@ script = ExtResource("2")
         (p/"enemy.luau").unlink()
         scene=p/"main.tscn"
         scene.write_text("".join(l for l in scene.read_text().splitlines(True) if "enemy.luau" not in l and "Enemy" not in l and 'ExtResource("2")' not in l))
-    packages=Path(bins["0.9.83-mono"][0]).parent/"GodotSharp/Tools/nupkgs"
+    packages=Path(bins["0.9.149-mono"][0]).parent/"GodotSharp/Tools/nupkgs"
     sdk=next(packages.glob("*.NET.Sdk.*.nupkg")).name[:-6].replace(".Sdk.",".Sdk/")
     (p/"UpgradeManaged.csproj").write_text(f'<Project Sdk="{sdk}"><PropertyGroup><TargetFramework>net10.0</TargetFramework><EnableDynamicLoading>true</EnableDynamicLoading><NuGetAudit>false</NuGetAudit></PropertyGroup></Project>')
     (p/"NuGet.Config").write_text(f'<configuration><packageSources><clear/><add key="engine" value="{packages}"/><add key="nuget" value="https://api.nuget.org/v3/index.json"/></packageSources></configuration>')
@@ -69,7 +69,7 @@ def inspect(name):
         if name.startswith("managed"): fixture(name)
         if name in ("legacy","godot48"): shutil.copytree(BASE/"original",p)
         project=next(p.glob("project.blazium"),p/"project.godot")
-        cfg=project.read_text(encoding="utf-8-sig")
+        cfg=project.read_text(encoding="utf-8-sig").replace('config/name="UpgradeManaged"',f'config/name="{name}"')
         if name=="games_plugin": cfg=cfg.replace("[application]",'[application]\nrun/main_scene="res://examples/analytics_demo.tscn"')
         if name=="games_plugin": cfg+='\n[editor_plugins]\nenabled=PackedStringArray("res://addons/blazium_games/plugin.cfg")\n'
         if "[autoload]" not in cfg: cfg+="\n[autoload]\n"
@@ -123,11 +123,11 @@ debug/export_console_wrapper=0
                 game=dest/("play"+ext)
                 env=dict(os.environ,PASS_ID=v,SHOT=str(folder/"game.png"),DOTNET_NOLOGO="1",DOTNET_CLI_TELEMETRY_OPTOUT="1")
                 if name.startswith("managed"):
-                    env["NUGET_PACKAGES"]=str(BASE/("cache-"+name+("-"+key if name in ["managed_matched","managed_isolated","managed_fresh"] else "")))
+                    env["NUGET_PACKAGES"]=str(BASE/("cache-"+name+("-"+key if name in ["managed_matched","managed_cache"] else "")))
                     packages=Path(editor).parent/"GodotSharp/Tools/nupkgs"
                     row["sdk"]=[f.name for f in packages.glob("*.NET.Sdk.*.nupkg")]
                     row["hashes"]={f.name:hashlib.sha256(f.read_bytes()).hexdigest()[:12] for f in packages.glob("*.nupkg")}
-                    if name in ["managed_matched","managed_sources","managed_fresh","managed_cs"]:
+                    if name in sources:
                         cfgpath=p/"NuGet.Config"
                         cfgpath.write_text(re.sub('key="engine" value="[^"]+"',lambda m:'key="engine" value="'+str(packages)+'"',cfgpath.read_text()))
                     if name in ["managed_clean","managed_matched"]:
@@ -176,12 +176,6 @@ debug/export_console_wrapper=0
         (root/"failed.txt").write_text(traceback.format_exc())
         print(name,traceback.format_exc()[-400:])
 
-if "default_project" in sources:
-    shutil.copytree(BASE/"games/default_project",BASE/"original")
-    sources["legacy"]=""
-    sources["godot48"]=""
-for name in ["managed","managed_clean","managed_isolated","managed_fresh","managed_matched","managed_sources","managed_cs"]:
+for name in ["managed_sources","managed_cache","managed_clean","managed_matched"]:
     sources[name]=""
-with ThreadPoolExecutor(max_workers=1) as pool:
-    list(pool.map(inspect,sorted(sources,key=lambda x:x not in ("default_project","managed","legacy","template_2d_platformer"))))
-
+    inspect(name)
