@@ -106,10 +106,16 @@ func record():
     assert data[:4]==b"RIFF" and data[8:12]==b"AVI " and len(data)==u(4)+8
     assert movi+u(movi-4)==idx and idx+8+u(idx+4)==len(data)
     assert frames>=45 and u(idx+4)==frames*32
+    mismatches=0
     for i in range(frames*2):
         tag,flags,offset,size=struct.unpack_from("<4sIII",data,idx+8+16*i)
         pos=movi+offset
-        assert tag==data[pos:pos+4] and size==u(pos+4)
+        assert tag==data[pos:pos+4]
+        if size!=u(pos+4):
+            if not mismatches: print("INDEX_MISMATCH",i,tag,size,u(pos+4))
+            assert size==u(pos+4)+1 and u(pos+4)%2==1 and tag==b"00db"
+            mismatches+=1
+    print("PADDED_INDEX_ENTRIES",mismatches)
     decoded=sp.check_output(["ffmpeg","-v","error","-xerror","-i",avi,"-map","0:v:0","-pix_fmt","rgb24","-f","rawvideo","-"])
     stride=320*180*3
     assert len(decoded)==frames*stride
@@ -119,7 +125,8 @@ func record():
     film.save(f,"JPEG",quality=90)
     code=base64.b64encode(f.getvalue()).decode()
     for start in range(0,len(code),3000):print("SHOT",code[start:start+3000])
-    print("AVI_PASS",frames,"frames",frames*2,"index entries")
+    print("AVI_DECODED",frames,"frames",frames*2,"index entries")
+    assert mismatches==0
 import traceback
 failed=False
 for test in [irc,movie]:
