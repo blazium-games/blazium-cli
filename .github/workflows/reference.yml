@@ -18,7 +18,7 @@ jobs:
           mkdir result corpus
           git clone -q --depth=1 --branch 4.8-stable --filter=blob:none --sparse https://github.com/godotengine/godot godot
           git -C godot sparse-checkout set modules doc/classes
-          for spec in blazium_4.8:52117471570 blazium-dev:52154058750; do
+          for spec in blazium_4.8:52137346094 blazium-dev:52154058750; do
             b=${spec%:*}
             run=${spec#*:}
             git clone -q --depth=1 -b "$b" https://github.com/blazium-games/blazium "$b"
@@ -32,12 +32,17 @@ jobs:
             tail -3 "$b.log"
             python inventory.py "$b" generated
           done
-          xargs -P 4 -n 1 bash -c 'git clone -q --depth=1 --filter=blob:none --no-checkout https://github.com/blazium-games/$0 corpus/$0 && cd corpus/$0 && git read-tree HEAD && git ls-tree -r --name-only -z HEAD | grep -zE "\.(md|rst|gd|cs|tscn|gdshader|godot|js|ts|lua|cpp|py)$" | git checkout-index -z --stdin' < examples.txt
+          xargs -P 4 -n 1 bash -ec '
+            echo "Examples from $0"
+            git clone -q --depth=1 --filter=blob:none --no-checkout https://github.com/blazium-games/$0 corpus/$0
+            cd corpus/$0
+            git sparse-checkout set --no-cone "*.md" "*.rst" "*.gd" "*.cs" "*.tscn" "*.gdshader" "*.godot" "*.js" "*.ts" "*.lua" "*.cpp" "*.py"
+            git checkout -q HEAD
+          ' < examples.txt
           python inventory.py rank
+          head -55 result/gaps.tsv
       - uses: actions/upload-artifact@v4
         with:
           name: inventory
           path: result
           retention-days: 5
-
-
