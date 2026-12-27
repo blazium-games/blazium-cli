@@ -1,0 +1,43 @@
+name: Reference inventory
+on:
+  push:
+    branches: [check-reference-1227]
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare source descriptions and exported API
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir result corpus
+          git clone -q --depth=1 --branch 4.8-stable --filter=blob:none --sparse https://github.com/godotengine/godot godot
+          git -C godot sparse-checkout set modules doc/classes
+          for spec in blazium_4.8:52117471570 blazium-dev:52154058750; do
+            b=${spec%:*}
+            run=${spec#*:}
+            git clone -q --depth=1 -b "$b" https://github.com/blazium-games/blazium "$b"
+            git -C "$b" rev-parse HEAD
+            gh run download "$run" -R blazium-games/blazium -n linux-editor -D "bin-$b"
+            x=$(find "bin-$b" -type f -name 'blazium.linuxbsd.editor*' -size +50M ! -name '*.a' | head -1)
+            chmod +x "$x"
+            "$x" --version
+            python inventory.py "$b" source
+            timeout 180 "$x" --headless --doctool "$PWD/$b" > "$b.log" 2>&1 || { tail -30 "$b.log"; exit 1; }
+            tail -3 "$b.log"
+            python inventory.py "$b" generated
+          done
+          xargs -P 4 -n 1 bash -c 'git clone -q --depth=1 --filter=blob:none --no-checkout https://github.com/blazium-games/$0 corpus/$0 && cd corpus/$0 && git read-tree HEAD && git ls-tree -r --name-only -z HEAD | grep -zE "\.(md|rst|gd|cs|tscn|gdshader|godot|js|ts|lua|cpp|py)$" | git checkout-index -z --stdin' < examples.txt
+          python inventory.py rank
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inventory
+          path: result
+          retention-days: 5
+
+
