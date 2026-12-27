@@ -164,15 +164,38 @@ def test():
     editor.chmod(0o755)
     import collections
     counts=collections.Counter()
-    for i in range(30):
-        mode="verbose" if i%2 else "stock"
-        result=run("luau",editor,mode=="verbose")
-        counts[mode+" "+result]+=1
-        (RESULTS / "luau.log").rename(RESULTS / f"{mode}-{i}.log")
-        if sum(n for k,n in counts.items() if not k.endswith("pass"))>=3:break
+    f=Path("projects/luau/run_tests.gd")
+    original=f.read_text()
+    assert original.count("quit(autowork.get_fail_count())")==2
+    for i in range(16):
+        modes=["stock","single","delayed","free"]
+        for mode in modes[i%4:]+modes[:i%4]:
+            script=original
+            if mode!="stock":
+                script=script.replace("quit(autowork.get_fail_count())","_finish(autowork)")
+                script+="""
+var exiting := false
+func _finish(runner):
+    if exiting:
+        return
+    exiting = true
+    var fails: int = runner.get_fail_count()
+    print("Finishing test run")
+"""
+                if mode=="free":script+="    runner.queue_free()\n"
+                if mode in ["delayed","free"]:script+="    await create_timer(0.35).timeout\n"
+                script+="    quit(fails)\n"
+            f.write_text(script)
+            print("TRIAL",i,mode,flush=True)
+            result=run("luau",editor)
+            counts[mode+" "+result]+=1
+            log=RESULTS / "luau.log"
+            text=log.read_text(errors="replace")
+            log.rename(RESULTS / f"{mode}-{i}.log")
+            assert result in ["pass","crash"] and "Passing Asserts: 133" in text and "Failing Asserts: None!" in text,text[-1250:]
     (RESULTS / "rows.json").write_text(json.dumps(counts))
     print(counts)
-    assert sum(n for k,n in counts.items() if k.endswith("pass"))==30
+    if any("crash" in key for key in counts):raise SystemExit("Crash reproduced. See rows.json.")
 
 
 def compare():
