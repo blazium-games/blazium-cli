@@ -106,6 +106,9 @@ def inspect():
         row['missing']=[s for s in re.findall(r'(?:\x60|\()((?:scenes|scripts|assets|docs|tests)/[A-Za-z0-9_/.+-]+)(?:\x60|\))',readme) if not (p/s).exists()]
         row['media']=[s for s in ['header.png','screenshot.png','preview.mp4'] if not (p/'docs/media'/s).is_file()]
         row['license']=[l[:160] for l in readme.splitlines() if re.search(r'MIT|license|licence',l,re.I)][:4]
+    if mode=='mobile':
+        cfg=cfg.replace('[rendering]','[rendering]\ntextures/vram_compression/import_etc2_astc=true')
+        project.write_text(cfg)
     common=['--headless','--disable-crash-handler','--path',str(p)]
     execute('import',editor,common+['--import'],150)
     if mode=='mobile':
@@ -204,6 +207,9 @@ if mode=='mobile':
     (seeds/'project.blazium').write_text('config_version=5\n[application]\nconfig/name="Seed"\n')
     sp.run([editor,'--headless','--path',seeds,'--editor','--quit'],timeout=90,check=True)
     settings=next(Path(editor).parent.rglob('editor_settings*.tres'))
+    inst=Path(editor).parent/'editor_data/export_templates/0.9.155.release'
+    inst.mkdir(parents=True,exist_ok=True)
+    for f in ('android_debug.apk','android_release.apk','ios.zip'):shutil.copyfile(tpl/f,inst/f)
     with settings.open('a') as f:
         f.write(f'\nexport/android/java_sdk_path = "{os.environ["JAVA_HOME_17_X64"]}"\nexport/android/android_sdk_path = "{os.environ["ANDROID_HOME"]}"\n')
     key=BASE/'temporary.jks'
