@@ -1,7 +1,7 @@
 name: Build dev Back and insets test game
 on:
   push:
-    branches: [check-insets-1156]
+    branches: [check-keys-1156]
 permissions:
   contents: read
   actions: read
@@ -40,10 +40,42 @@ jobs:
           sed -i "s#TEMPLATE#$ROOT/tpl/android_release.apk#" edges/export_presets.cfg
           android edges
           "$X" --headless --path edges --export-release Android "$ROOT/out/edges.apk"
+          for mode in full window; do
+            cp -r back "$mode"
+            value=false
+            if [ "$mode" = full ]; then value=true; fi
+            sed -i "s#TEMPLATE#$ROOT/tpl/android_release.apk#;s#IMMERSIVE#$value#" "$mode/export_presets.cfg"
+            "$X" --headless --path "$mode" --import
+            "$X" --headless --path "$mode" --export-release Android "$ROOT/out/$mode.apk"
+            test -s "out/$mode.apk"
+          done
           test -s out/edges.apk
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -P 16 4 out/edges.apk
       - uses: actions/upload-artifact@v4
         with:
           name: edges
-          path: out/edges.apk
+          path: out/*.apk
           retention-days: 3
+  check:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [28, 30, 36]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          name: edges
+          path: out
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y imagemagick xvfb xdotool python3-pil libxcb-cursor0 libpulse0 libxcomposite1 libxcursor1 libxdamage1 libxfixes3 libxi6 libxtst6 libxrandr2 libasound2t64 libxcb-xkb1 libxcb-icccm4 libxcb-keysyms1 libxcb-render-util0 libxcb-image0 libxcb-xinerama0 libxkbcommon-x11-0
+          xvfb-run -a -s '-screen 0 2880x2600x24' bash device-bars.sh
+        env:
+          KEY: ${{ matrix.api }}

@@ -10,4 +10,10 @@ if [ "$KEY" = 36 ]; then
 fi
 sleep 5
 adb shell wm size
-bash edges.sh out/edges.apk dev
+result=0
+bash edges.sh out/edges.apk dev || result=1
+adb shell am force-stop app.blazium.edges
+for mode in window full; do
+    python3 -u back.py "$KEY" dev "out/$mode.apk" "$mode" strict || result=1
+done
+exit "$result"

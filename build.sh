@@ -1,6 +1,6 @@
 #!/bin/bash
 # build.sh source: gets the engine. build.sh compile FLAGS: builds it with the cache in sc.
-set -e; E=0cfb02f884158cc4b56b5653c1e53a0376b91797
+set -e; E=378555c303587f0151b01cd0357f80dc49a58440
 case $1 in
 source)
   git init -q e; cd e; git remote add origin https://github.com/blazium-games/blazium.git; git fetch -q --depth 1 origin $E; git checkout -q FETCH_HEAD; git submodule update --init --recursive --depth 1
