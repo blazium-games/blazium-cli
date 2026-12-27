@@ -1,0 +1,148 @@
+from prepare import BASE, EVIDENCE, WIN, Path, json, os, shutil, sp, hashlib
+import re, traceback, time
+from concurrent.futures import ThreadPoolExecutor
+from PIL import Image
+
+bins=json.loads((BASE/"bins.json").read_text())
+sources=json.loads((EVIDENCE/"sources.json").read_text())["resolved"]
+versions=["0.9.83","0.9.149","0.9.155","back"]
+ext=".exe" if WIN else ""
+if WIN:
+    import ctypes
+    ctypes.windll.kernel32.SetErrorMode(3)
+
+def fixture():
+    p=BASE/"games"/"managed"
+    p.mkdir()
+    (p/"project.godot").write_text('''config_version=5
+[application]
+config/name="UpgradeManaged"
+config/features=PackedStringArray("4.8", "C#", "GL Compatibility")
+run/main_scene="res://main.tscn"
+[dotnet]
+project/assembly_name="UpgradeManaged"
+[rendering]
+renderer/rendering_method="gl_compatibility"
+''')
+    (p/"main.tscn").write_text('''[gd_scene load_steps=3 format=3]
+[ext_resource type="Script" path="res://Player.cs" id="1"]
+[ext_resource type="Script" path="res://enemy.luau" id="2"]
+[node name="Player" type="Label"]
+script = ExtResource("1")
+[node name="Enemy" type="Node" parent="."]
+script = ExtResource("2")
+''')
+    (p/"Player.cs").write_text('using Godot;\npublic partial class Player:Label {public override void _Ready(){Text="C# game loaded";GD.Print("MANAGED_OK");}}\n')
+    (p/"enemy.luau").write_text('local Enemy = { extends = "Node" }\nfunction Enemy:_ready()\n print("LUAU_OK")\nend\nreturn Enemy\n')
+    packages=Path(bins["0.9.83-mono"][0]).parent/"GodotSharp/Tools/nupkgs"
+    sdk=next(packages.glob("*.NET.Sdk.*.nupkg")).name[:-6].replace(".Sdk.",".Sdk/")
+    (p/"UpgradeManaged.csproj").write_text(f'<Project Sdk="{sdk}"><PropertyGroup><TargetFramework>net10.0</TargetFramework><EnableDynamicLoading>true</EnableDynamicLoading><NuGetAudit>false</NuGetAudit></PropertyGroup></Project>')
+    (p/"NuGet.Config").write_text(f'<configuration><packageSources><clear/><add key="engine" value="{packages}"/><add key="nuget" value="https://api.nuget.org/v3/index.json"/></packageSources></configuration>')
+    sp.run(["dotnet","new","sln","--format","sln","--name","UpgradeManaged"],cwd=p,check=True)
+    sp.run(["dotnet","sln","add","UpgradeManaged.csproj"],cwd=p,check=True)
+
+def snapshot(p):
+    files={}
+    for f in p.rglob("*"):
+        if any(x in f.relative_to(p).parts for x in [".git",".godot",".blazium","bin","obj"]) or not f.is_file(): continue
+        with f.open("rb") as stream: files[f.relative_to(p).as_posix()]=hashlib.file_digest(stream,"sha256").hexdigest()
+    return files
+
+def run(folder,phase,exe,args,env,timeout):
+    log=folder/(phase+".log")
+    with log.open("wb") as out:
+        try:
+            rc=sp.run([exe,*args],cwd=Path(exe).parent,stdout=out,stderr=sp.STDOUT,timeout=timeout,env=env).returncode
+        except sp.TimeoutExpired: rc="timeout"
+    return rc,log.read_text(encoding="utf8",errors="replace")
+
+def inspect(name):
+    p=BASE/"games"/name
+    history=[]
+    root=EVIDENCE/name
+    root.mkdir(exist_ok=True)
+    try:
+        if name=="managed": fixture()
+        if name=="legacy": shutil.copytree(BASE/"original",p)
+        project=next(p.glob("project.blazium"),p/"project.godot")
+        cfg=project.read_text(encoding="utf-8-sig")
+        if name=="games_plugin": cfg=cfg.replace("[application]",'[application]\nrun/main_scene="res://examples/analytics_demo.tscn"')
+        if "[autoload]" not in cfg: cfg+="\n[autoload]\n"
+        project.write_text(cfg.replace("[autoload]",'[autoload]\nUpgradeProbe="*res://upgrade_probe.gd"'),encoding="utf8")
+        shutil.copy("migration/probe.gd",p/"upgrade_probe.gd")
+        presets=p/"export_presets.cfg"
+        original=presets.read_bytes() if presets.exists() else b""
+        idx=max([-1]+[int(n) for n in re.findall(rb"\[preset\.(\d+)\]",original)])+1
+        platform="Windows Desktop" if WIN else "Linux"
+        test_template=BASE/(name+"-template"+ext)
+        presets.write_bytes(original+f'''
+[preset.{idx}]
+name="Upgrade"
+platform="{platform}"
+runnable=true
+export_filter="all_resources"
+export_path=""
+[preset.{idx}.options]
+custom_template/release="{test_template.as_posix()}"
+binary_format/architecture="x86_64"
+application/modify_resources=false
+debug/export_console_wrapper=0
+'''.encode())
+        initial=snapshot(p)
+        for v in (["0.6.1001","0.9.155"] if name=="legacy" else versions):
+            folder=root/v
+            folder.mkdir()
+            row={"version":v}
+            history.append(row)
+            try:
+                key=("0.9.149" if v=="back" else v)+("-mono" if name=="managed" else "")
+                editor,template=bins[key]
+                shutil.copyfile(template,test_template)
+                dest=BASE/"out"/name/v
+                dest.mkdir(parents=True)
+                game=dest/("play"+ext)
+                env=dict(os.environ,PASS_ID=v,SHOT=str(folder/"game.png"),DOTNET_NOLOGO="1",DOTNET_CLI_TELEMETRY_OPTOUT="1")
+                args=["--headless","--disable-crash-handler","--path",str(p)]
+                row["import"],a=run(folder,"import",editor,args+["--import"],env,150)
+                row["export"],b=run(folder,"export",editor,args+["--export-release","Upgrade",str(game)],env,360)
+                c=""
+                if game.is_file():
+                    game.chmod(0o755)
+                    flags=["--windowed","--resolution","800x500","--rendering-method","gl_compatibility","--disable-crash-handler"]
+                    if WIN: flags+=["--rendering-driver","opengl3_angle"]
+                    row["game"],c=run(folder,"game",game,flags+["--log-file",str(folder/"runtime.txt")],env,40)
+                    runtime=folder/"runtime.txt"
+                    if runtime.exists(): c+="\n"+runtime.read_text(encoding="utf8",errors="replace")
+                    for label in ["SAVE","SCENE","INPUT"]:
+                        found=re.search("UPGRADE_"+label+"=(.*)",c)
+                        if found:
+                            value=found[1].strip()
+                            if label=="INPUT":
+                                (folder/"input.txt").write_text(value,encoding="utf8")
+                                value=hashlib.sha256(re.sub(r"#\d+","#",value).encode()).hexdigest()[:10]
+                            row[label]=value
+                    if name=="managed": row["languages"]=["MANAGED_OK" in c,"LUAU_OK" in c]
+                    if (folder/"game.png").exists():
+                        with Image.open(folder/"game.png") as im: row["pixels"]=len(set(im.convert("RGB").resize((60,40)).getdata()))
+                row["errors"]=sorted(set(line[:200] for line in (a+b+c).splitlines() if re.search(r"(SCRIPT ERROR|ERROR:|FATAL|Parse Error|error CS|error MSB)",line)))[:12]
+                row["warnings"]=sum(1 for line in (a+b+c).splitlines() if "WARNING:" in line)
+                now=snapshot(p)
+                row["changed"]=sorted(k for k in initial.keys()|now.keys() if initial.get(k)!=now.get(k))
+                row["settings"]=now.get(project.name)==initial[project.name]
+                row["presets"]=now.get(presets.name)==initial[presets.name]
+                shutil.rmtree(dest)
+            except Exception:
+                row["problem"]=traceback.format_exc()[-500:]
+            print(name,v,str(row)[:330])
+            (root/"checks.json").write_text(json.dumps(history,indent=2))
+    except Exception:
+        (root/"failed.txt").write_text(traceback.format_exc())
+        print(name,traceback.format_exc()[-400:])
+
+if "default_project" in sources:
+    shutil.copytree(BASE/"games/default_project",BASE/"original")
+    sources["legacy"]=""
+sources["managed"]=""
+with ThreadPoolExecutor(max_workers=2) as pool:
+    list(pool.map(inspect,sorted(sources,key=lambda x:x not in ("default_project","managed","legacy","template_2d_platformer"))))
+
