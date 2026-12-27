@@ -21,16 +21,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install pillow
+      - run: python -m pip install soundfile numpy
       - env:
           GH_TOKEN: ${{ github.token }}
           CHECK: ${{ matrix.target }}
         shell: bash
         run: |
           if [[ "$CHECK" == linux ]]; then
-            xvfb-run -a -s "-screen 0 1600x1000x24" python -u migration/templates.py
+            xvfb-run -a -s "-screen 0 1600x1000x24" python -u migration/minimal.py
           else
-            python -u migration/templates.py
+            python -u migration/minimal.py
           fi
       - uses: actions/upload-artifact@v4
         if: always()
