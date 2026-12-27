@@ -185,6 +185,8 @@ func _finish(runner):
                 if mode=="free":script+="    runner.queue_free()\n"
                 if mode in ["delayed","free"]:script+="    await create_timer(0.35).timeout\n"
                 script+="    quit(fails)\n"
+            if mode != "stock":
+                script=script.replace("\n        ","\n\t\t").replace("\n    ","\n\t")
             f.write_text(script)
             print("TRIAL",i,mode,flush=True)
             result=run("luau",editor)
