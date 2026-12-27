@@ -6,7 +6,8 @@ editor
 gh release download v0.9.155 -R blazium-games/blazium -p Blazium_v0.9.155_export_templates.tpz
 unset GH_TOKEN
 mkdir -p tpl
-unzip -jo Blazium_v0.9.155_export_templates.tpz '*/android_debug.apk' '*/android_release.apk' '*/android_source.zip' -d tpl
+unzip -Z1 Blazium_v0.9.155_export_templates.tpz | grep -E 'android|version.txt' || true
+unzip -jo Blazium_v0.9.155_export_templates.tpz '*android_debug.apk' '*android_release.apk' '*android_source.zip' -d tpl
 unzip -Z1 tpl/android_debug.apk | grep 'lib/x86_64/'
 P="$ROOT/t/tv/game"
 sed -i -e 's/armeabi-v7a=true/armeabi-v7a=false/' -e 's/arm64-v8a=true/arm64-v8a=false/' -e 's/x86_64=false/x86_64=true/' -e 's/use_gradle_build=true/use_gradle_build=false/' -e 's/export_format=1/export_format=0/' "$P/export_presets.cfg"
