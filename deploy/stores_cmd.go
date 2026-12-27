@@ -166,6 +166,11 @@ func storeCommands(opts Options, configPath *string) []*cobra.Command {
 		group("fourthwall", "Fourthwall uploads", fourthwallCommand(opts, configPath)),
 		group("indiegala", "IndieGala uploads", indieGalaCommand(opts, configPath)),
 		group("game-jolt", "Game Jolt uploads", gameJoltCommand(opts, configPath)),
+		group("viverse", "VIVERSE uploads", viverseCommand(opts, configPath)),
+		group("reddit", "Reddit game uploads (Devvit)", redditCommand(opts, configPath)),
+		group("facebook-instant", "Facebook Instant Games uploads", facebookCommand(opts, configPath)),
+		group("telegram", "The address that a Telegram bot opens", telegramCommand(opts, configPath)),
+		group("line", "The address that a LINE app opens", lineCommand(opts, configPath)),
 	}
 }
 

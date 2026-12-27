@@ -113,6 +113,26 @@ game_jolt:
   package: "67890"
   token: ${BLAZIUM_GAMEJOLT_TOKEN}
 
+viverse:
+  app_id: your-app-id
+  email: ${BLAZIUM_VIVERSE_EMAIL}
+  password: ${BLAZIUM_VIVERSE_PASSWORD}
+
+reddit:
+  token: ${BLAZIUM_REDDIT_TOKEN}
+
+facebook_instant:
+  app_id: "1234567890"
+  token: ${BLAZIUM_FACEBOOK_TOKEN}
+
+telegram:
+  bot_token: ${BLAZIUM_TELEGRAM_BOT_TOKEN}
+
+line:
+  liff_id: 1234567890-AbcdEfgh
+  channel_id: "1234567890"
+  channel_secret: ${BLAZIUM_LINE_CHANNEL_SECRET}
+
 games:
   access_token: ${BLAZIUM_ACCESS_TOKEN}
   secret_key: ${BLAZIUM_SECRET_KEY}

@@ -157,6 +157,26 @@ type StoresConfig struct {
 		Package string `yaml:"package"`
 		Token   string `yaml:"token"`
 	} `yaml:"game_jolt"`
+	Viverse struct {
+		AppID    string `yaml:"app_id"`
+		Email    string `yaml:"email"`
+		Password string `yaml:"password"`
+	} `yaml:"viverse"`
+	Reddit struct {
+		Token string `yaml:"token"`
+	} `yaml:"reddit"`
+	Facebook struct {
+		AppID string `yaml:"app_id"`
+		Token string `yaml:"token"`
+	} `yaml:"facebook_instant"`
+	Telegram struct {
+		Token string `yaml:"bot_token"`
+	} `yaml:"telegram"`
+	Line struct {
+		LiffID        string `yaml:"liff_id"`
+		ChannelID     string `yaml:"channel_id"`
+		ChannelSecret string `yaml:"channel_secret"`
+	} `yaml:"line"`
 }
 
 type GamesConfig struct {
@@ -325,6 +345,16 @@ func applyEnvDefaults(cfg *Config, names *[]string) {
 	set(&cfg.Stores.GameJolt.Game, "BLAZIUM_GAMEJOLT_GAME")
 	set(&cfg.Stores.GameJolt.Package, "BLAZIUM_GAMEJOLT_PACKAGE")
 	set(&cfg.Stores.GameJolt.Token, "BLAZIUM_GAMEJOLT_TOKEN")
+	set(&cfg.Stores.Viverse.AppID, "BLAZIUM_VIVERSE_APP_ID")
+	set(&cfg.Stores.Viverse.Email, "BLAZIUM_VIVERSE_EMAIL")
+	set(&cfg.Stores.Viverse.Password, "BLAZIUM_VIVERSE_PASSWORD")
+	set(&cfg.Stores.Reddit.Token, "BLAZIUM_REDDIT_TOKEN")
+	set(&cfg.Stores.Facebook.AppID, "BLAZIUM_FACEBOOK_APP_ID")
+	set(&cfg.Stores.Facebook.Token, "BLAZIUM_FACEBOOK_TOKEN")
+	set(&cfg.Stores.Telegram.Token, "BLAZIUM_TELEGRAM_BOT_TOKEN")
+	set(&cfg.Stores.Line.LiffID, "BLAZIUM_LINE_LIFF_ID")
+	set(&cfg.Stores.Line.ChannelID, "BLAZIUM_LINE_CHANNEL_ID")
+	set(&cfg.Stores.Line.ChannelSecret, "BLAZIUM_LINE_CHANNEL_SECRET")
 }
 
 // FirstNonEmpty returns the first non-empty string.
@@ -490,6 +520,26 @@ func (c *Config) Redacted() map[string]any {
 			"package": c.Stores.GameJolt.Package,
 			"token":   redactIfSet(c.Stores.GameJolt.Token),
 		},
+		"viverse": map[string]any{
+			"app_id":   c.Stores.Viverse.AppID,
+			"email":    redactIfSet(c.Stores.Viverse.Email),
+			"password": redactIfSet(c.Stores.Viverse.Password),
+		},
+		"reddit": map[string]any{
+			"token": redactIfSet(c.Stores.Reddit.Token),
+		},
+		"facebook_instant": map[string]any{
+			"app_id": c.Stores.Facebook.AppID,
+			"token":  redactIfSet(c.Stores.Facebook.Token),
+		},
+		"telegram": map[string]any{
+			"bot_token": redactIfSet(c.Stores.Telegram.Token),
+		},
+		"line": map[string]any{
+			"liff_id":        c.Stores.Line.LiffID,
+			"channel_id":     c.Stores.Line.ChannelID,
+			"channel_secret": redactIfSet(c.Stores.Line.ChannelSecret),
+		},
 	}
 }
 
@@ -583,6 +633,18 @@ var knownEnvNames = []string{
 	"BLAZIUM_GAMEJOLT_PACKAGE",
 	"BLAZIUM_GAMEJOLT_TOKEN",
 	"BLAZIUM_GJPUSH",
+	"BLAZIUM_VIVERSE_APP_ID",
+	"BLAZIUM_VIVERSE_EMAIL",
+	"BLAZIUM_VIVERSE_PASSWORD",
+	"BLAZIUM_VIVERSE_CLI",
+	"BLAZIUM_REDDIT_TOKEN",
+	"BLAZIUM_DEVVIT_CLI",
+	"BLAZIUM_FACEBOOK_APP_ID",
+	"BLAZIUM_FACEBOOK_TOKEN",
+	"BLAZIUM_TELEGRAM_BOT_TOKEN",
+	"BLAZIUM_LINE_LIFF_ID",
+	"BLAZIUM_LINE_CHANNEL_ID",
+	"BLAZIUM_LINE_CHANNEL_SECRET",
 	"BLAZIUM_APTOIDE_API_KEY",
 	"BUTLER_API_KEY",
 	"BUTLER_STEAM_REFRESH_TOKEN",

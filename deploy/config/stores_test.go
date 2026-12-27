@@ -54,6 +54,12 @@ func TestStoreSettings(t *testing.T) {
 	env("BLAZIUM_INDIEGALA_EMAIL", func(c *Config) *string { return &c.Stores.IndieGala.Email })
 	env("BLAZIUM_INDIEGALA_TOKEN", func(c *Config) *string { return &c.Stores.IndieGala.Token })
 	env("BLAZIUM_GAMEJOLT_TOKEN", func(c *Config) *string { return &c.Stores.GameJolt.Token })
+	env("BLAZIUM_VIVERSE_EMAIL", func(c *Config) *string { return &c.Stores.Viverse.Email })
+	env("BLAZIUM_VIVERSE_PASSWORD", func(c *Config) *string { return &c.Stores.Viverse.Password })
+	env("BLAZIUM_REDDIT_TOKEN", func(c *Config) *string { return &c.Stores.Reddit.Token })
+	env("BLAZIUM_FACEBOOK_TOKEN", func(c *Config) *string { return &c.Stores.Facebook.Token })
+	env("BLAZIUM_TELEGRAM_BOT_TOKEN", func(c *Config) *string { return &c.Stores.Telegram.Token })
+	env("BLAZIUM_LINE_CHANNEL_SECRET", func(c *Config) *string { return &c.Stores.Line.ChannelSecret })
 	for name, got := range secrets {
 		if *got != "secret-"+name {
 			t.Errorf("%s is not read", name)
