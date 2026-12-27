@@ -49,7 +49,7 @@ func storeCommands(opts Options, configPath *string) []*cobra.Command {
 		},
 	}
 	playCmd.Flags().StringVar(&play.Package, "package", "", "Android package name, such as com.example.game")
-	playCmd.Flags().StringVar(&play.Track, "track", "", "internal, alpha, beta, production or a track of your own (default internal)")
+	playCmd.Flags().StringVar(&play.Track, "track", "", "internal, alpha, beta, production or a track of your own. A device type goes in front, such as tv:qa for internal tests on Android TV (default internal)")
 	playCmd.Flags().StringVar(&play.Status, "status", "draft", "draft, completed (everyone on the track) or inProgress (staged)")
 	playCmd.Flags().Float64Var(&play.UserFraction, "user-fraction", 0, "Share of players for --status inProgress, such as 0.1")
 	playCmd.Flags().StringVar(&play.Name, "name", "", "Release name (default: the version name of the bundle)")

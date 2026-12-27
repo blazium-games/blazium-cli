@@ -415,11 +415,30 @@ blazium-cli deploy nexus-mods upload mod.zip --file-id 12345 --version 1.2.0 --d
 blazium-cli deploy stove upload ./build --game GM-20A5-67F4E943_IND --description "Version 1.2.0" --dry-run
 blazium-cli deploy aptoide upload game.apk --release-notes "en=New levels"
 blazium-cli deploy altstore source game.ipa --url https://example.com/game-1.2.0.ipa --developer "My Studio" --description "A small game" --icon https://example.com/icon.png
+blazium-cli deploy snap upload game.snap --release edge
+blazium-cli deploy xbox upload game.msixvc --product 9NBLGGH4R315 --branch Main --dry-run
+blazium-cli deploy gumroad upload ./build --product my-game
+blazium-cli deploy fourthwall upload game.zip --product PRODUCT_ID
+blazium-cli deploy indiegala upload ./build --os win
+blazium-cli deploy game-jolt upload game.zip --game 12345 --package 67890 --version 1.2.0
+blazium-cli deploy viverse upload ./build --app-id APP_ID
+blazium-cli deploy reddit upload ./devvit-project
+blazium-cli deploy facebook-instant upload bundle.zip --app-id 1234567890
+blazium-cli deploy telegram set-url https://example.com/game/ --text Play --chat-id 42
+blazium-cli deploy line set-url https://example.com/game/ --liff-id 1234567890-AbcdEfgh --production
+blazium-cli deploy wechat upload ./build --app-id wx0123456789 --version 1.2.0 --notes "New levels"
+blazium-cli deploy douyin upload ./build --app-id tt0123456789 --version 1.2.0 --notes "New levels"
+blazium-cli deploy tiktok upload ./build --client-key CLIENT_KEY --notes "New levels"
+blazium-cli deploy meituan upload ./build --app-id APP_ID --notes "New levels"
+blazium-cli deploy alipay upload ./build --app-id 2021000000000000 --version 1.2.0
+blazium-cli deploy bilibili upload ./build --user 123456 --notes "New levels"
+blazium-cli deploy zalo upload ./build --app-id 1234567890 --notes "New levels"
+blazium-cli deploy oppo upload game.apk
 ```
 
 | Store | What it uses | What you need first |
 |---|---|---|
-| Google Play | The [Play Developer API](https://developers.google.com/android-publisher). A release is a `draft` on the `internal` track unless you pass `--track` and `--status`. A review that is running is not cancelled unless you pass `--cancel-review` | The first bundle uploaded by hand in Play Console, and a service account with release rights. `BLAZIUM_GOOGLE_PLAY_SERVICE_ACCOUNT` holds its JSON key or the path of that file |
+| Google Play | The [Play Developer API](https://developers.google.com/android-publisher). A release is a `draft` on the `internal` track unless you pass `--track` and `--status`. Android TV and Google Play Games on PC can have [tracks of their own](https://developers.google.com/android-publisher/tracks), such as `tv:qa` and `google_play_games_pc:production`. A review that is running is not cancelled unless you pass `--cancel-review` | The first bundle uploaded by hand in Play Console, and a service account with release rights. `BLAZIUM_GOOGLE_PLAY_SERVICE_ACCOUNT` holds its JSON key or the path of that file |
 | Meta Horizon Store | Meta's [ovr-platform-util](https://developers.meta.com/vr/resources/publish-reference-platform-command-line-utility/), from `PATH` or `BLAZIUM_OVR_PLATFORM_UTIL`. The channel `store` needs `--production` | The app in Meta's dashboard, and `BLAZIUM_META_APP_SECRET` |
 | Poki | Poki's [official CLI](https://github.com/poki/poki-cli) in a fixed version through `npx`, or your own with `BLAZIUM_POKI_CLI`. It creates a version and does not make it live | Node.js 20.7 or newer, a game that Poki accepted, and one sign-in in a browser: `npx @poki/cli@0.3.0 auth login` |
 | SideQuest | The [version webhook](https://sidequestvr.com/github-releases). It does not upload a file, `--url` says where the APK is. SideQuest then replaces the APK address of the listing | A listing, and `BLAZIUM_SIDEQUEST_WEBHOOK` with the release webhook address from App Studio |
@@ -436,6 +455,25 @@ blazium-cli deploy altstore source game.ipa --url https://example.com/game-1.2.0
 | STOVE | STOVE's [CLI Uploader](https://studiodocs.onstove.com/en/build-management/uploader-cli), a beta tool for Windows and Linux, from `PATH` or `BLAZIUM_STOVE_UPLOADER`. You set up the build and send it to review in STOVE Studio | The product in STOVE Studio and its game id. An account that signs in with an email address and password: `BLAZIUM_STOVE_USER` and `BLAZIUM_STOVE_PASSWORD`. The key from store.support@smilegate.com in `BLAZIUM_STOVE_CALLER_DETAIL` |
 | Aptoide | The [Submission API](https://docs.connect.aptoide.com/apis/android-app-version-submission-api), APK and OBB only. The version waits for your approval in Aptoide Connect, or goes to review with `--submit` | An account of the type Developer with its subscription, and `BLAZIUM_APTOIDE_API_KEY`. Upload the first version by hand, unless the game is on Google Play |
 | AltStore, SideStore and Feather | Nothing online. The command writes the [source file](https://faq.altstore.io/developers/make-a-source) that players add to their app. It reads the version, the entitlements and the privacy texts from the `.ipa` | A place on the internet for the `.ipa`, the icon and the source file. AltStore PAL also needs Apple's notarization and package: give the address of its `manifest.json` as `--url`, and set `--marketplace-id` and `--size` |
+| Snap Store | [snapcraft](https://documentation.ubuntu.com/snapcraft/stable/), from `PATH` or `BLAZIUM_SNAPCRAFT`. Without `--release` no channel gets the snap | A registered snap name, and one `snapcraft login`. In CI, `BLAZIUM_SNAPCRAFT_CREDENTIALS` with the text or file from `snapcraft export-login`, limited to one snap |
+| Xbox, Xbox on PC | Microsoft's [Package Uploader](https://github.com/microsoft/PackageUploader), from `PATH` or `BLAZIUM_PACKAGE_UPLOADER`. The package goes to a branch or flight. You publish in Partner Center | A product in Partner Center, a package from the Microsoft Game Development Kit (released Blazium editors cannot export one), and an Entra application: `BLAZIUM_XBOX_TENANT_ID`, `BLAZIUM_XBOX_CLIENT_ID`, `BLAZIUM_XBOX_CLIENT_SECRET` |
+| Gumroad | The official [gumroad CLI](https://github.com/antiwork/gumroad-cli), from `PATH` or `BLAZIUM_GUMROAD_CLI`. A Web build is live only with `--promote`. With `--download` the file goes to the downloads, and **buyers get it at once** | The product, and one `gumroad auth login` or `BLAZIUM_GUMROAD_TOKEN` |
+| Fourthwall | The [Platform API](https://docs.fourthwall.com). Fourthwall calls this part beta. **Buyers of a public product get the file at once** | A digital product, and an API key: `BLAZIUM_FOURTHWALL_USERNAME` and `BLAZIUM_FOURTHWALL_PASSWORD`. Files up to 1 GB, up to 25 MB on the free plan |
+| IndieGala | IndieGala's [galaK](https://docs.indiegala.com/dev_showcase/galak.html), from `PATH` or `BLAZIUM_GALAK`. You enable the build on the page of the game. The guide does not say how galaK reports an error, so look at that page | The game in the Developer Showcase, `BLAZIUM_INDIEGALA_EMAIL`, and the upload token of the game in `BLAZIUM_INDIEGALA_TOKEN` |
+| Game Jolt | Game Jolt's [gjpush](https://github.com/gamejolt/cli), from `PATH` or `BLAZIUM_GJPUSH`. **Players may get the build at once**, if the package is visible | The game and the package, and `BLAZIUM_GAMEJOLT_TOKEN`. Game Jolt gives tokens only to testers |
+| VIVERSE | The official [VIVERSE CLI](https://www.npmjs.com/package/@viverse/cli), version 0.9.5-beta.10, or `BLAZIUM_VIVERSE_CLI`. You send the build to review in VIVERSE Studio | Node.js 22.15 or newer, the app, and a sign-in kept by the tool or `BLAZIUM_VIVERSE_EMAIL` and `BLAZIUM_VIVERSE_PASSWORD` |
+| Reddit | The official [devvit CLI](https://developers.reddit.com/docs), version 0.15.9, or `BLAZIUM_DEVVIT_CLI`. The version is private. `--publish` sends it to review, **together with the source code of the project** | Node.js 20 or newer, an existing Devvit app with the Web build in it, and one sign-in: `npx devvit@0.15.9 login`. In CI, the content of `~/.devvit/token` in `BLAZIUM_REDDIT_TOKEN` |
+| Facebook Instant Games | The [Graph API](https://developers.facebook.com/documentation/games/launch/upload-bundle). You test the bundle and push it to players in the App Dashboard | An app that Meta accepted, a ZIP file with `index.html` and `fbapp-config.json` at its top level, and `BLAZIUM_FACEBOOK_TOKEN`, best from a System User |
+| Telegram | The [Bot API](https://core.telegram.org/bots/api#setchatmenubutton). It uploads nothing: you host the game. `--chat-id` changes the button in one chat, `--production` for every player | A bot from BotFather, and `BLAZIUM_TELEGRAM_BOT_TOKEN` |
+| LINE | The [LIFF server API](https://developers.line.biz/en/reference/liff-server/). It uploads nothing: you host the game. The new address counts at once, so the command needs `--production` | A LIFF app, `BLAZIUM_LINE_CHANNEL_ID` and `BLAZIUM_LINE_CHANNEL_SECRET` |
+| WeChat | WeChat's [miniprogram-ci](https://www.npmjs.com/package/miniprogram-ci), version 2.1.31, or `BLAZIUM_WECHAT_CLI`. It makes a development version | A mini game export with `project.config.json`, `BLAZIUM_WECHAT_KEY` with the upload key or its path, and the address of your computer on the list beside that key |
+| Douyin | [tma](https://www.npmjs.com/package/tt-ide-cli), version 0.1.35, or `BLAZIUM_DOUYIN_CLI`. It makes a test version | Node.js 18.17 or newer, a project whose `project.config.json` names the same app, and `BLAZIUM_DOUYIN_TOKEN` |
+| TikTok | [ttmg](https://www.npmjs.com/package/@ttmg/cli), version 0.5.14, or `BLAZIUM_TIKTOK_CLI`. You send the version to review yourself | Node.js 22 or newer, a verified company, and a sign-in kept by the tool or `BLAZIUM_TIKTOK_EMAIL` and `BLAZIUM_TIKTOK_PASSWORD` |
+| Meituan | [mgc](https://www.npmjs.com/package/mgc-cli-external), version 0.1.20, or `BLAZIUM_MEITUAN_CLI`. It makes a development version, and writes a folder `.temp` into the export | A WeChat mini game export, and `BLAZIUM_MEITUAN_APP_SECRET` |
+| Alipay | [minidev](https://www.npmjs.com/package/minidev), version 2.2.5, or `BLAZIUM_ALIPAY_CLI`. It makes a development version | A mini game made for Alipay (Blazium has no export for it), and the key file of minidev, as text or path, in `BLAZIUM_ALIPAY_IDENTITY_KEY` |
+| Bilibili | [bili-sgame-cli](https://www.npmjs.com/package/bili-sgame-cli), version 2.1.27, or `BLAZIUM_BILIBILI_CLI`. It makes a development version | A mini game with `appId` and `version` in `game.json`, up to 4 MB for each package and 30 MB in all, and `BLAZIUM_BILIBILI_TOKEN` |
+| Zalo | [zmp](https://www.npmjs.com/package/zmp-cli), version 4.0.8, or `BLAZIUM_ZALO_CLI`. It makes a development version. **It takes files up to 3 MB and 10 MB in all, so the engine does not fit.** Upload a small app that loads the game from your server | `index.html` and `app-config.json` with the list of scripts, and `BLAZIUM_ZALO_TOKEN` |
+| OPPO | OPPO's [open API](https://open.oppomobile.com/documentation/page/info?id=10999). The APK goes to OPPO's server. `--submit` makes a version from it and sends it to review, with the texts in `--details`. `online_type` 1 in that file releases it right after the review | A company account with API access, the app made by hand, `BLAZIUM_OPPO_CLIENT_ID` and `BLAZIUM_OPPO_CLIENT_SECRET` |
 
 The Microsoft, Samsung, Huawei, Amazon and Aptoide commands leave a draft. `--submit` sends it to review.
 
@@ -447,6 +485,7 @@ Security:
 
 - steam-sync refresh tokens are full Steam account access; `deploy itch steam-logout` deletes local creds.
 - Meta's tool takes the app secret only as an argument, and GOG's tool takes its passwords that way. Other users of the same computer can see them while the upload runs. Use a computer or runner of your own.
+- The tools of VIVERSE, IndieGala, Douyin and Zalo take a password or token as an argument too. VIVERSE's, TikTok's and Bilibili's tools keep the sign-in in your home folder. Bilibili's tool does not check the certificate of the server while it sends the token, so use a token for that game only.
 - STOVE's tool works only with an account that has no mobile OTP. Invite a second account to your Studio group just for uploads, and give it rights to that product only.
 - Store keys come only from the environment, or from `blazium-deploy.yml` through `${NAME}`. No command takes one as an argument, and none is printed.
 - Create a publisher Web API key just for the CLI; it is only used to list/authorize apps.
