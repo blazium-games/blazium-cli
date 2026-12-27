@@ -7,9 +7,9 @@ s=open('game/main.gd').read(); i=s.index('\tawait get_tree().create_timer(2.0)')
 s=s[:i]+'\tprint("mail tess.miller@example.com ip 203.0.113.77 file /home/tessmiller/game/save.dat token=tess4242abcd4242abcd password=hunter2 end of line")\n'+s[i:]
 open('game/main.gd','w').write(s)
 P
-import game; "$X" --headless --path game --export-release linux "$PWD/ex/game" > ex.txt 2>&1; [ -f ex/game ] || { errs ex.txt; exit; }
+grep -q include_logs game/project.godot || sed -i 's/^crash_reporter\/enabled=true/crash_reporter\/enabled=true\ncrash_reporter\/include_logs=true/' game/project.godot; import game; "$X" --headless --path game --export-release linux "$PWD/ex/game" > ex.txt 2>&1; [ -f ex/game ] || { errs ex.txt; exit; }
 python3 server.py keep > keep/server.txt 2>&1 & S=$!; sleep 2
-for m in say-accepted crash none; do MODE=$m timeout 60 ./ex/game --headless > keep/$m.txt 2>&1; echo "$m exit $?"; done; kill $S; cat keep/server.txt; ls -la keep
+for m in say-accepted crash none; do MODE=$m timeout 60 ./ex/game --headless > keep/$m.txt 2>&1; echo "$m exit $?"; [ $m = crash ] && find ~/.local/share -name '*.dmp' -o -name '*.log' | grep -v node | xargs ls -la; done; kill $S; cat keep/server.txt; ls -la keep
 f=$(ls keep/up*.bin 2>/dev/null | head -1); [ -n "$f" ] || exit; grep -aq 'end of line' "$f" || { echo "the log is not in the report"; strings "$f" | grep -a -B2 -A12 'name="log"' | head -40; exit; }; grep -a 'end of line' "$f" | head -2; bad=
 # the dump itself may hold everything, so only the text parts count
 python3 - "$f" > parts.txt <<'P'

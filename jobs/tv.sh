@@ -5,7 +5,7 @@ gh release download -R blazium-games/blazium-cli -p blazium-cli-linux-x86_64 -D 
 if [ -f out/tv.aab ]; then java -jar /tmp/bt.jar dump manifest --bundle out/tv.aab > out/tv.xml; grep -E 'uses-feature|banner' out/tv.xml | cut -c1-250; bad=
   for f in android.software.leanback android.hardware.touchscreen; do n=$(grep -c "uses-feature.*\"$f\"" out/tv.xml); [ $n = 1 ] || bad="$bad $f stands $n times."; done; grep -q 'android:banner=' out/tv.xml || bad="$bad No banner."
   [ -z "$bad" ]; pf $? 1051 "AAB has both TV lines once and the banner" "AAB:$bad"
-  /tmp/blazium-cli-linux-x86_64 deploy check --for android-tv out/tv.aab > out/check.txt 2>&1; c=$?; cat out/check.txt; pf $c 1051 "blazium-cli deploy check --for android-tv reports nothing" "blazium-cli deploy check: $(grep -iE 'error|tv|banner|touch|miss' out/check.txt | head -2 | tr '\n' ' ')"
+  /tmp/blazium-cli-linux-x86_64 deploy check --for android-tv out/tv.aab > out/check.txt 2>&1; c=$?; cat out/check.txt; pf $c 1051 "blazium-cli deploy check --for android-tv reports nothing" "blazium-cli deploy check: $(sed -n '/"problems"/,/\]/p' out/check.txt | grep '"' | sed 1d | tr -s ' \n' ' ')"
 else tail -15 out/tv.txt; fi
 # the start on an Android TV emulator: 32 bit x86 is what its system pictures have
 sed -e 's/name="Tv"/name="TvApk"/; s/export_format=1/export_format=0/; s/armeabi-v7a=true/armeabi-v7a=false/; s/arm64-v8a=true/arm64-v8a=false/; s/x86=false/x86=true/' -e 's/use_gradle_build=true/use_gradle_build=true/' game/export_presets.cfg > p && mv p game/export_presets.cfg

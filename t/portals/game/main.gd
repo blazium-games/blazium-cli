@@ -16,7 +16,8 @@ func _ready() -> void:
 		host.connect("paused", func(): say(id + " paused"))
 		host.connect("resumed", func(): say(id + " resumed"))
 		host.connect("result", func(json: String): say(id + " result " + json))
-	YouTube.audio_enabled.connect(func(on: bool): say("audio " + str(on)))
+	if YouTube.has_signal("audio_enabled"):
+		YouTube.connect("audio_enabled", func(on: bool): say("audio " + str(on)))
 	say("start youtube=%s telegram=%s meta=%s discord=%s" % [YouTube.is_on_host(), Telegram.is_on_host(), Meta.is_on_host(), discord.is_on_host() if discord else "class missing"])
 	if Meta.is_on_host():
 		say("at start: id %s locale %s" % [Meta.get_player_id(), Meta.get_locale()])

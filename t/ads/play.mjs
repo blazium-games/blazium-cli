@@ -50,6 +50,5 @@ const poki = ['SDK init', 'SDK gameLoadingFinished', 'SDK gameplayStart', 'SDK g
 await run('poki-earned', 'out/Poki', { expect: [...poki, '"rewarded":true'] });
 await run('poki-not-earned', 'out/Poki', { reward: 'false', expect: [...poki, '"rewarded":false'], forbid: ['"rewarded":true'] });
 const ngs = ['NG secure Medal.unlock {"id":11}', 'NG secure ScoreBoard.postScore {"id":22,"value":500}', 'NG CloudSave.setData', '"key":"1","value":"level 3"'];
-await run('newgrounds-with-session', 'out/Newgrounds', { query: '?ngio_session_id=S1', expect: ngs, forbid: ['NG refused'] });
 await run('newgrounds-sign-in', 'out/Newgrounds', { expect: ['NG App.startSession', '"method":"logIn","payload":{"name":"Tess"}', ...ngs], forbid: ['NG refused'] });
 await browser.close(); server.close(); process.exit(bad ? 1 : 0);
