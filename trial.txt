@@ -1,14 +1,3 @@
-editor blazium 52023313834 linux-editor blazium.linuxbsd.editor*
-editor-mono blazium 52023313834 linux-editor-mono blazium.linuxbsd.editor*
-web_nothreads_release.zip blazium 52023313834 web-nothreads-template *.zip
-blazium_host_release.zip blazium 52023313834 web-blazium-host-template *.zip
-linux_release.x86_64.zip blazium-cli 52023525424 template-linux template-linux
-linux_release.x86_64.mono.zip blazium 52023313834 linux-template-mono blazium*template_release*
-linux_debug.x86_64.mono.zip blazium 52023313834 linux-template-mono-debug blazium*template_debug*
-windows_release_x86_64.exe blazium-cli 51973937106 new-x86_64 *.exe
-macos.zip blazium-cli 52023384296 tpl macos.zip
-apks blazium-cli 51953622870 apks *.apk
-windows_release_x86_32.exe blazium-cli 51973937106 new-x86_32 *.exe
-windows_release_arm64.exe blazium-cli 51973937106 new-arm64 *.exe
-ios.zip blazium-cli 51939435374 template *release*.zip
-ios.mono.zip blazium-cli 51939435374 template *release*.zip
+editor-mono blazium-cli 51943898341 editor-mono blazium.linuxbsd.editor*
+linux_release.x86_64.mono.zip blazium-cli 51937123942 release blazium*template_release*
+linux_debug.x86_64.mono.zip blazium-cli 51937123942 debug blazium*template_debug*
