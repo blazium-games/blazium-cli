@@ -35,10 +35,15 @@ def release(v,mono):
         with zipfile.ZipFile(archive) as z:
             if n==0: z.extractall(dest)
             else:
+                if os.getenv("CHECK") in ("mobile","web"):
+                    print([i for i in z.namelist() if any(w in i for w in ("ios.","web","android"))][:40])
+                    for item in z.namelist():
+                        if Path(item).name.startswith(("web","android","ios.")) and not item.endswith("/"):
+                            with z.open(item) as src,(dest/Path(item).name).open("wb") as out: shutil.copyfileobj(src,out)
                 item=next(f for f in z.namelist() if Path(f).name==target)
                 with z.open(item) as src,(dest/target).open("wb") as out: shutil.copyfileobj(src,out)
         archive.unlink()
-    editor=max((f for f in dest.rglob("*") if f.is_file() and f.name!=target),key=lambda f:f.stat().st_size)
+    editor=max((f for f in dest.rglob("*") if f.is_file() and f.name!=target and not f.name.endswith((".zip",".apk"))),key=lambda f:f.stat().st_size)
     editor.chmod(0o755)
     (editor.parent/"_sc_").touch()
     print(editor,cmd(editor,"--version"))
