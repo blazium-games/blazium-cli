@@ -62,9 +62,13 @@ device)
     adb shell dumpsys window | grep -Ei 'mCurrentFocus|mFocusedApp|backcallback|backinvoked|systemgestureexclusion' | head -25 || true
     sleep 15
     xdotool search --onlyvisible --name '.*' getwindowname %@ | head -15 || true
+    xdotool getactivewindow getwindowname || true
+    xdotool key Return
+    sleep 1
     import -window root shots/desktop.png
     convert shots/desktop.png -resize 500x -quality 75 jpg:- | base64 -w 3000 | sed 's/^/HOST /'
     /usr/bin/python3 gesture.py
+    for f in shots/after*.png; do if [ -f "$f" ]; then convert "$f" -crop 640x1080+0+0 -resize 300x jpg:- | base64 -w 3000 | sed 's/^/AFTER /'; fi; done
     adb logcat -d > shots/gesture.log
     grep UPGRADE_BACK shots/gesture.log
     ;;
