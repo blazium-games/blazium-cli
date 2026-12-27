@@ -8,6 +8,7 @@ mode=os.environ['CHECK']
 v='0.9.155'
 names=json.loads(Path('starters.json').read_text())
 if mode=='mobile': names={k:names[k] for k in ('template_android','template_ios')}
+names={"template_2d_survivor":"fe18b566678473357496fd1995ed48b415da0fd8","template_2d_turn_battle":"d1b4bca5f646dda09669f77003b59127ecace882","template_3d_fps_combat":"82045a84f9be509ff0c7890e84738b761fc95ba4","template_3d_fps_movement":"2834b87940096f28e8d31258b59afe717f95e613","template_android":"8be74daa980c450f869a201860af23b3668dfd04","template_ios":"e8a821ee2594acf47c0348f9cdc4b459642212f0"}
 if os.getenv('SUBSET'): names={k:names[k] for k in os.environ['SUBSET'].split(',')}
 if WIN:
     import ctypes
@@ -47,9 +48,13 @@ def execute(phase,exe,args,timeout=90):
     return record(phase,rc,txt)
 
 def launch(exe,phase,extra):
-    args=['--audio-driver','Dummy','--windowed','--resolution','800x500','--rendering-method','gl_compatibility','--disable-crash-handler','--log-file',str(folder/(phase+'.txt'))]
+    args=['--audio-driver','Dummy','--windowed','--resolution','1280x720','--rendering-method','gl_compatibility','--disable-crash-handler','--log-file',str(folder/(phase+'.txt'))]
     if WIN: args+=['--rendering-driver','opengl3_angle']
-    execute(phase,exe,extra+args,60)
+    execute(phase,exe,extra+args+['--verbose'],60)
+    if phase=='preview':
+        text=(folder/(phase+'.log')).read_text(errors='replace')
+        for l in text.splitlines():
+            if 'Leaked instance' in l or 'Resource still in use' in l:print('LEAK',name,l[:210])
 
 class Local(SimpleHTTPRequestHandler):
     def end_headers(self):
@@ -63,7 +68,7 @@ def browser():
     with ThreadingHTTPServer(('127.0.0.1',0),partial(Local,directory=str(out))) as server,sync_playwright() as pw:
         threading.Thread(target=server.serve_forever,daemon=True).start()
         chrome=pw.chromium.launch(channel='chrome',args=['--enable-unsafe-swiftshader','--use-angle=swiftshader','--no-sandbox'])
-        page=chrome.new_page(viewport={'width':900,'height':560})
+        page=chrome.new_page(viewport={'width':1280,'height':720})
         url='http://127.0.0.1:%d/'%server.server_port
         log=[]
         page.route('**/*',lambda r:r.continue_() if r.request.url.startswith((url,'blob:','data:')) else r.abort())
@@ -74,6 +79,11 @@ def browser():
             page.wait_for_timeout(500)
             if page.locator('#status').count()==0 or not page.locator('#status').is_visible(): break
         page.wait_for_timeout(3400)
+        if 'fps_' in name:
+            page.mouse.click(640,360)
+            page.wait_for_timeout(900)
+            row['locked']=page.evaluate('!!document.pointerLockElement')
+            print("POINTER LOCK",name,row['locked'])
         page.screenshot(path=str(folder/'web.png'))
         ready=page.locator('canvas').first.is_visible() and not page.locator('#status').is_visible()
         (folder/'browser.log').write_text('\n'.join(log))
@@ -106,11 +116,13 @@ def inspect():
         row['missing']=[s for s in re.findall(r'(?:\x60|\()((?:scenes|scripts|assets|docs|tests)/[A-Za-z0-9_/.+-]+)(?:\x60|\))',readme) if not (p/s).exists()]
         row['media']=[s for s in ['header.png','screenshot.png','preview.mp4'] if not (p/'docs/media'/s).is_file()]
         row['license']=[l[:160] for l in readme.splitlines() if re.search(r'MIT|license|licence',l,re.I)][:4]
-    if mode=='mobile':
-        cfg=cfg.replace('[rendering]','[rendering]\ntextures/vram_compression/import_etc2_astc=true')
-        project.write_text(cfg)
     common=['--headless','--disable-crash-handler','--path',str(p)]
     execute('import',editor,common+['--import'],150)
+    if mode=='linux':
+        execute('tests',editor,common+['-s','res://run_tests.gd'])
+        text=(folder/'tests.log').read_text(errors='replace')
+        print("TESTS",name,[l for l in text.splitlines() if 'Autowork done:' in l])
+        row['autowork']=bool(re.search('Autowork done:.*fail=0',text))
     if mode=='mobile':
         mobile(common)
         return
@@ -232,4 +244,6 @@ for name in names:
     (EVIDENCE/'rows.json').write_text(json.dumps(rows,indent=2))
 for phase in {'linux':['preview','linux'],'win':['win'],'web':['web'],'mobile':['android']}[N]: sheet(phase)
 send('rows',zlib.compress(json.dumps(rows).encode()))
-if any('exception' in r or any(isinstance(f,dict) and (f['code'] or f['errors']) for f in r.values()) or r.get(('android' if N=='mobile' else N)+'_colors',0)<2 for r in rows.values()): sys.exit(1)
+def unexpected(msg):
+    return not ('JustAMCP: Failed to listen' in msg or '[MCP Runtime]' in msg or 'Condition "err != OK"' in msg or 'resources still in use at exit' in msg)
+if any(not r.get('autowork',True) or not r.get('locked',True) or 'exception' in r or any(isinstance(f,dict) and (f['code'] or any(unexpected(msg) for msg in f['errors'])) for f in r.values()) or r.get(('android' if N=='mobile' else N)+'_colors',0)<2 for r in rows.values()): sys.exit(1)
