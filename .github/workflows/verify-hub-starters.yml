@@ -1,0 +1,67 @@
+name: Verify Hub starter project creation
+on:
+  push:
+    branches: [verify-hub-starters-051]
+permissions:
+  contents: read
+jobs:
+  create:
+    if: github.repository == 'blazium-games/blazium-cli' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check out Hub 0.1.51
+        uses: actions/checkout@v4
+        with:
+          repository: blazium-games/blazium-hub
+          ref: f73943a7e2e10780ec1c92d734749bf82aeb4635
+          path: hub
+          persist-credentials: false
+      - name: Fetch pinned public tools and current catalog
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          mkdir -p evidence projects
+          gh release download v0.9.155 -R blazium-games/blazium -p BlaziumEditor_v0.9.155_linux.x86_64.zip
+          gh release download v0.1.58 -R blazium-games/blazium-cli -p blazium-cli-linux-x86_64
+          echo '7615993a1f51f86bd372ed072d7490a186ed52525d973f1d5c07e0fccb514ae5  BlaziumEditor_v0.9.155_linux.x86_64.zip' | sha256sum -c -
+          echo '4ecaa8f68af4e7ce067639a7d4e77d3a76f3420e6a4457c093032cf8b14856a0  blazium-cli-linux-x86_64' | sha256sum -c -
+          unzip -q BlaziumEditor_v0.9.155_linux.x86_64.zip -d engine
+          mv blazium-cli-linux-x86_64 blazium-cli
+          chmod +x blazium-cli
+          curl -fsSL --retry 3 https://cdn.blazium.app/starters/starters.json -o catalog.json
+          python3 - <<'PY'
+          import json
+          current={v['name']:v['commit'] for v in json.load(open('catalog.json'))['starters']}
+          for name,sha in json.load(open('tested.json')).items():
+              assert current[name]==sha,(name,current[name],sha)
+          PY
+      - name: Create three projects with the Templates page and open them in the editor
+        run: |
+          set -eu -o pipefail
+          export HOME="$RUNNER_TEMP/trial" CHECK_PROJECTS="$PWD/projects" CHECK_CLI="$PWD/blazium-cli" CHECK_EVIDENCE="$PWD/evidence" CHECK_CATALOG="$PWD/catalog.json"
+          mkdir -p "$HOME"
+          editor="$(find "$PWD/engine" -type f -name 'BlaziumEditor*' -size +30M | head -1)"
+          chmod +x "$editor"
+          cp check_hub.gd check_hub.tscn hub/
+          timeout 160 "$editor" --headless --path hub --import >evidence/import.log 2>&1
+          timeout 320 xvfb-run -a -s '-screen 0 1440x980x24' "$editor" --path hub --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x860 res://check_hub.tscn 2>&1 | tee evidence/hub.log
+          test "$(grep -c HUB_CREATED evidence/hub.log)" = 3
+          for name in template_3d_empty template_2d_empty template_android; do
+            project="$CHECK_PROJECTS/Trial_$name"
+            grep -F "config/name=\"Trial_$name\"" "$project/project.blazium"
+            timeout 160 "$editor" --headless --path "$project" --import >"evidence/$name-import.log" 2>&1
+            timeout 90 "$editor" --headless --path "$project" --quit-after 12 >"evidence/$name-run.log" 2>&1
+            if grep -E 'SCRIPT ERROR|Parse Error|Failed to load|Launch events skipped|Cannot open' "evidence/$name-run.log" "evidence/$name-import.log"; then exit 1; fi
+            echo "OPENED $name"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          path: evidence/
+          name: hub-results
+          retention-days: 7
