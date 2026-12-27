@@ -1,0 +1,35 @@
+name: Local disconnect observations
+on:
+  push:
+    branches: [check-offline-1225]
+    paths: ['offline/**', '.github/workflows/offline.yml']
+permissions:
+  contents: read
+jobs:
+  playback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [native, web]
+        count: [2, 4]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install websockets==15.0.1 playwright aiohttp
+          python offline/prepare.py
+      - name: Run with only the loopback interface
+        run: |
+          sudo unshare --net bash -c 'ip link set lo up && exec sudo -Hu runner env PATH="$1" "$2" -u offline/run.py "$3" "$4"' bash "$PATH" "$(which python)" ${{ matrix.mode }} ${{ matrix.count }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: observations-${{ matrix.mode }}-${{ matrix.count }}
+          path: evidence/
+          retention-days: 14
