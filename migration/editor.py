@@ -20,3 +20,9 @@ with zipfile.ZipFile(asset) as z:
             p.write_bytes(z.read(n))
 assert list(old.glob("BlaziumSharp.*.nupkg"))
 (BASE/"bins.json").write_text(json.dumps({"0.9.149-mono":[str(editor),str(template)]}))
+
+pkg=next(old.glob("BlaziumSharp.*.nupkg"))
+with zipfile.ZipFile(pkg) as z:
+    api=next(s for s in z.namelist() if s.startswith("lib/") and s.endswith("/GodotSharp.dll"))
+    (old/"GodotSharp.dll").write_bytes(z.read(api))
+print("dev packages",list((editor.parent/"GodotSharp/Tools/nupkgs").glob("*.nupkg")))

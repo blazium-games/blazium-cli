@@ -1,4 +1,4 @@
-name: Check real Mono export guard
+name: Check dev Mono export guard
 on:
   push:
     branches: [check-callbacks-1192]
@@ -23,8 +23,8 @@ jobs:
       - run: |
           sudo apt-get update -qq
           sudo apt-get install -y xvfb libgl1-mesa-dri libglx-mesa0
-          gh run download 52095927193 -R blazium-games/blazium -n linux-editor-mono -D editor
-          gh run download 52095927193 -R blazium-games/blazium -n linux-template-mono -D template
+          gh run download 52095966268 -R blazium-games/blazium -n linux-editor-mono -D editor
+          gh run download 52095966268 -R blazium-games/blazium -n linux-template-mono -D template
           python migration/editor.py
         env:
           GH_TOKEN: ${{ github.token }}
