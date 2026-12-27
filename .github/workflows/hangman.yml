@@ -12,11 +12,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v5
-        with:
-          go-version: stable
-          cache: false
-      - run: python -m pip install pillow
+      - run: python -m pip install pillow websockets==15.0.1
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -24,22 +20,24 @@ jobs:
           from prepare import *
           BASE.mkdir()
           EVIDENCE.mkdir()
-          checkout("blazium-lobby","99d5002a682e1742e044906787cb067b4bea1878",BASE/"server")
-          sha=checkout("example-game-hangman","b2b407b3f15c73ddb766e43431535eafc495eb35",BASE/"games/hangman")
+          sha=checkout("example-game-hangman","a54dada0c9afb4194cf57be890ed1e8810c62e49",BASE/"games/hangman")
           (EVIDENCE/"sources.json").write_text(json.dumps({"resolved":{"hangman":sha}}))
           (BASE/"bins.json").write_text(json.dumps({"0.9.155":release("0.9.155",False)}))
           PY
       - run: |
           set -eo pipefail
           base="$RUNNER_TEMP/migration"
-          (cd "$base/server" && go build -tags=lobby -o "$base/lobby" .)
-          (cd "$base" && exec ./lobby) > "$base/log" 2>&1 &
+          python -B "$base/games/hangman/tests/lobby_fixture.py" > "$base/log" 2>&1 &
           pid=$!
-          trap 'kill "$pid" || true' EXIT
-          curl --retry 12 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8080/health
+          trap 'kill "$pid" || true; cat "$base/log"' EXIT
+          for i in {1..50}; do
+            if grep -q HANGMAN_FIXTURE_READY "$base/log"; then break; fi
+            sleep .1
+          done
+          grep HANGMAN_FIXTURE_READY "$base/log"
           editor=$(jq -r '.["0.9.155"][0]' "$base/bins.json")
           "$editor" --headless --path "$base/games/hangman" --import
-          timeout 65 "$editor" --headless --path "$base/games/hangman" --script res://tests/lobby_smoke.gd | tee "$base/test"
+          timeout 65 "$editor" --headless --path "$base/games/hangman" --script res://tests/lobby_smoke.gd 2>&1 | tee "$base/test"
           grep HANGMAN_LOBBY_OK "$base/test"
           sed -i '/^if "default_project" in sources:/,$d' migration/check.py
           echo 'versions=["0.9.155"]; inspect("hangman")' >> migration/check.py
