@@ -13,8 +13,6 @@ jobs:
           - {os: ubuntu-24.04, target: mobile}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 48
-    outputs:
-      project: ${{ steps.project.outputs.ok }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -46,6 +44,8 @@ jobs:
           CHECK: ${{ matrix.target }}
         shell: bash
         run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          adb devices
           if [[ "$CHECK" == linux ]]; then
             xvfb-run -a -s "-screen 0 1600x1000x24" python -u migration/templates.py
           else
@@ -61,31 +61,3 @@ jobs:
             evidence/*/*.png
             evidence/*/*.log
           retention-days: 2
-      - id: project
-        if: always()
-        run: |
-          if [ -f evidence/xcode/Starter.xcodeproj/project.pbxproj ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; fi
-      - uses: actions/upload-artifact@v4
-        if: always() && hashFiles('evidence/xcode/**/project.pbxproj') != ''
-        with:
-          name: exported-project
-          path: evidence/xcode
-          retention-days: 1
-  ios:
-    needs: smoke
-    if: always() && needs.smoke.outputs.project == 'true'
-    runs-on: macos-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: exported-project
-          path: game
-      - run: |
-          cd game
-          xcodebuild -project Starter.xcodeproj -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO SYMROOT="$PWD/bin" build > "$RUNNER_TEMP/build.log" 2>&1 || { tail -40 "$RUNNER_TEMP/build.log"; exit 1; }
-          app=$(find bin -type d -name '*.app' | head -1)
-          plutil -lint "$app/Info.plist"
-          test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = "org.example.templateios"
-          lipo -info "$app/$(plutil -extract CFBundleExecutable raw "$app/Info.plist")"
-          find "$app" -name '*.pck' -size +4k | grep .

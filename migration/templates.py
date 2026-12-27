@@ -7,7 +7,7 @@ from functools import partial
 mode=os.environ['CHECK']
 v='0.9.155'
 names=json.loads(Path('starters.json').read_text())
-names={"template_android":"8be74daa980c450f869a201860af23b3668dfd04","template_ios":"d320f1c8bb225b98c64aec369d40ef756f66d472"}
+names={"template_android":"f4c7fa63719a0c2e0c5e2b3f50681a95c0148f5c","template_ios":"d320f1c8bb225b98c64aec369d40ef756f66d472"}
 if os.getenv('SUBSET'): names={k:names[k] for k in os.environ['SUBSET'].split(',')}
 if WIN:
     import ctypes
@@ -185,6 +185,7 @@ permissions/internet=false''')
     row['signature']=cmd(bt/'apksigner','verify','--verbose',apk).splitlines()[:4]
     manifest=sp.run([bt/'aapt2','dump','badging',apk],text=True,capture_output=True)
     row['aapt2']=manifest.stdout.splitlines()[:1] or manifest.stderr.splitlines()[:2]
+    print("ADB",cmd('adb','devices'))
     cmd('adb','logcat','-c')
     result=sp.run(['adb','install','--no-incremental',apk],text=True,capture_output=True,timeout=120)
     print('INSTALL',name,result.stdout,result.stderr)
@@ -193,7 +194,11 @@ permissions/internet=false''')
     assert 'package:' in row['package']
     cmd('adb','shell','monkey','-p',pkg,'-c','android.intent.category.LAUNCHER','1')
     time.sleep(8)
-    pid=cmd('adb','shell','pidof',pkg).split()[0]
+    result=sp.run(['adb','shell','pidof',pkg],text=True,capture_output=True)
+    if not result.stdout.strip():
+        print(cmd('adb','logcat','-b','crash','-d')[-1800:])
+        raise RuntimeError('No active process')
+    pid=result.stdout.split()[0]
     (folder/'android.png').write_bytes(sp.check_output(['adb','exec-out','screencap','-p']))
     log=cmd('adb','logcat','-d','--pid='+pid)
     (folder/'android.log').write_text(log)
@@ -211,7 +216,7 @@ if mode=='mobile':
     inst.mkdir(parents=True,exist_ok=True)
     for f in ('android_debug.apk','android_release.apk','ios.zip'):shutil.copyfile(tpl/f,inst/f)
     with settings.open('a') as f:
-        f.write(f'\nexport/android/java_sdk_path = "{os.environ["JAVA_HOME_17_X64"]}"\nexport/android/android_sdk_path = "{os.environ["ANDROID_HOME"]}"\n')
+        f.write(f'\nexport/android/shutdown_adb_on_exit = false\nexport/android/java_sdk_path = "{os.environ["JAVA_HOME_17_X64"]}"\nexport/android/android_sdk_path = "{os.environ["ANDROID_HOME"]}"\n')
     key=BASE/'temporary.jks'
     sp.run(['keytool','-genkeypair','-keystore',key,'-alias','starter','-storepass','temporary','-keypass','temporary','-keyalg','RSA','-keysize','2048','-validity','1','-dname','CN=Runner'],check=True)
     os.environ.update(GODOT_ANDROID_KEYSTORE_RELEASE_PATH=str(key),GODOT_ANDROID_KEYSTORE_RELEASE_USER='starter',GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD='temporary')
