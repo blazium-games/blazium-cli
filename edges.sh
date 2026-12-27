@@ -15,8 +15,8 @@ if [ "$KEY" = 36 ]; then
 from PIL import Image
 im=Image.open("shots/dev-36.png").convert("RGB")
 assert im.size==(1080,2400),im.size
-reds=[y for y in range(im.height) if (lambda r,g,b:r>180 and g<70 and b<70)(im.getpixel((540,y)))]
-greens=[y for y in range(im.height) if (lambda r,g,b:g>180 and r<70 and b<70)(im.getpixel((540,y)))]
+reds=[y for y in range(im.height) if (lambda r,g,b:r>180 and g<70 and b<70)(*im.getpixel((540,y)))]
+greens=[y for y in range(im.height) if (lambda r,g,b:g>180 and r<70 and b<70)(*im.getpixel((540,y)))]
 print("GAME BOUNDS",min(reds),max(greens)+1)
 assert min(reds)==128 and max(greens)+1==2337
 PY
