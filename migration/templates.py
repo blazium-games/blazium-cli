@@ -7,7 +7,7 @@ from functools import partial
 mode=os.environ['CHECK']
 v='0.9.155'
 names=json.loads(Path('starters.json').read_text())
-names={"template_android":"f4c7fa63719a0c2e0c5e2b3f50681a95c0148f5c","template_ios":"d320f1c8bb225b98c64aec369d40ef756f66d472"}
+names={k:names[k] for k in ['template_2d_dungeon', 'template_2d_menus', 'template_2d_metroidvania', 'template_2d_push_puzzle', 'template_2d_survivor', 'template_3d_card_battle', 'template_3d_city', 'template_3d_dungeon', 'template_3d_exploration', 'template_3d_vehicle']}
 if os.getenv('SUBSET'): names={k:names[k] for k in os.environ['SUBSET'].split(',')}
 if WIN:
     import ctypes
@@ -47,7 +47,7 @@ def execute(phase,exe,args,timeout=90):
     return record(phase,rc,txt)
 
 def launch(exe,phase,extra):
-    args=['--audio-driver','Dummy','--windowed','--resolution','800x500','--rendering-method','gl_compatibility','--disable-crash-handler','--log-file',str(folder/(phase+'.txt'))]
+    args=['--verbose','--audio-driver','Dummy','--windowed','--resolution','800x500','--rendering-method','gl_compatibility','--disable-crash-handler','--log-file',str(folder/(phase+'.txt'))]
     if WIN: args+=['--rendering-driver','opengl3_angle']
     execute(phase,exe,extra+args,60)
 
@@ -119,16 +119,19 @@ def inspect():
         return
     if '[autoload]' not in cfg:cfg+='\n[autoload]\n'
     project.write_text(cfg.replace('[autoload]','[autoload]\nTemplateCapture="*res://template_capture.gd"'),encoding='utf8')
-    probe=Path('migration/probe.gd').read_text()
-    probe=probe[:probe.index('    var save')] + probe[probe.index('    await get_tree().create_timer'):].replace('1.5','3.0')
+    probe=Path('migration/exit.gd').read_text()
     (p/'template_capture.gd').write_text(probe)
-    if not WIN: launch(editor,'preview',['--path',str(p)])
+
     game=out/('play.exe' if WIN else 'play')
     preset('Windows Desktop' if WIN else 'Linux',f'custom_template/release="{Path(template).as_posix()}"\nbinary_format/architecture="x86_64"\napplication/modify_resources=false\ndebug/export_console_wrapper=0')
     execute('export',editor,common+['--export-release','Smoke',str(game)],180)
     if game.is_file():
         game.chmod(0o755)
-        launch(game,N,[])
+        for kind in ('frame','menu','stop'):
+            os.environ['EXIT_KIND']=kind
+            launch(game,kind,[])
+            data='\n'.join(f.read_text(errors='ignore') for f in folder.glob(kind+'.*') if f.suffix in ('.txt','.log'))
+            print(name,kind,sorted(set(l.strip()[:240] for l in data.splitlines() if re.search('EXIT_KIND|Resource still in use|resources still in use|Leaked instance|Orphan StringName.*(music|audio)',l)))[:18])
 
 def sheet(phase):
     for start in range(0,len(names),12):
@@ -255,6 +258,4 @@ for name in names:
         print(row['exception'])
     print(name,str(row)[:600])
     (EVIDENCE/'rows.json').write_text(json.dumps(rows,indent=2))
-for phase in {'linux':['preview','linux'],'win':['win'],'web':['web'],'mobile':['android']}[N]: sheet(phase)
-send('rows',zlib.compress(json.dumps(rows).encode()))
-if any('exception' in r or any(isinstance(f,dict) and (f['code'] or any('export/android/shutdown_adb_on_exit' not in msg for msg in f['errors'])) for f in r.values()) or r.get(('android' if N=='mobile' else N)+'_colors',0)<2 for r in rows.values()): sys.exit(1)
+assert rows and all(all(r.get(k,{}).get('code')==0 for k in ('menu','stop','frame')) for r in rows.values())

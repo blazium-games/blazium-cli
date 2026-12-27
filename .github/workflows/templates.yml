@@ -1,7 +1,7 @@
-name: Public starter verification
+name: Desktop shutdown comparison
 on:
   push:
-    branches: [check-templates-1224]
+    branches: [check-exit-1232]
 permissions:
   contents: read
 jobs:
@@ -10,7 +10,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: ubuntu-24.04, target: mobile}
+          - {os: ubuntu-24.04, target: linux}
+          - {os: windows-latest, target: win}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 48
     steps:
@@ -21,31 +22,11 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install pillow
-      - name: Start disposable Android emulator
-        run: |
-          sudo chmod 666 /dev/kvm
-          export ANDROID_AVD_HOME=$RUNNER_TEMP/avd
-          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
-          mkdir -p "$ANDROID_AVD_HOME"
-          export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH
-          sdkmanager "emulator" "system-images;android-36;google_apis;x86_64" < /dev/null
-          echo no | avdmanager create avd -n starter -k "system-images;android-36;google_apis;x86_64" -d pixel_6
-          adb start-server
-          emulator -avd starter -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/emu.log" 2>&1 &
-          timeout 180 adb wait-for-device
-          for i in {1..140}; do
-            if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]; then adb shell input keyevent 82; exit 0; fi
-            sleep 3
-          done
-          tail -40 "$RUNNER_TEMP/emu.log"
-          exit 1
       - env:
           GH_TOKEN: ${{ github.token }}
           CHECK: ${{ matrix.target }}
         shell: bash
         run: |
-          export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          adb devices
           if [[ "$CHECK" == linux ]]; then
             xvfb-run -a -s "-screen 0 1600x1000x24" python -u migration/templates.py
           else
@@ -54,10 +35,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: starter-results-${{ matrix.target }}
-          path: |
-            evidence/*.jpg
-            evidence/rows.json
-            evidence/*/*.png
-            evidence/*/*.log
-          retention-days: 2
+          name: shutdown-${{ matrix.target }}
+          path: evidence
+          retention-days: 5
+
