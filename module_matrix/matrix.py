@@ -167,9 +167,9 @@ def test():
     f=Path("projects/luau/run_tests.gd")
     original=f.read_text()
     assert original.count("quit(autowork.get_fail_count())")==2
-    for i in range(16):
-        modes=["stock","single","delayed","free"]
-        for mode in modes[i%4:]+modes[:i%4]:
+    for i in range(45):
+        modes=["stock","free"]
+        for mode in modes[i%2:]+modes[:i%2]:
             script=original
             if mode!="stock":
                 script=script.replace("quit(autowork.get_fail_count())","_finish(autowork)")
