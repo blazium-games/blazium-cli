@@ -1,0 +1,18 @@
+{
+  "template_2d_tower_defense": [
+    "2c340c2be1a374361b43ef08634228e1381f5151",
+    "180e285b08e0b07f2b5e9f3a6d343f8e29fcdde0"
+  ],
+  "template_3d_coop": [
+    "cf06b8959c2b5ecfea40cd5595592f02f0506924",
+    "5e466be93942f8568af6daed767ff1fbafd79382"
+  ],
+  "template_platform_menu": [
+    "70fed7c85ddbce24d785db9c5f42675208ae8e61",
+    "486730f4c7edb7906670eb4427a275af63a1385a"
+  ],
+  "template_web": [
+    "30db7f343fb5cee16163f863489aa4f4fea85056",
+    "738aba48e25a61bc60b3d1892df03c488c429c8a"
+  ]
+}
