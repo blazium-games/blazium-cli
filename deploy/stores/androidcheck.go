@@ -16,7 +16,7 @@ import (
 )
 
 // AndroidTargets are the stores `deploy check` knows the rules of.
-var AndroidTargets = []string{"meta", "pico", "android-tv"}
+var AndroidTargets = []string{"meta", "pico", "android-tv", "google-play"}
 
 // AndroidCheck says what a store will refuse in an APK or AAB.
 type AndroidCheck struct {
@@ -129,7 +129,18 @@ func CheckAndroid(file, target string) (*AndroidCheck, error) {
 			c.problem(`The application has no meta-data pvr.app.type with the value vr. PICO starts the game as a flat app without it`)
 		}
 	case "android-tv":
-		c.checkTV(manifest, app, start, bundle, unaligned)
+		c.checkTV(manifest, app, start, bundle)
+	case "google-play":
+		// Phone games: https://support.google.com/googleplay/android-developer/answer/11926878
+		if c.TargetSDK < 36 {
+			c.problem("The target SDK is %d. Set gradle_build/target_sdk to 36 or newer for Google Play phone games", c.TargetSDK)
+		}
+		if !bundle {
+			c.warn("For a Google Play bundle, set gradle_build/export_format to AAB")
+		}
+	}
+	if (target == "android-tv" || target == "google-play") && len(unaligned) > 0 {
+		c.problem("These libraries do not work with memory pages of 16 KB: %s", strings.Join(unaligned, ", "))
 	}
 	c.OK = len(c.Problems) == 0
 	return c, nil
@@ -185,7 +196,7 @@ var tvMissing = []struct{ feature, permission string }{
 }
 
 // checkTV follows https://developer.android.com/docs/quality-guidelines/tv-app-quality.
-func (c *AndroidCheck) checkTV(manifest, app *xmlNode, start []*xmlNode, bundle bool, unaligned []string) {
+func (c *AndroidCheck) checkTV(manifest, app *xmlNode, start []*xmlNode, bundle bool) {
 	if !bundle {
 		c.warn("Google Play takes TV games only as AAB. Set gradle_build/export_format to AAB for the upload")
 	}
@@ -215,9 +226,6 @@ func (c *AndroidCheck) checkTV(manifest, app *xmlNode, start []*xmlNode, bundle 
 	}
 	if !slices.Contains(c.ABIs, "armeabi-v7a") {
 		c.problem("The build has no armeabi-v7a code, and Google Play wants 32 and 64 bit for TV. Turn on architectures/armeabi-v7a")
-	}
-	if len(unaligned) > 0 {
-		c.problem("These libraries do not work with memory pages of 16 KB: %s", strings.Join(unaligned, ", "))
 	}
 	if app.attrs["isGame"] != "true" {
 		c.warn("The manifest does not say that this is a game, so it is not in the row of games. Set package/app_category to Game")
