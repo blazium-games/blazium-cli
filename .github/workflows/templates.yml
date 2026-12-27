@@ -10,11 +10,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: ubuntu-24.04, target: linux}
-          - {os: windows-latest, target: win}
-          - {os: ubuntu-24.04, target: web}
+          - {os: ubuntu-24.04, target: mobile}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 48
+    outputs:
+      project: ${{ steps.project.outputs.ok }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,8 +23,24 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install pillow
-      - if: matrix.target == 'web'
-        run: python -m pip install playwright
+      - name: Start disposable Android emulator
+        run: |
+          sudo chmod 666 /dev/kvm
+          export ANDROID_AVD_HOME=$RUNNER_TEMP/avd
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          mkdir -p "$ANDROID_AVD_HOME"
+          export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH
+          sdkmanager "emulator" "system-images;android-36;google_apis;x86_64" < /dev/null
+          echo no | avdmanager create avd -n starter -k "system-images;android-36;google_apis;x86_64" -d pixel_6
+          adb start-server
+          emulator -avd starter -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > "$RUNNER_TEMP/emu.log" 2>&1 &
+          timeout 180 adb wait-for-device
+          for i in {1..140}; do
+            if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]; then adb shell input keyevent 82; exit 0; fi
+            sleep 3
+          done
+          tail -40 "$RUNNER_TEMP/emu.log"
+          exit 1
       - env:
           GH_TOKEN: ${{ github.token }}
           CHECK: ${{ matrix.target }}
@@ -45,3 +61,31 @@ jobs:
             evidence/*/*.png
             evidence/*/*.log
           retention-days: 2
+      - id: project
+        if: always()
+        run: |
+          if [ -f evidence/xcode/Starter.xcodeproj/project.pbxproj ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('evidence/xcode/**/project.pbxproj') != ''
+        with:
+          name: exported-project
+          path: evidence/xcode
+          retention-days: 1
+  ios:
+    needs: smoke
+    if: always() && needs.smoke.outputs.project == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: exported-project
+          path: game
+      - run: |
+          cd game
+          xcodebuild -project Starter.xcodeproj -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO SYMROOT="$PWD/bin" build > "$RUNNER_TEMP/build.log" 2>&1 || { tail -40 "$RUNNER_TEMP/build.log"; exit 1; }
+          app=$(find bin -type d -name '*.app' | head -1)
+          plutil -lint "$app/Info.plist"
+          test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = "org.example.templateios"
+          lipo -info "$app/$(plutil -extract CFBundleExecutable raw "$app/Info.plist")"
+          find "$app" -name '*.pck' -size +4k | grep .

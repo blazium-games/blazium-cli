@@ -7,8 +7,7 @@ from functools import partial
 mode=os.environ['CHECK']
 v='0.9.155'
 names=json.loads(Path('starters.json').read_text())
-if mode=='mobile': names={k:names[k] for k in ('template_android','template_ios')}
-names={"template_2d_survivor":"fe18b566678473357496fd1995ed48b415da0fd8","template_2d_turn_battle":"d1b4bca5f646dda09669f77003b59127ecace882","template_3d_fps_combat":"82045a84f9be509ff0c7890e84738b761fc95ba4","template_3d_fps_movement":"2834b87940096f28e8d31258b59afe717f95e613","template_android":"8be74daa980c450f869a201860af23b3668dfd04","template_ios":"e8a821ee2594acf47c0348f9cdc4b459642212f0"}
+names={"template_android":"8be74daa980c450f869a201860af23b3668dfd04","template_ios":"d320f1c8bb225b98c64aec369d40ef756f66d472"}
 if os.getenv('SUBSET'): names={k:names[k] for k in os.environ['SUBSET'].split(',')}
 if WIN:
     import ctypes
@@ -48,13 +47,9 @@ def execute(phase,exe,args,timeout=90):
     return record(phase,rc,txt)
 
 def launch(exe,phase,extra):
-    args=['--audio-driver','Dummy','--windowed','--resolution','1280x720','--rendering-method','gl_compatibility','--disable-crash-handler','--log-file',str(folder/(phase+'.txt'))]
+    args=['--audio-driver','Dummy','--windowed','--resolution','800x500','--rendering-method','gl_compatibility','--disable-crash-handler','--log-file',str(folder/(phase+'.txt'))]
     if WIN: args+=['--rendering-driver','opengl3_angle']
-    execute(phase,exe,extra+args+['--verbose'],60)
-    if phase=='preview':
-        text=(folder/(phase+'.log')).read_text(errors='replace')
-        for l in text.splitlines():
-            if 'Leaked instance' in l or 'Resource still in use' in l:print('LEAK',name,l[:210])
+    execute(phase,exe,extra+args,60)
 
 class Local(SimpleHTTPRequestHandler):
     def end_headers(self):
@@ -68,7 +63,7 @@ def browser():
     with ThreadingHTTPServer(('127.0.0.1',0),partial(Local,directory=str(out))) as server,sync_playwright() as pw:
         threading.Thread(target=server.serve_forever,daemon=True).start()
         chrome=pw.chromium.launch(channel='chrome',args=['--enable-unsafe-swiftshader','--use-angle=swiftshader','--no-sandbox'])
-        page=chrome.new_page(viewport={'width':1280,'height':720})
+        page=chrome.new_page(viewport={'width':900,'height':560})
         url='http://127.0.0.1:%d/'%server.server_port
         log=[]
         page.route('**/*',lambda r:r.continue_() if r.request.url.startswith((url,'blob:','data:')) else r.abort())
@@ -79,11 +74,6 @@ def browser():
             page.wait_for_timeout(500)
             if page.locator('#status').count()==0 or not page.locator('#status').is_visible(): break
         page.wait_for_timeout(3400)
-        if 'fps_' in name:
-            page.mouse.click(640,360)
-            page.wait_for_timeout(900)
-            row['locked']=page.evaluate('!!document.pointerLockElement')
-            print("POINTER LOCK",name,row['locked'])
         page.screenshot(path=str(folder/'web.png'))
         ready=page.locator('canvas').first.is_visible() and not page.locator('#status').is_visible()
         (folder/'browser.log').write_text('\n'.join(log))
@@ -118,11 +108,6 @@ def inspect():
         row['license']=[l[:160] for l in readme.splitlines() if re.search(r'MIT|license|licence',l,re.I)][:4]
     common=['--headless','--disable-crash-handler','--path',str(p)]
     execute('import',editor,common+['--import'],150)
-    if mode=='linux':
-        execute('tests',editor,common+['-s','res://run_tests.gd'])
-        text=(folder/'tests.log').read_text(errors='replace')
-        print("TESTS",name,[l for l in text.splitlines() if 'Autowork done:' in l])
-        row['autowork']=bool(re.search('Autowork done:.*fail=0',text))
     if mode=='mobile':
         mobile(common)
         return
@@ -176,10 +161,10 @@ def mobile(common):
         dest.mkdir()
         if not execute('ios',editor,common+['--export-release','Smoke',str(dest/'Starter.ipa')],360):
             pbx=next(dest.rglob('project.pbxproj'))
-            assert pkg in pbx.read_text()
-            assert next(dest.rglob('*.pck')).stat().st_size>4096
+            print('PROJECT',pbx, pkg in pbx.read_text())
+            row['pck']=[a.stat().st_size for a in dest.rglob('*.pck')]
             plist=next(dest.rglob('*-Info.plist'),None)
-            if plist: plistlib.loads(plist.read_bytes())
+            if plist: print("PLIST",plist)
             row['xcode']=True
     apk=out/'starter.apk'
     preset('Android',f'''custom_template/release="{(tpl/'android_release.apk').as_posix()}"
@@ -198,11 +183,14 @@ permissions/internet=false''')
         assert 'x86_64' in row['abis'] and 'AndroidManifest.xml' in a.namelist() and a.testzip() is None
     bt=sorted((Path(os.environ['ANDROID_HOME'])/'build-tools').glob('*/apksigner'))[-1].parent
     row['signature']=cmd(bt/'apksigner','verify','--verbose',apk).splitlines()[:4]
-    manifest=cmd(bt/'aapt','dump','badging',apk)
-    assert "package: name='"+pkg+"'" in manifest
-    row['launch']=next(l for l in manifest.splitlines() if l.startswith('launchable-activity'))
+    manifest=sp.run([bt/'aapt2','dump','badging',apk],text=True,capture_output=True)
+    row['aapt2']=manifest.stdout.splitlines()[:1] or manifest.stderr.splitlines()[:2]
     cmd('adb','logcat','-c')
-    assert 'Success' in cmd('adb','install',apk)
+    result=sp.run(['adb','install','--no-incremental',apk],text=True,capture_output=True,timeout=120)
+    print('INSTALL',name,result.stdout,result.stderr)
+    assert 'Success' in result.stdout
+    row['package']=cmd('adb','shell','pm','path',pkg)
+    assert 'package:' in row['package']
     cmd('adb','shell','monkey','-p',pkg,'-c','android.intent.category.LAUNCHER','1')
     time.sleep(8)
     pid=cmd('adb','shell','pidof',pkg).split()[0]
@@ -244,6 +232,4 @@ for name in names:
     (EVIDENCE/'rows.json').write_text(json.dumps(rows,indent=2))
 for phase in {'linux':['preview','linux'],'win':['win'],'web':['web'],'mobile':['android']}[N]: sheet(phase)
 send('rows',zlib.compress(json.dumps(rows).encode()))
-def unexpected(msg):
-    return not ('JustAMCP: Failed to listen' in msg or '[MCP Runtime]' in msg or 'Condition "err != OK"' in msg or 'resources still in use at exit' in msg)
-if any(not r.get('autowork',True) or not r.get('locked',True) or 'exception' in r or any(isinstance(f,dict) and (f['code'] or any(unexpected(msg) for msg in f['errors'])) for f in r.values()) or r.get(('android' if N=='mobile' else N)+'_colors',0)<2 for r in rows.values()): sys.exit(1)
+if any('exception' in r or any(isinstance(f,dict) and (f['code'] or f['errors']) for f in r.values()) or r.get(('android' if N=='mobile' else N)+'_colors',0)<2 for r in rows.values()): sys.exit(1)
