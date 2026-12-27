@@ -1,0 +1,49 @@
+name: Hangman loopback
+on:
+  push:
+    branches: [check-hangman-1191]
+permissions:
+  contents: read
+jobs:
+  lobby:
+    runs-on: ubuntu-latest
+    timeout-minutes: 13
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - run: python -m pip install pillow
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PYTHONPATH=migration python - <<'PY'
+          from prepare import *
+          BASE.mkdir()
+          EVIDENCE.mkdir()
+          checkout("blazium-lobby","99d5002a682e1742e044906787cb067b4bea1878",BASE/"server")
+          sha=checkout("example-game-hangman","b2b407b3f15c73ddb766e43431535eafc495eb35",BASE/"games/hangman")
+          (EVIDENCE/"sources.json").write_text(json.dumps({"resolved":{"hangman":sha}}))
+          (BASE/"bins.json").write_text(json.dumps({"0.9.155":release("0.9.155",False)}))
+          PY
+      - run: |
+          set -eo pipefail
+          base="$RUNNER_TEMP/migration"
+          (cd "$base/server" && go build -tags=lobby -o "$base/lobby" .)
+          (cd "$base" && exec ./lobby) > "$base/log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          curl --retry 12 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8080/health
+          editor=$(jq -r '.["0.9.155"][0]' "$base/bins.json")
+          "$editor" --headless --path "$base/games/hangman" --import
+          timeout 65 "$editor" --headless --path "$base/games/hangman" --script res://tests/lobby_smoke.gd | tee "$base/test"
+          grep HANGMAN_LOBBY_OK "$base/test"
+          sed -i '/^if "default_project" in sources:/,$d' migration/check.py
+          echo 'versions=["0.9.155"]; inspect("hangman")' >> migration/check.py
+          xvfb-run -a python migration/check.py
+          sed -i '/^required=/,$d' migration/results.py
+          python migration/results.py
+          jq -e '.[0] | .pixels > 0 and .game == 0' evidence/hangman/checks.json
