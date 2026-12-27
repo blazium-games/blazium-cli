@@ -6,7 +6,15 @@ def adb(*a, t=90):
     try: return subprocess.run(["adb", *a], capture_output=True, text=True, errors="replace", timeout=t).stdout
     except subprocess.TimeoutExpired: return "TIMEOUT"
 def sh(c, t=90): return adb("shell", c, t=t)
-def lines(): return [l[l.index("BACK ") + 5:].strip() for l in adb("logcat", "-d").splitlines() if "BACK " in l]
+marker = ""
+def begin():
+    global marker
+    marker = "BLZ_PROBE_"+str(time.monotonic_ns())
+    sh("log -t BLZ_MARKER "+marker)
+def lines():
+    log = adb("logcat", "-b", "main", "-d")
+    assert marker in log, "Missing action marker"
+    return [l[l.index("BACK ")+5:].strip() for l in log.split(marker,1)[1].splitlines() if "BACK " in l]
 def running(): return bool(sh(f"pidof {P}").strip())
 def count(ls): return sum(l.startswith("request") for l in ls)
 def check(ok, what, *more):
@@ -14,14 +22,14 @@ def check(ok, what, *more):
     if not ok: bad.append(what)
 def info(*a): print("INFO", f"{NAME} {SCREEN} android {API}:", *a, flush=True)
 def start(case):
-    sh(f"am force-stop {P}"); adb("logcat", "-c"); sh(f"setprop debug.back.case {case}"); sh(f"monkey -p {P} -c android.intent.category.LAUNCHER 1")
+    sh(f"am force-stop {P}"); begin(); sh(f"setprop debug.back.case {case}"); sh(f"monkey -p {P} -c android.intent.category.LAUNCHER 1")
     for _ in range(45):
         r = [l for l in lines() if l.startswith("ready")]
         if r: break
         time.sleep(2)
     if not r: print("ERROR the game did not start", adb("logcat", "-d")[-1500:]); sys.exit(2)
-    time.sleep(1); adb("logcat", "-c"); return r[0]
-def after(do, wait=2.5): adb("logcat", "-c"); do(); time.sleep(wait); return lines()
+    time.sleep(1); begin(); return r[0]
+def after(do, wait=2.5): begin(); do(); time.sleep(wait); result=lines(); print("ACTION",result,flush=True); return result
 def key(): sh("input keyevent 4")
 w, h = map(int, re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1])
 def nav(mode):
