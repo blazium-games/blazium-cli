@@ -160,6 +160,12 @@ func storeCommands(opts Options, configPath *string) []*cobra.Command {
 		group("stove", "STOVE uploads", stoveCommand(opts, configPath)),
 		group("aptoide", "Aptoide uploads", aptoideCommand(opts, configPath)),
 		group("altstore", "The source file for AltStore, SideStore and Feather", altStoreCommand(opts, configPath)),
+		group("snap", "Snap Store uploads", snapCommand(opts, configPath)),
+		group("xbox", "Xbox and Xbox on PC package uploads", xboxCommand(opts, configPath)),
+		group("gumroad", "Gumroad uploads", gumroadCommand(opts, configPath)),
+		group("fourthwall", "Fourthwall uploads", fourthwallCommand(opts, configPath)),
+		group("indiegala", "IndieGala uploads", indieGalaCommand(opts, configPath)),
+		group("game-jolt", "Game Jolt uploads", gameJoltCommand(opts, configPath)),
 	}
 }
 

@@ -46,6 +46,14 @@ func TestStoreSettings(t *testing.T) {
 	env("BLAZIUM_STOVE_PASSWORD", func(c *Config) *string { return &c.Stores.Stove.Password })
 	env("BLAZIUM_STOVE_CALLER_DETAIL", func(c *Config) *string { return &c.Stores.Stove.CallerDetail })
 	env("BLAZIUM_APTOIDE_API_KEY", func(c *Config) *string { return &c.Stores.Aptoide.Key })
+	env("BLAZIUM_SNAPCRAFT_CREDENTIALS", func(c *Config) *string { return &c.Stores.Snap.Credentials })
+	env("BLAZIUM_XBOX_CLIENT_SECRET", func(c *Config) *string { return &c.Stores.Xbox.ClientSecret })
+	env("BLAZIUM_GUMROAD_TOKEN", func(c *Config) *string { return &c.Stores.Gumroad.Token })
+	env("BLAZIUM_FOURTHWALL_USERNAME", func(c *Config) *string { return &c.Stores.Fourthwall.Username })
+	env("BLAZIUM_FOURTHWALL_PASSWORD", func(c *Config) *string { return &c.Stores.Fourthwall.Password })
+	env("BLAZIUM_INDIEGALA_EMAIL", func(c *Config) *string { return &c.Stores.IndieGala.Email })
+	env("BLAZIUM_INDIEGALA_TOKEN", func(c *Config) *string { return &c.Stores.IndieGala.Token })
+	env("BLAZIUM_GAMEJOLT_TOKEN", func(c *Config) *string { return &c.Stores.GameJolt.Token })
 	for name, got := range secrets {
 		if *got != "secret-"+name {
 			t.Errorf("%s is not read", name)

@@ -130,6 +130,33 @@ type StoresConfig struct {
 	Aptoide struct {
 		Key string `yaml:"key"`
 	} `yaml:"aptoide"`
+	Snap struct {
+		Credentials string `yaml:"credentials"`
+	} `yaml:"snap"`
+	Xbox struct {
+		Product      string `yaml:"product"`
+		TenantID     string `yaml:"tenant_id"`
+		ClientID     string `yaml:"client_id"`
+		ClientSecret string `yaml:"client_secret"`
+	} `yaml:"xbox"`
+	Gumroad struct {
+		Product string `yaml:"product"`
+		Token   string `yaml:"token"`
+	} `yaml:"gumroad"`
+	Fourthwall struct {
+		Product  string `yaml:"product"`
+		Username string `yaml:"username"`
+		Password string `yaml:"password"`
+	} `yaml:"fourthwall"`
+	IndieGala struct {
+		Email string `yaml:"email"`
+		Token string `yaml:"token"`
+	} `yaml:"indiegala"`
+	GameJolt struct {
+		Game    string `yaml:"game"`
+		Package string `yaml:"package"`
+		Token   string `yaml:"token"`
+	} `yaml:"game_jolt"`
 }
 
 type GamesConfig struct {
@@ -283,6 +310,21 @@ func applyEnvDefaults(cfg *Config, names *[]string) {
 	set(&cfg.Stores.Stove.Password, "BLAZIUM_STOVE_PASSWORD")
 	set(&cfg.Stores.Stove.CallerDetail, "BLAZIUM_STOVE_CALLER_DETAIL")
 	set(&cfg.Stores.Aptoide.Key, "BLAZIUM_APTOIDE_API_KEY")
+	set(&cfg.Stores.Snap.Credentials, "BLAZIUM_SNAPCRAFT_CREDENTIALS")
+	set(&cfg.Stores.Xbox.Product, "BLAZIUM_XBOX_PRODUCT")
+	set(&cfg.Stores.Xbox.TenantID, "BLAZIUM_XBOX_TENANT_ID")
+	set(&cfg.Stores.Xbox.ClientID, "BLAZIUM_XBOX_CLIENT_ID")
+	set(&cfg.Stores.Xbox.ClientSecret, "BLAZIUM_XBOX_CLIENT_SECRET")
+	set(&cfg.Stores.Gumroad.Product, "BLAZIUM_GUMROAD_PRODUCT")
+	set(&cfg.Stores.Gumroad.Token, "BLAZIUM_GUMROAD_TOKEN")
+	set(&cfg.Stores.Fourthwall.Product, "BLAZIUM_FOURTHWALL_PRODUCT")
+	set(&cfg.Stores.Fourthwall.Username, "BLAZIUM_FOURTHWALL_USERNAME")
+	set(&cfg.Stores.Fourthwall.Password, "BLAZIUM_FOURTHWALL_PASSWORD")
+	set(&cfg.Stores.IndieGala.Email, "BLAZIUM_INDIEGALA_EMAIL")
+	set(&cfg.Stores.IndieGala.Token, "BLAZIUM_INDIEGALA_TOKEN")
+	set(&cfg.Stores.GameJolt.Game, "BLAZIUM_GAMEJOLT_GAME")
+	set(&cfg.Stores.GameJolt.Package, "BLAZIUM_GAMEJOLT_PACKAGE")
+	set(&cfg.Stores.GameJolt.Token, "BLAZIUM_GAMEJOLT_TOKEN")
 }
 
 // FirstNonEmpty returns the first non-empty string.
@@ -421,6 +463,33 @@ func (c *Config) Redacted() map[string]any {
 			"caller_detail": redactIfSet(c.Stores.Stove.CallerDetail),
 		},
 		"aptoide": map[string]any{"key": redactIfSet(c.Stores.Aptoide.Key)},
+		"snap": map[string]any{
+			"credentials": redactIfSet(c.Stores.Snap.Credentials),
+		},
+		"xbox": map[string]any{
+			"product":       c.Stores.Xbox.Product,
+			"tenant_id":     c.Stores.Xbox.TenantID,
+			"client_id":     c.Stores.Xbox.ClientID,
+			"client_secret": redactIfSet(c.Stores.Xbox.ClientSecret),
+		},
+		"gumroad": map[string]any{
+			"product": c.Stores.Gumroad.Product,
+			"token":   redactIfSet(c.Stores.Gumroad.Token),
+		},
+		"fourthwall": map[string]any{
+			"product":  c.Stores.Fourthwall.Product,
+			"username": redactIfSet(c.Stores.Fourthwall.Username),
+			"password": redactIfSet(c.Stores.Fourthwall.Password),
+		},
+		"indiegala": map[string]any{
+			"email": redactIfSet(c.Stores.IndieGala.Email),
+			"token": redactIfSet(c.Stores.IndieGala.Token),
+		},
+		"game_jolt": map[string]any{
+			"game":    c.Stores.GameJolt.Game,
+			"package": c.Stores.GameJolt.Package,
+			"token":   redactIfSet(c.Stores.GameJolt.Token),
+		},
 	}
 }
 
@@ -494,6 +563,26 @@ var knownEnvNames = []string{
 	"BLAZIUM_STOVE_PASSWORD",
 	"BLAZIUM_STOVE_CALLER_DETAIL",
 	"BLAZIUM_STOVE_UPLOADER",
+	"BLAZIUM_SNAPCRAFT_CREDENTIALS",
+	"BLAZIUM_SNAPCRAFT",
+	"BLAZIUM_XBOX_PRODUCT",
+	"BLAZIUM_XBOX_TENANT_ID",
+	"BLAZIUM_XBOX_CLIENT_ID",
+	"BLAZIUM_XBOX_CLIENT_SECRET",
+	"BLAZIUM_PACKAGE_UPLOADER",
+	"BLAZIUM_GUMROAD_PRODUCT",
+	"BLAZIUM_GUMROAD_TOKEN",
+	"BLAZIUM_GUMROAD_CLI",
+	"BLAZIUM_FOURTHWALL_PRODUCT",
+	"BLAZIUM_FOURTHWALL_USERNAME",
+	"BLAZIUM_FOURTHWALL_PASSWORD",
+	"BLAZIUM_INDIEGALA_EMAIL",
+	"BLAZIUM_INDIEGALA_TOKEN",
+	"BLAZIUM_GALAK",
+	"BLAZIUM_GAMEJOLT_GAME",
+	"BLAZIUM_GAMEJOLT_PACKAGE",
+	"BLAZIUM_GAMEJOLT_TOKEN",
+	"BLAZIUM_GJPUSH",
 	"BLAZIUM_APTOIDE_API_KEY",
 	"BUTLER_API_KEY",
 	"BUTLER_STEAM_REFRESH_TOKEN",

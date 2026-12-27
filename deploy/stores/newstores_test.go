@@ -4,14 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 )
 
 const testSecret = "example-secret-value"
@@ -190,6 +188,3 @@ func TestRunJobInAFolder(t *testing.T) {
 		}
 	}
 }
-
-var _ = http.MethodGet
-var _ = time.Second

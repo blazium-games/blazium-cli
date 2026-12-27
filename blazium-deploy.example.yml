@@ -86,6 +86,33 @@ stove:
 aptoide:
   key: ${BLAZIUM_APTOIDE_API_KEY}
 
+snap:
+  credentials: ${BLAZIUM_SNAPCRAFT_CREDENTIALS}
+
+xbox:
+  product: 9NBLGGH4R315
+  tenant_id: 00000000-0000-0000-0000-000000000000
+  client_id: 00000000-0000-0000-0000-000000000000
+  client_secret: ${BLAZIUM_XBOX_CLIENT_SECRET}
+
+gumroad:
+  product: my-game
+  token: ${BLAZIUM_GUMROAD_TOKEN}
+
+fourthwall:
+  product: 00000000-0000-0000-0000-000000000000
+  username: ${BLAZIUM_FOURTHWALL_USERNAME}
+  password: ${BLAZIUM_FOURTHWALL_PASSWORD}
+
+indiegala:
+  email: ${BLAZIUM_INDIEGALA_EMAIL}
+  token: ${BLAZIUM_INDIEGALA_TOKEN}
+
+game_jolt:
+  game: "12345"
+  package: "67890"
+  token: ${BLAZIUM_GAMEJOLT_TOKEN}
+
 games:
   access_token: ${BLAZIUM_ACCESS_TOKEN}
   secret_key: ${BLAZIUM_SECRET_KEY}
