@@ -6,16 +6,6 @@ permissions:
   contents: read
   actions: read
 jobs:
-  inspect:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 52092189148
-          name: screen-16384
-          path: logs
-      - run: grep -E 'tvtest|blazium|FATAL|AndroidRuntime|linker|SIGSEGV|[Cc]rash|UnsatisfiedLink|dlopen' logs/open1.log | tail -70
   launch:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04

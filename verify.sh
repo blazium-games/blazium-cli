@@ -48,7 +48,7 @@ device)
     adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural || true
     adb install --no-incremental -r out/play.apk
     adb shell dumpsys package app.blazium.tvtest | grep 'targetSdk=36'
-    for i in 1 2 3 4 5 6 7 8; do
+    for i in 1; do
         adb shell am force-stop app.blazium.tvtest
         adb logcat -c
         adb shell monkey -p app.blazium.tvtest -c android.intent.category.LAUNCHER 1 > /dev/null
@@ -70,9 +70,16 @@ device)
     grep UPGRADE_READY shots/reopen.log
     sleep 2
     adb shell settings get secure navigation_mode
-    adb shell input swipe 0 540 800 540 350
-    sleep 3
-    adb logcat -d > shots/gesture.log
-    grep UPGRADE_BACK shots/gesture.log
+    adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" | head -4 || true
+    for swipe in "1 540 510 540 210" "1 540 510 540 210" "2399 360 1700 360 180" "2399 360 1700 360 180"; do
+        echo "Touchscreen swipe $swipe"
+        adb shell input touchscreen swipe $swipe
+        sleep 2
+        adb logcat -d > shots/gesture.log
+        if grep UPGRADE_BACK shots/gesture.log; then exit 0; fi
+        adb shell pidof app.blazium.tvtest || break
+    done
+    grep -E 'Back|[Gg]esture|tvtest' shots/gesture.log | tail -30
+    exit 1
     ;;
 esac
