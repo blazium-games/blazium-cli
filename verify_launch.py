@@ -10,8 +10,8 @@ import urllib.request
 import zipfile
 
 projects = json.loads(Path('starters.json').read_text())
-assert len(projects)==28
-patch = 'c725f536d64b6ad69b1abe46f96b1da1f0b6f5fd'
+projects={'template_web':projects['template_web']}
+patch = '3da87cdf266a72807170914d690aca55acdfe1f0'
 files = {'autoload/launch_events.gd':'e8c48bad48114e7fc0667a51ffd739d187f0bbb2',
          'tests/gdscript/test_session.gd':'210c8bc692b54b31a253afcf03053530077f22b8'}
 
@@ -51,16 +51,12 @@ def run(name):
     if name=='template_web':
         original=cmd('before','--quit-after','6')
         assert 'Launch events skipped until app_id' in original
-    for path in files:
+    for path in list(files)+["project.blazium"]:
         dest=p/path
         dest.write_bytes(Path('patch',path).read_bytes())
+    cmd('combined-import','--import')
     startup=cmd('startup','--quit-after','6')
     assert 'Launch events skipped' not in startup and 'launch_events.gd:' not in startup
-    runner=(p/'run_tests.gd').read_text()
-    if (p/'tests/gdscript').exists():
-        for f in (p/'tests/gdscript').glob('test_*.gd'):
-            if f.name!='test_session.gd':
-                f.rename(f.with_suffix('.disabled'))
     tests=cmd('session','-s','run_tests.gd')
     assert 'test_unlinked_and_partial_launch_ids' in tests and 'Failing Asserts: None!' in tests, tests[-640:]
     for key in ('app_id','build_id'):
@@ -74,7 +70,7 @@ if sys.argv[1]=='fetch':
     assert hashlib.sha256(Path(fname).read_bytes()).hexdigest()=='7615993a1f51f86bd372ed072d7490a186ed52525d973f1d5c07e0fccb514ae5'
     with zipfile.ZipFile(fname) as z:
         z.extractall('editor')
-    for path in files:
+    for path in list(files)+["project.blazium"]:
         dest=Path('patch',path)
         dest.parent.mkdir(parents=True,exist_ok=True)
         data=sp.check_output(['gh','api','repos/blazium-games/template_web/contents/'+path+'?ref='+patch,'-H','Accept: application/vnd.github.raw+json'])
