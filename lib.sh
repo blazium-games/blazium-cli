@@ -11,7 +11,7 @@ cdn() { [ -f "$ROOT/tpl/$1" ] || trial "$1" "$ROOT/tpl/$1" || dl "$CDN/$1" "$ROO
 # This proves that a check passes with a fix. Lines: NAME REPOSITORY RUN ARTIFACT FILE-PATTERN
 trial() {
   local n repo run art pat f; [ -s "$ROOT/trial.txt" ] || return 1; read -r n repo run art pat <<< "$(grep "^$1 " "$ROOT/trial.txt" | tr -d '\r')"; [ -n "$n" ] || return 1
-  gh run download "$run" -R "blazium-games/$repo" -n "$art" -D "$ROOT/trial/$1"; f=$(find "$ROOT/trial/$1" -type f -name "$pat" -size +5M | grep -v console | sort | head -1)
+  gh run download "$run" -R "blazium-games/$repo" -n "$art" -D "$ROOT/trial/$1"; f=$(find "$ROOT/trial/$1" -type f -name "$pat" -size +5M | grep -v 'console\|\.pdb$' | sort | head -1)
   [ -n "$f" ] || { echo "TRIAL $1: no file, there is:"; find "$ROOT/trial/$1" -type f | head -20; return 1; }
   echo "TRIAL $1: $f" >&2; case "$2:$f" in *.zip:*.zip) cp "$f" "$2";; *.zip:*) (cd "$(dirname "$f")"; zip -q "$2" "$(basename "$f")");; *) cp "$f" "$2";; esac; }
 unz() { mkdir -p "$2"; if command -v unzip > /dev/null; then unzip -qo "$1" -d "$2"; else 7z x -y "-o$2" "$1" > /dev/null; fi; }
@@ -21,7 +21,7 @@ editor() {
   dl $GHR/BlaziumEditor_v${V}_$p.zip ed.zip && unz ed.zip ed; rm -f ed.zip
   X=$(find "$ROOT/ed" -type f -size +50M | head -1); [ -n "$X" ] || { echo "no editor"; exit 3; }; chmod +x "$X"
   touch "$(dirname "$X")/._sc_" "$(dirname "$X")/_sc_"
-  local own=$X; if trial "editor${1:+-$1}" "$X"; then [ -z "$1" ] || { own=$(find "$ROOT/trial" -type f -name 'blazium.*editor*' -size +50M | head -1); touch "$(dirname "$own")/._sc_" "$(dirname "$own")/_sc_"; }; X=$own; chmod +x "$X"; fi # the C# editor needs the GodotSharp folder of its own build
+  local own=$X n=editor${1:+-$1}; [ "$RUNNER_OS" = Windows ] && n=$n-windows; if trial $n "$X"; then [ -z "$1" ] || { own=$(find "$ROOT/trial" -type f -name 'blazium.*editor*' ! -name '*console*' ! -name '*.pdb' -size +50M | head -1); touch "$(dirname "$own")/._sc_" "$(dirname "$own")/_sc_"; }; X=$own; chmod +x "$X"; fi # the C# editor needs the GodotSharp folder of its own build
   TV=$("$X" --version | tail -1 | tr -d '\r' | sed -E 's/ .*//; s/\.[0-9a-f]{7,}$//'); echo "EDITOR $("$X" --version | tail -1), templates $TV"
   case "$TV" in "$V"*) ;; *) echo "WRONG VERSION: wanted $V";; esac
   TD="$(dirname "$X")/editor_data/export_templates/$TV"; mkdir -p "$TD"; printf '%s' "$TV" > "$TD/version.txt"
@@ -44,7 +44,7 @@ emulator_start() { # image, device
   export ANDROID_AVD_HOME=$PWD/avd; mkdir -p avd shots; S=$(ls -d $ANDROID_HOME/cmdline-tools/*/bin | head -1); export PATH=$S:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH
   sdkmanager "emulator" "$1" < /dev/null > sdk.txt 2>&1 || tail -3 sdk.txt; echo no | avdmanager create avd -n p -k "$1" -d "$2" 2>&1 | tail -1
   adb kill-server > /dev/null 2>&1; adb start-server > /dev/null 2>&1; ls -la ~/.android/adbkey.pub
-  (emulator -avd p -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > shots/emu.log 2>&1 &)
+  (emulator -avd p -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory ${EMU_MEMORY:-4096} > shots/emu.log 2>&1 &)
   timeout 300 adb wait-for-device || { tail -20 shots/emu.log; return 1; }
   for i in $(seq 150); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && return 0; sleep 4; done; adb devices; tail -15 shots/emu.log; return 1
 }

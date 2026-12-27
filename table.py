@@ -2,7 +2,7 @@
 import collections, glob, os, sys
 v = open("version.txt").read().strip(); got = collections.defaultdict(list)
 only = open("only.txt").read().split() if os.path.exists("only.txt") else []
-wanted = {t for l in open("tickets-by-job.txt") if not only or l.split(":")[0] in only for t in l.split(":")[1].split()} | (set() if only else {"1071"})
+wanted = {t for l in open("tickets-by-job.txt") if not only or any(l.split(":")[0] == o or l.startswith(o + "-") for o in only) for t in l.split(":")[1].split()} | (set() if only else {"1071"})
 for f in glob.glob("all/**/*.txt", recursive=True):
     for l in open(f, encoding="utf8", errors="replace"):
         p = l.rstrip("\n").split("|", 2)

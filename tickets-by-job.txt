@@ -1,4 +1,4 @@
-mini: 1025 312 313 314 1106
+mini: 1025 312 313 314
 features: 1108
 portals: 311 315 316 317 Newgrounds GameDistribution
 wait: 1056
@@ -22,3 +22,15 @@ webnames: 1033
 ioscrash: 855
 ioscrashsim: 855
 slowstart: 855
+cert: 1166
+lookup: 976
+crashmodule: 214 566
+minifull: 1106 1025
+youtube: 1125
+bugweb: 218
+mcp: 1033
+exportwindow: 855
+release: 1158 1170
+cswindows: 1153
+androidids: 565
+androidids-36-memory: 1175

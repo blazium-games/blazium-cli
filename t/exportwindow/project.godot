@@ -1,0 +1,17 @@
+config_version=5
+[application]
+config/name="ExportWindow"
+config/version="1.0.0"
+run/main_scene="res://main.tscn"
+analytics/enabled=true
+analytics/app_id="00000000-0000-4000-8000-000000000855"
+analytics/endpoint="https://127.0.0.1:9/events"
+crash_reporter/enabled=true
+crash_reporter/upload_mode=1
+crash_reporter/app_id="00000000-0000-4000-8000-000000000855"
+crash_reporter/endpoint="https://127.0.0.1:9/crashes"
+[editor_plugins]
+enabled=PackedStringArray("res://addons/w/plugin.cfg")
+[rendering]
+renderer/rendering_method="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true

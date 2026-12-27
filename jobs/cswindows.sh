@@ -1,0 +1,6 @@
+# The C# editor on Windows: every import and export has to end by itself with the right code.
+editor mono; for k in debug release; do cdn windows_${k}_x86_64.mono.exe && cp tpl/windows_${k}_x86_64.mono.exe "$TD/windows_${k}_x86_64.exe"; done; ls -la "$TD"
+cd t/cswindows; python -u check.py $V "$(cygpath -m "$X")" > out.txt 2>&1; cut -c1-300 out.txt; grep -q '|export of a broken project|' out.txt || exit
+b=$(grep '^RESULT' out.txt | grep -E '\|(import|export (debug|release) [0-9]|export pack)\|' | grep -v 'exit 0 '); n=$(ls debug[123]/game.exe release[123]/game.exe 2>/dev/null | wc -l); [ -z "$b" ] && [ $n = 6 ]; pf $? 1153 "Windows: import and 7 exports of a C# game end with 0" "Windows: $n of 6 C# games exported, $(echo "$b" | grep -c RESULT) of 8 runs of the C# editor end wrong, first: $(echo "$b" | head -1 | cut -d'|' -f3-)"
+grep '|export of a broken project|' out.txt | grep -q 'exit 1 '; pf $? 1153 "Windows: the export of a broken C# project ends with 1" "Windows: broken C# project: $(grep '|export of a broken project|' out.txt | cut -d'|' -f4)"
+s=$(grep -c '^RESULT.*|start .*exit 0 ' out.txt); [ $s = 2 ]; pf $? 1153 "Windows: the exported C# games start and end" "Windows: $s of 2 exported C# games start and end with 0"

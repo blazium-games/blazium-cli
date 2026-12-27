@@ -1,0 +1,6 @@
+# The engine's own tests for mini games: saves, sound, network, keyboard, and the warning about a large package.
+editor; cdn blazium_host_release.zip; (cd t/minifull; npm install --no-save --prefix . playwright-core@1.49.1 > /dev/null 2>&1)
+node t/minifull/start.test.mjs "$X" tpl/blazium_host_release.zip > out/start.txt 2>&1; cut -c1-400 out/start.txt | head -80
+for p in WeChat Douyin TikTok; do if grep -q "^ok: $p" out/start.txt; then r 1106 PASS "$p: sound, server, keyboard and saves work"; elif grep -q "^FAILED: $p" out/start.txt; then r 1106 FAIL "$p: $(sed -n "/^FAILED: $p/,/^\(ok\|FAILED: [^${p:0:1}]\)/p" out/start.txt | grep -E 'SCRIPT ERROR|did not happen|rror|export ended|gone' | head -1 | sed 's, Messages:,,')"; else r 1106 ERROR "$p: no result"; fi; done
+node t/minifull/size.test.mjs "$X" > out/size.txt 2>&1; c=$?; grep -E '^(ok|FAILED)' out/size.txt; [ $(grep -cE '^(ok|FAILED)' out/size.txt) = 7 ] || { tail -20 out/size.txt; r 1025 ERROR "the size test did not end"; exit; }
+pf $c 1025 "the export warns about a package that WeChat, Douyin or TikTok refuses" "$(grep -c '^FAILED' out/size.txt) of 7 packages get a wrong size warning, first: $(grep '^FAILED' out/size.txt | head -1 | cut -d' ' -f2-)"

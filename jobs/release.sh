@@ -1,0 +1,2 @@
+# The release itself: checksums, the files on the CDN and the upload to blazium.games. Reads only public pages.
+python3 -u t/release/check.py "$V" > out/release.txt 2>&1; cut -c1-1500 out/release.txt; grep -E '^[0-9]+\|(PASS|FAIL|ERROR)\|' out/release.txt | while IFS='|' read -r t s x; do r $t $s "$x"; done; grep -q Traceback out/release.txt && r 1170 ERROR "the check of the release broke: $(tail -1 out/release.txt)"

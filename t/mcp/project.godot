@@ -1,0 +1,7 @@
+config_version=5
+[application]
+config/name="Mcp1033"
+[editor_plugins]
+enabled=PackedStringArray("res://addons/probe/plugin.cfg")
+[rendering]
+renderer/rendering_method="gl_compatibility"

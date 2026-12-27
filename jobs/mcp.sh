@@ -1,0 +1,6 @@
+# The editor's MCP tools for analytics: do they look into the template, and can they set the performance options.
+editor; cdn web_nothreads_release.zip; cp tpl/web_nothreads_release.zip "$TD/"; cp "$(readlink -f "$(command -v python3)")" tpl/without # any program without our analytics
+sed -i "s#WITHOUT#$ROOT/tpl/without#; s#WITH#$ROOT/tpl/web_nothreads_release.zip#" t/mcp/export_presets.cfg; import t/mcp; timeout 180 "$X" --headless --editor --path t/mcp > out/mcp.txt 2>&1; grep -a '^MCP\|SCRIPT ERROR\|Parse' out/mcp.txt | cut -c1-600; grep -aq '^MCP set' out/mcp.txt || { tail -20 out/mcp.txt; exit; }
+bad=; m() { grep -aq "$1" out/mcp.txt || bad="$bad $2;"; }; m '^MCP preset installed true' 'installed template'; m '^MCP preset with true' 'custom template with analytics'; m '^MCP preset without false' 'template without analytics'; m '^MCP preset missing <null>' 'missing template'
+[ -z "$bad" ]; pf $? 1033 "the editor's MCP tool says right which templates have analytics" "the editor's MCP tool is wrong about:$bad"; bad=; m '^MCP ask .*requires_confirmation": true' 'does not ask first'; m '^MCP set true true 30' 'does not set them after a yes'
+[ -z "$bad" ]; pf $? 1033 "the editor's MCP tool sets the performance options after a yes" "the editor's MCP tool and the performance options:$bad"

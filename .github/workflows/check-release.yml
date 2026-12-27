@@ -402,8 +402,162 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "results-slowstart-${{ matrix.os }}", path: results, if-no-files-found: ignore }
+  cert:
+    needs: [plan]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' cert ')) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-24.04, windows-latest] } }
+    env: { KEY: "${{ matrix.os }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash run.sh cert
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-cert-${{ matrix.os }}", path: results, if-no-files-found: ignore }
+  lookup:
+    needs: [plan]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' lookup ')) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-24.04, windows-latest] } }
+    env: { KEY: "${{ matrix.os }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash run.sh lookup
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-lookup-${{ matrix.os }}", path: results, if-no-files-found: ignore }
+  crashmodule:
+    needs: [plan]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' crashmodule ')) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-24.04, windows-2022] } }
+    env: { KEY: "${{ matrix.os }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash run.sh crashmodule
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-crashmodule-${{ matrix.os }}", path: results, if-no-files-found: ignore }
+  minifull:
+    needs: [plan]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' minifull ')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash run.sh minifull
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-minifull", path: results, if-no-files-found: ignore }
+  youtube:
+    needs: [plan]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' youtube ')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash run.sh youtube
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-youtube", path: results, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-youtube", path: "**/shots/*", retention-days: 5, if-no-files-found: ignore }
+  bugweb:
+    needs: [plan]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' bugweb ')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash run.sh bugweb
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-bugweb", path: results, if-no-files-found: ignore }
+  mcp:
+    needs: [plan]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' mcp ')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash run.sh mcp
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-mcp", path: results, if-no-files-found: ignore }
+  exportwindow:
+    needs: [plan]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' exportwindow ')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash run.sh exportwindow
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-exportwindow", path: results, if-no-files-found: ignore }
+  release:
+    needs: [plan]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' release ')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash run.sh release
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-release", path: results, if-no-files-found: ignore }
+  cswindows:
+    needs: [plan]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' cswindows ')) }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v5
+        with: { dotnet-version: 10.0.300 }
+      - run: bash run.sh cswindows
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-cswindows", path: results, if-no-files-found: ignore }
+  androididsexport:
+    needs: [plan]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' androididsexport ') || contains(needs.plan.outputs.only, ' androidids ')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash run.sh androididsexport
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-androididsexport", path: results, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: idapks, path: idapks, retention-days: 3, if-no-files-found: ignore }
+  androidids:
+    needs: [plan, androididsexport]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' androidids ')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy: { fail-fast: false, matrix: { key: ["30-on", "30-off", "36-on", "36-off", "36-memory"] } }
+    env: { KEY: "${{ matrix.key }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with: { name: idapks, path: idapks }
+      - run: bash run.sh androidids
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-androidids-${{ matrix.key }}", path: results, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-androidids-${{ matrix.key }}", path: "**/shots/*", retention-days: 5, if-no-files-found: ignore }
   table:
-    needs: [mini, features, portals, wait, csharp, ads, names, tv, sessions, personal, longframe, webnames, upload, ios, iossim, androidexport, android, prepare, luaumac, mac, consent, angle, ioscrash, ioscrashsim, slowstart]
+    needs: [mini, features, portals, wait, csharp, ads, names, tv, sessions, personal, longframe, webnames, upload, ios, iossim, androidexport, android, prepare, luaumac, mac, consent, angle, ioscrash, ioscrashsim, slowstart, cert, lookup, crashmodule, minifull, youtube, bugweb, mcp, exportwindow, release, cswindows, androididsexport, androidids]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
