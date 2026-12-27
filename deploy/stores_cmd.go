@@ -187,7 +187,7 @@ func checkCommand(opts Options) *cobra.Command {
 	var target string
 	cmd := &cobra.Command{
 		Use:   "check <game.apk|game.aab>",
-		Short: "Check an Android build for headsets or TVs before you upload it (contacts nobody)",
+		Short: "Check an Android build for phones, headsets or TVs offline",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			res, err := stores.CheckAndroid(args[0], target)

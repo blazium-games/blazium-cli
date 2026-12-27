@@ -209,6 +209,14 @@ func headsetBuild() androidBuild {
 				el("activity-alias", "name=com.example.Launcher targetActivity=com.example.App", filter("com.oculus.intent.category.VR"))))}
 }
 
+func phoneBuild() androidBuild {
+	return androidBuild{class: "Lcom/example/App;", align: 16384, abis: []string{"arm64-v8a"}, signed: true,
+		manifest: el("manifest", "package=com.example.game versionName=1.2 versionCode=7",
+			el("uses-sdk", "minSdkVersion=32 targetSdkVersion=36"),
+			el("application", "",
+				el("activity", "name=com.example.App screenOrientation=portrait", filter("android.intent.category.LAUNCHER"))))}
+}
+
 func tvBuild() androidBuild {
 	return androidBuild{class: "Lcom/example/App;", align: 16384, abis: []string{"armeabi-v7a", "arm64-v8a"}, signed: true,
 		manifest: el("manifest", "package=com.example.game versionName=1.2 versionCode=7",
@@ -224,6 +232,7 @@ func TestCheckAndroidAccepts(t *testing.T) {
 		build        androidBuild
 	}{
 		{"game.apk", "meta", headsetBuild()}, {"game.apk", "pico", headsetBuild()},
+		{"game.aab", "google-play", phoneBuild()}, {"game.apk", "google-play", phoneBuild()},
 		{"game.aab", "android-tv", tvBuild()}, {"game.apk", "android-tv", tvBuild()},
 	} {
 		for _, wide := range []bool{false, true} {
@@ -231,6 +240,9 @@ func TestCheckAndroidAccepts(t *testing.T) {
 			got, err := CheckAndroid(c.build.write(t, c.file), c.target)
 			if err != nil {
 				t.Fatalf("%s for %s: %v", c.file, c.target, err)
+			}
+			if c.target == "google-play" && (got.For != c.target || (len(got.Warnings) > 0) != (c.file == "game.apk")) {
+				t.Errorf("unexpected Google Play result for %s: %+v", c.file, got)
 			}
 			if !got.OK || got.Package != "com.example.game" || got.Version != "1.2" || got.VersionCode != "7" || got.TargetSDK < 34 {
 				t.Errorf("%s for %s: %+v", c.file, c.target, got)
@@ -266,10 +278,13 @@ func TestCheckAndroidFinds(t *testing.T) {
 		"microphone": {"game.aab", "android-tv", "hardware.microphone", tvBuild(), func(b *androidBuild) {
 			b.manifest.kids = append(b.manifest.kids, el("uses-permission", "name=android.permission.RECORD_AUDIO"))
 		}},
-		"tv min":   {"game.aab", "android-tv", "31 or lower", tvBuild(), func(b *androidBuild) { b.manifest.kids[0].attrs["minSdkVersion"] = "32" }},
-		"tv 32":    {"game.aab", "android-tv", "armeabi-v7a", tvBuild(), func(b *androidBuild) { b.abis = []string{"arm64-v8a"} }},
-		"pages":    {"game.aab", "android-tv", "16 KB: arm64-v8a/libgame.so", tvBuild(), func(b *androidBuild) { b.align = 4096 }},
-		"portrait": {"game.aab", "android-tv", "portrait", tvBuild(), func(b *androidBuild) { app(b).kids[0].attrs["screenOrientation"] = "1" }},
+		"phone sdk":   {"game.aab", "google-play", "target SDK is 35", phoneBuild(), func(b *androidBuild) { b.manifest.kids[0].attrs["targetSdkVersion"] = "35" }},
+		"phone pages": {"game.aab", "google-play", "16 KB: arm64-v8a/libgame.so", phoneBuild(), func(b *androidBuild) { b.align = 4096 }},
+		"phone debug": {"game.aab", "google-play", "debug build", phoneBuild(), func(b *androidBuild) { app(b).attrs["debuggable"] = "true" }},
+		"tv min":      {"game.aab", "android-tv", "31 or lower", tvBuild(), func(b *androidBuild) { b.manifest.kids[0].attrs["minSdkVersion"] = "32" }},
+		"tv 32":       {"game.aab", "android-tv", "armeabi-v7a", tvBuild(), func(b *androidBuild) { b.abis = []string{"arm64-v8a"} }},
+		"pages":       {"game.aab", "android-tv", "16 KB: arm64-v8a/libgame.so", tvBuild(), func(b *androidBuild) { b.align = 4096 }},
+		"portrait":    {"game.aab", "android-tv", "portrait", tvBuild(), func(b *androidBuild) { app(b).kids[0].attrs["screenOrientation"] = "1" }},
 	} {
 		c.change(&c.build)
 		got, err := CheckAndroid(c.build.write(t, c.file), c.target)
