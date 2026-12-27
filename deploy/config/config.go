@@ -130,6 +130,87 @@ type StoresConfig struct {
 	Aptoide struct {
 		Key string `yaml:"key"`
 	} `yaml:"aptoide"`
+	Snap struct {
+		Credentials string `yaml:"credentials"`
+	} `yaml:"snap"`
+	Xbox struct {
+		Product      string `yaml:"product"`
+		TenantID     string `yaml:"tenant_id"`
+		ClientID     string `yaml:"client_id"`
+		ClientSecret string `yaml:"client_secret"`
+	} `yaml:"xbox"`
+	Gumroad struct {
+		Product string `yaml:"product"`
+		Token   string `yaml:"token"`
+	} `yaml:"gumroad"`
+	Fourthwall struct {
+		Product  string `yaml:"product"`
+		Username string `yaml:"username"`
+		Password string `yaml:"password"`
+	} `yaml:"fourthwall"`
+	IndieGala struct {
+		Email string `yaml:"email"`
+		Token string `yaml:"token"`
+	} `yaml:"indiegala"`
+	GameJolt struct {
+		Game    string `yaml:"game"`
+		Package string `yaml:"package"`
+		Token   string `yaml:"token"`
+	} `yaml:"game_jolt"`
+	Viverse struct {
+		AppID    string `yaml:"app_id"`
+		Email    string `yaml:"email"`
+		Password string `yaml:"password"`
+	} `yaml:"viverse"`
+	Reddit struct {
+		Token string `yaml:"token"`
+	} `yaml:"reddit"`
+	Facebook struct {
+		AppID string `yaml:"app_id"`
+		Token string `yaml:"token"`
+	} `yaml:"facebook_instant"`
+	Telegram struct {
+		Token string `yaml:"bot_token"`
+	} `yaml:"telegram"`
+	Line struct {
+		LiffID        string `yaml:"liff_id"`
+		ChannelID     string `yaml:"channel_id"`
+		ChannelSecret string `yaml:"channel_secret"`
+	} `yaml:"line"`
+	WeChat struct {
+		AppID string `yaml:"app_id"`
+		Key   string `yaml:"key"`
+	} `yaml:"wechat"`
+	Douyin struct {
+		AppID string `yaml:"app_id"`
+		Token string `yaml:"token"`
+	} `yaml:"douyin"`
+	TikTok struct {
+		ClientKey string `yaml:"client_key"`
+		Email     string `yaml:"email"`
+		Password  string `yaml:"password"`
+	} `yaml:"tiktok"`
+	Meituan struct {
+		AppID     string `yaml:"app_id"`
+		AppSecret string `yaml:"app_secret"`
+	} `yaml:"meituan"`
+	Alipay struct {
+		AppID       string `yaml:"app_id"`
+		IdentityKey string `yaml:"identity_key"`
+	} `yaml:"alipay"`
+	Bilibili struct {
+		User  string `yaml:"user"`
+		Token string `yaml:"token"`
+	} `yaml:"bilibili"`
+	Zalo struct {
+		AppID string `yaml:"app_id"`
+		Token string `yaml:"token"`
+	} `yaml:"zalo"`
+	Oppo struct {
+		Package      string `yaml:"package"`
+		ClientID     string `yaml:"client_id"`
+		ClientSecret string `yaml:"client_secret"`
+	} `yaml:"oppo"`
 }
 
 type GamesConfig struct {
@@ -283,6 +364,49 @@ func applyEnvDefaults(cfg *Config, names *[]string) {
 	set(&cfg.Stores.Stove.Password, "BLAZIUM_STOVE_PASSWORD")
 	set(&cfg.Stores.Stove.CallerDetail, "BLAZIUM_STOVE_CALLER_DETAIL")
 	set(&cfg.Stores.Aptoide.Key, "BLAZIUM_APTOIDE_API_KEY")
+	set(&cfg.Stores.Snap.Credentials, "BLAZIUM_SNAPCRAFT_CREDENTIALS")
+	set(&cfg.Stores.Xbox.Product, "BLAZIUM_XBOX_PRODUCT")
+	set(&cfg.Stores.Xbox.TenantID, "BLAZIUM_XBOX_TENANT_ID")
+	set(&cfg.Stores.Xbox.ClientID, "BLAZIUM_XBOX_CLIENT_ID")
+	set(&cfg.Stores.Xbox.ClientSecret, "BLAZIUM_XBOX_CLIENT_SECRET")
+	set(&cfg.Stores.Gumroad.Product, "BLAZIUM_GUMROAD_PRODUCT")
+	set(&cfg.Stores.Gumroad.Token, "BLAZIUM_GUMROAD_TOKEN")
+	set(&cfg.Stores.Fourthwall.Product, "BLAZIUM_FOURTHWALL_PRODUCT")
+	set(&cfg.Stores.Fourthwall.Username, "BLAZIUM_FOURTHWALL_USERNAME")
+	set(&cfg.Stores.Fourthwall.Password, "BLAZIUM_FOURTHWALL_PASSWORD")
+	set(&cfg.Stores.IndieGala.Email, "BLAZIUM_INDIEGALA_EMAIL")
+	set(&cfg.Stores.IndieGala.Token, "BLAZIUM_INDIEGALA_TOKEN")
+	set(&cfg.Stores.GameJolt.Game, "BLAZIUM_GAMEJOLT_GAME")
+	set(&cfg.Stores.GameJolt.Package, "BLAZIUM_GAMEJOLT_PACKAGE")
+	set(&cfg.Stores.GameJolt.Token, "BLAZIUM_GAMEJOLT_TOKEN")
+	set(&cfg.Stores.Viverse.AppID, "BLAZIUM_VIVERSE_APP_ID")
+	set(&cfg.Stores.Viverse.Email, "BLAZIUM_VIVERSE_EMAIL")
+	set(&cfg.Stores.Viverse.Password, "BLAZIUM_VIVERSE_PASSWORD")
+	set(&cfg.Stores.Reddit.Token, "BLAZIUM_REDDIT_TOKEN")
+	set(&cfg.Stores.Facebook.AppID, "BLAZIUM_FACEBOOK_APP_ID")
+	set(&cfg.Stores.Facebook.Token, "BLAZIUM_FACEBOOK_TOKEN")
+	set(&cfg.Stores.Telegram.Token, "BLAZIUM_TELEGRAM_BOT_TOKEN")
+	set(&cfg.Stores.Line.LiffID, "BLAZIUM_LINE_LIFF_ID")
+	set(&cfg.Stores.Line.ChannelID, "BLAZIUM_LINE_CHANNEL_ID")
+	set(&cfg.Stores.Line.ChannelSecret, "BLAZIUM_LINE_CHANNEL_SECRET")
+	set(&cfg.Stores.WeChat.AppID, "BLAZIUM_WECHAT_APP_ID")
+	set(&cfg.Stores.WeChat.Key, "BLAZIUM_WECHAT_KEY")
+	set(&cfg.Stores.Douyin.AppID, "BLAZIUM_DOUYIN_APP_ID")
+	set(&cfg.Stores.Douyin.Token, "BLAZIUM_DOUYIN_TOKEN")
+	set(&cfg.Stores.TikTok.ClientKey, "BLAZIUM_TIKTOK_CLIENT_KEY")
+	set(&cfg.Stores.TikTok.Email, "BLAZIUM_TIKTOK_EMAIL")
+	set(&cfg.Stores.TikTok.Password, "BLAZIUM_TIKTOK_PASSWORD")
+	set(&cfg.Stores.Meituan.AppID, "BLAZIUM_MEITUAN_APP_ID")
+	set(&cfg.Stores.Meituan.AppSecret, "BLAZIUM_MEITUAN_APP_SECRET")
+	set(&cfg.Stores.Alipay.AppID, "BLAZIUM_ALIPAY_APP_ID")
+	set(&cfg.Stores.Alipay.IdentityKey, "BLAZIUM_ALIPAY_IDENTITY_KEY")
+	set(&cfg.Stores.Bilibili.User, "BLAZIUM_BILIBILI_USER")
+	set(&cfg.Stores.Bilibili.Token, "BLAZIUM_BILIBILI_TOKEN")
+	set(&cfg.Stores.Zalo.AppID, "BLAZIUM_ZALO_APP_ID")
+	set(&cfg.Stores.Zalo.Token, "BLAZIUM_ZALO_TOKEN")
+	set(&cfg.Stores.Oppo.Package, "BLAZIUM_OPPO_PACKAGE")
+	set(&cfg.Stores.Oppo.ClientID, "BLAZIUM_OPPO_CLIENT_ID")
+	set(&cfg.Stores.Oppo.ClientSecret, "BLAZIUM_OPPO_CLIENT_SECRET")
 }
 
 // FirstNonEmpty returns the first non-empty string.
@@ -421,6 +545,87 @@ func (c *Config) Redacted() map[string]any {
 			"caller_detail": redactIfSet(c.Stores.Stove.CallerDetail),
 		},
 		"aptoide": map[string]any{"key": redactIfSet(c.Stores.Aptoide.Key)},
+		"snap": map[string]any{
+			"credentials": redactIfSet(c.Stores.Snap.Credentials),
+		},
+		"xbox": map[string]any{
+			"product":       c.Stores.Xbox.Product,
+			"tenant_id":     c.Stores.Xbox.TenantID,
+			"client_id":     c.Stores.Xbox.ClientID,
+			"client_secret": redactIfSet(c.Stores.Xbox.ClientSecret),
+		},
+		"gumroad": map[string]any{
+			"product": c.Stores.Gumroad.Product,
+			"token":   redactIfSet(c.Stores.Gumroad.Token),
+		},
+		"fourthwall": map[string]any{
+			"product":  c.Stores.Fourthwall.Product,
+			"username": redactIfSet(c.Stores.Fourthwall.Username),
+			"password": redactIfSet(c.Stores.Fourthwall.Password),
+		},
+		"indiegala": map[string]any{
+			"email": redactIfSet(c.Stores.IndieGala.Email),
+			"token": redactIfSet(c.Stores.IndieGala.Token),
+		},
+		"game_jolt": map[string]any{
+			"game":    c.Stores.GameJolt.Game,
+			"package": c.Stores.GameJolt.Package,
+			"token":   redactIfSet(c.Stores.GameJolt.Token),
+		},
+		"viverse": map[string]any{
+			"app_id":   c.Stores.Viverse.AppID,
+			"email":    redactIfSet(c.Stores.Viverse.Email),
+			"password": redactIfSet(c.Stores.Viverse.Password),
+		},
+		"reddit": map[string]any{
+			"token": redactIfSet(c.Stores.Reddit.Token),
+		},
+		"facebook_instant": map[string]any{
+			"app_id": c.Stores.Facebook.AppID,
+			"token":  redactIfSet(c.Stores.Facebook.Token),
+		},
+		"telegram": map[string]any{
+			"bot_token": redactIfSet(c.Stores.Telegram.Token),
+		},
+		"line": map[string]any{
+			"liff_id":        c.Stores.Line.LiffID,
+			"channel_id":     c.Stores.Line.ChannelID,
+			"channel_secret": redactIfSet(c.Stores.Line.ChannelSecret),
+		},
+		"wechat": map[string]any{
+			"app_id": c.Stores.WeChat.AppID,
+			"key":    redactIfSet(c.Stores.WeChat.Key),
+		},
+		"douyin": map[string]any{
+			"app_id": c.Stores.Douyin.AppID,
+			"token":  redactIfSet(c.Stores.Douyin.Token),
+		},
+		"tiktok": map[string]any{
+			"client_key": c.Stores.TikTok.ClientKey,
+			"email":      redactIfSet(c.Stores.TikTok.Email),
+			"password":   redactIfSet(c.Stores.TikTok.Password),
+		},
+		"meituan": map[string]any{
+			"app_id":     c.Stores.Meituan.AppID,
+			"app_secret": redactIfSet(c.Stores.Meituan.AppSecret),
+		},
+		"alipay": map[string]any{
+			"app_id":       c.Stores.Alipay.AppID,
+			"identity_key": redactIfSet(c.Stores.Alipay.IdentityKey),
+		},
+		"bilibili": map[string]any{
+			"user":  c.Stores.Bilibili.User,
+			"token": redactIfSet(c.Stores.Bilibili.Token),
+		},
+		"zalo": map[string]any{
+			"app_id": c.Stores.Zalo.AppID,
+			"token":  redactIfSet(c.Stores.Zalo.Token),
+		},
+		"oppo": map[string]any{
+			"package":       c.Stores.Oppo.Package,
+			"client_id":     c.Stores.Oppo.ClientID,
+			"client_secret": redactIfSet(c.Stores.Oppo.ClientSecret),
+		},
 	}
 }
 
@@ -494,6 +699,63 @@ var knownEnvNames = []string{
 	"BLAZIUM_STOVE_PASSWORD",
 	"BLAZIUM_STOVE_CALLER_DETAIL",
 	"BLAZIUM_STOVE_UPLOADER",
+	"BLAZIUM_SNAPCRAFT_CREDENTIALS",
+	"BLAZIUM_SNAPCRAFT",
+	"BLAZIUM_XBOX_PRODUCT",
+	"BLAZIUM_XBOX_TENANT_ID",
+	"BLAZIUM_XBOX_CLIENT_ID",
+	"BLAZIUM_XBOX_CLIENT_SECRET",
+	"BLAZIUM_PACKAGE_UPLOADER",
+	"BLAZIUM_GUMROAD_PRODUCT",
+	"BLAZIUM_GUMROAD_TOKEN",
+	"BLAZIUM_GUMROAD_CLI",
+	"BLAZIUM_FOURTHWALL_PRODUCT",
+	"BLAZIUM_FOURTHWALL_USERNAME",
+	"BLAZIUM_FOURTHWALL_PASSWORD",
+	"BLAZIUM_INDIEGALA_EMAIL",
+	"BLAZIUM_INDIEGALA_TOKEN",
+	"BLAZIUM_GALAK",
+	"BLAZIUM_GAMEJOLT_GAME",
+	"BLAZIUM_GAMEJOLT_PACKAGE",
+	"BLAZIUM_GAMEJOLT_TOKEN",
+	"BLAZIUM_GJPUSH",
+	"BLAZIUM_VIVERSE_APP_ID",
+	"BLAZIUM_VIVERSE_EMAIL",
+	"BLAZIUM_VIVERSE_PASSWORD",
+	"BLAZIUM_VIVERSE_CLI",
+	"BLAZIUM_REDDIT_TOKEN",
+	"BLAZIUM_DEVVIT_CLI",
+	"BLAZIUM_FACEBOOK_APP_ID",
+	"BLAZIUM_FACEBOOK_TOKEN",
+	"BLAZIUM_TELEGRAM_BOT_TOKEN",
+	"BLAZIUM_LINE_LIFF_ID",
+	"BLAZIUM_LINE_CHANNEL_ID",
+	"BLAZIUM_LINE_CHANNEL_SECRET",
+	"BLAZIUM_WECHAT_APP_ID",
+	"BLAZIUM_WECHAT_KEY",
+	"BLAZIUM_WECHAT_CLI",
+	"BLAZIUM_DOUYIN_APP_ID",
+	"BLAZIUM_DOUYIN_TOKEN",
+	"BLAZIUM_DOUYIN_CLI",
+	"BLAZIUM_TIKTOK_CLIENT_KEY",
+	"BLAZIUM_TIKTOK_EMAIL",
+	"BLAZIUM_TIKTOK_PASSWORD",
+	"BLAZIUM_TIKTOK_CLI",
+	"BLAZIUM_MEITUAN_APP_ID",
+	"BLAZIUM_MEITUAN_APP_SECRET",
+	"BLAZIUM_MEITUAN_CLI",
+	"BLAZIUM_ALIPAY_APP_ID",
+	"BLAZIUM_ALIPAY_IDENTITY_KEY",
+	"BLAZIUM_ALIPAY_CLI",
+	"BLAZIUM_BILIBILI_USER",
+	"BLAZIUM_BILIBILI_TOKEN",
+	"BLAZIUM_BILIBILI_CLI",
+	"BLAZIUM_ZALO_APP_ID",
+	"BLAZIUM_ZALO_TOKEN",
+	"BLAZIUM_ZALO_CLI",
+	"BLAZIUM_OPPO_PACKAGE",
+	"BLAZIUM_OPPO_CLIENT_ID",
+	"BLAZIUM_OPPO_CLIENT_SECRET",
 	"BLAZIUM_APTOIDE_API_KEY",
 	"BUTLER_API_KEY",
 	"BUTLER_STEAM_REFRESH_TOKEN",

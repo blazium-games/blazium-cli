@@ -49,7 +49,7 @@ func storeCommands(opts Options, configPath *string) []*cobra.Command {
 		},
 	}
 	playCmd.Flags().StringVar(&play.Package, "package", "", "Android package name, such as com.example.game")
-	playCmd.Flags().StringVar(&play.Track, "track", "", "internal, alpha, beta, production or a track of your own (default internal)")
+	playCmd.Flags().StringVar(&play.Track, "track", "", "internal, alpha, beta, production or a track of your own. A device type goes in front, such as tv:qa for internal tests on Android TV (default internal)")
 	playCmd.Flags().StringVar(&play.Status, "status", "draft", "draft, completed (everyone on the track) or inProgress (staged)")
 	playCmd.Flags().Float64Var(&play.UserFraction, "user-fraction", 0, "Share of players for --status inProgress, such as 0.1")
 	playCmd.Flags().StringVar(&play.Name, "name", "", "Release name (default: the version name of the bundle)")
@@ -160,6 +160,25 @@ func storeCommands(opts Options, configPath *string) []*cobra.Command {
 		group("stove", "STOVE uploads", stoveCommand(opts, configPath)),
 		group("aptoide", "Aptoide uploads", aptoideCommand(opts, configPath)),
 		group("altstore", "The source file for AltStore, SideStore and Feather", altStoreCommand(opts, configPath)),
+		group("snap", "Snap Store uploads", snapCommand(opts, configPath)),
+		group("xbox", "Xbox and Xbox on PC package uploads", xboxCommand(opts, configPath)),
+		group("gumroad", "Gumroad uploads", gumroadCommand(opts, configPath)),
+		group("fourthwall", "Fourthwall uploads", fourthwallCommand(opts, configPath)),
+		group("indiegala", "IndieGala uploads", indieGalaCommand(opts, configPath)),
+		group("game-jolt", "Game Jolt uploads", gameJoltCommand(opts, configPath)),
+		group("viverse", "VIVERSE uploads", viverseCommand(opts, configPath)),
+		group("reddit", "Reddit game uploads (Devvit)", redditCommand(opts, configPath)),
+		group("facebook-instant", "Facebook Instant Games uploads", facebookCommand(opts, configPath)),
+		group("telegram", "The address that a Telegram bot opens", telegramCommand(opts, configPath)),
+		group("line", "The address that a LINE app opens", lineCommand(opts, configPath)),
+		group("wechat", "WeChat mini game uploads", weChatCommand(opts, configPath)),
+		group("douyin", "Douyin mini game uploads", douyinCommand(opts, configPath)),
+		group("tiktok", "TikTok mini game uploads", tikTokCommand(opts, configPath)),
+		group("meituan", "Meituan mini game uploads", meituanCommand(opts, configPath)),
+		group("alipay", "Alipay mini game uploads", alipayCommand(opts, configPath)),
+		group("bilibili", "Bilibili mini game uploads", bilibiliCommand(opts, configPath)),
+		group("zalo", "Zalo Mini App uploads", zaloCommand(opts, configPath)),
+		group("oppo", "OPPO App Market uploads", oppoCommand(opts, configPath)),
 	}
 }
 

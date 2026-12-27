@@ -60,7 +60,9 @@ Remote control (running editor):
 Deploy (stores):
   deploy tools|steam|itch|google-play|app-store|epic|gog|microsoft-store|
          galaxy-store|appgallery|amazon|nexus-mods|stove|aptoide|altstore|meta|poki|
-         nimble-fox|sidequest
+         nimble-fox|sidequest|snap|xbox|gumroad|fourthwall|indiegala|game-jolt|
+         viverse|reddit|facebook-instant|telegram|line|wechat|douyin|tiktok|meituan|
+         alipay|bilibili|zalo|oppo
 
 Games service (formerly chauffeur):
   games build|addfiles|genbuild|addchangelog|setfiles

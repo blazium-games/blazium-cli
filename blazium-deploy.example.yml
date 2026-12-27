@@ -86,6 +86,87 @@ stove:
 aptoide:
   key: ${BLAZIUM_APTOIDE_API_KEY}
 
+snap:
+  credentials: ${BLAZIUM_SNAPCRAFT_CREDENTIALS}
+
+xbox:
+  product: 9NBLGGH4R315
+  tenant_id: 00000000-0000-0000-0000-000000000000
+  client_id: 00000000-0000-0000-0000-000000000000
+  client_secret: ${BLAZIUM_XBOX_CLIENT_SECRET}
+
+gumroad:
+  product: my-game
+  token: ${BLAZIUM_GUMROAD_TOKEN}
+
+fourthwall:
+  product: 00000000-0000-0000-0000-000000000000
+  username: ${BLAZIUM_FOURTHWALL_USERNAME}
+  password: ${BLAZIUM_FOURTHWALL_PASSWORD}
+
+indiegala:
+  email: ${BLAZIUM_INDIEGALA_EMAIL}
+  token: ${BLAZIUM_INDIEGALA_TOKEN}
+
+game_jolt:
+  game: "12345"
+  package: "67890"
+  token: ${BLAZIUM_GAMEJOLT_TOKEN}
+
+viverse:
+  app_id: your-app-id
+  email: ${BLAZIUM_VIVERSE_EMAIL}
+  password: ${BLAZIUM_VIVERSE_PASSWORD}
+
+reddit:
+  token: ${BLAZIUM_REDDIT_TOKEN}
+
+facebook_instant:
+  app_id: "1234567890"
+  token: ${BLAZIUM_FACEBOOK_TOKEN}
+
+telegram:
+  bot_token: ${BLAZIUM_TELEGRAM_BOT_TOKEN}
+
+line:
+  liff_id: 1234567890-AbcdEfgh
+  channel_id: "1234567890"
+  channel_secret: ${BLAZIUM_LINE_CHANNEL_SECRET}
+
+wechat:
+  app_id: wx0123456789
+  key: ${BLAZIUM_WECHAT_KEY}
+
+douyin:
+  app_id: tt0123456789
+  token: ${BLAZIUM_DOUYIN_TOKEN}
+
+tiktok:
+  client_key: your-client-key
+  email: ${BLAZIUM_TIKTOK_EMAIL}
+  password: ${BLAZIUM_TIKTOK_PASSWORD}
+
+meituan:
+  app_id: your-app-id
+  app_secret: ${BLAZIUM_MEITUAN_APP_SECRET}
+
+alipay:
+  app_id: "2021000000000000"
+  identity_key: ${BLAZIUM_ALIPAY_IDENTITY_KEY}
+
+bilibili:
+  user: "123456"
+  token: ${BLAZIUM_BILIBILI_TOKEN}
+
+zalo:
+  app_id: "1234567890"
+  token: ${BLAZIUM_ZALO_TOKEN}
+
+oppo:
+  package: com.example.game
+  client_id: your-client-id
+  client_secret: ${BLAZIUM_OPPO_CLIENT_SECRET}
+
 games:
   access_token: ${BLAZIUM_ACCESS_TOKEN}
   secret_key: ${BLAZIUM_SECRET_KEY}

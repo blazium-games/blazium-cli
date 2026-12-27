@@ -42,8 +42,15 @@ func NewCommand(opts Options) *cobra.Command {
 	var configPath string
 	cmd := &cobra.Command{
 		Use:   "deploy",
-		Short: "Uploads to Steam, itch.io, Google Play, Meta Horizon, Poki and SideQuest",
+		Short: "Uploads to Steam, itch.io, Google Play, the App Store and many more",
 		Long: `Store deploy commands. Secrets stay in BLAZIUM_* env or ${NAME} references in blazium-deploy.yml.
+
+Desktop: steam, itch, epic, gog, microsoft-store, app-store, stove, snap, xbox, indiegala, game-jolt, gumroad, fourthwall, nexus-mods
+Mobile, TV and headsets: google-play, app-store, altstore, galaxy-store, appgallery, amazon, aptoide, oppo, meta, sidequest
+Web: poki, nimble-fox, viverse, reddit, facebook-instant, telegram, line, gumroad
+Mini games: wechat, douyin, tiktok, meituan, alipay, bilibili, zalo
+
+Every store command has --dry-run, which contacts nobody. Commands that show a version to players at once say so.
 
 steam-sync login tokens are full Steam account access; use deploy itch steam-logout to delete local creds.
 Builder password/shared_secret are never written unless you opt into a local maFile.

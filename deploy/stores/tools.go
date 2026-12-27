@@ -1,6 +1,7 @@
 package stores
 
 import (
+	"archive/zip"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -37,27 +38,49 @@ type ToolResult struct {
 	DryRun  bool     `json:"dry_run"`
 }
 
+// job is one start of a tool.
+type job struct {
+	command []string
+	dir     string // Folder to run in. Empty: the current one.
+	stdin   string
+	env     []string
+	secrets []string
+	both    bool // Return the messages together with the answer.
+}
+
 // run starts a tool. Its messages go to progress, and secrets are taken out of both streams.
 func run(ctx context.Context, progress io.Writer, env, secrets, command []string) (string, error) {
+	return runJob(ctx, progress, job{command: command, env: env, secrets: secrets})
+}
+
+func runJob(ctx context.Context, progress io.Writer, in job) (string, error) {
+	command := in.command
 	path, err := exec.LookPath(command[0])
 	if err != nil {
 		return "", fmt.Errorf("not_ready: %s was not found", command[0])
 	}
-	hide := func(text string) string {
-		for _, secret := range secrets {
-			if secret != "" {
-				text = strings.ReplaceAll(text, secret, "(hidden)")
-			}
-		}
-		return text
+	if path, err = filepath.Abs(path); err != nil {
+		return "", err
 	}
-	cmd := exec.CommandContext(ctx, path, command[1:]...)
-	cmd.Env = append(os.Environ(), env...)
+	program, args, err := batchFile(path, command[1:])
+	if err != nil {
+		return "", err
+	}
+	hide := func(text string) string { return hideAll(text, in.secrets) }
+	cmd := exec.CommandContext(ctx, program, args...)
+	cmd.Dir = in.dir
+	cmd.Env = append(os.Environ(), in.env...)
+	if in.stdin != "" {
+		cmd.Stdin = strings.NewReader(in.stdin)
+	}
 	if slices.Contains(command, "-mode=UploadBinary") {
 		unrealArgs(cmd)
 	}
 	var out, warnings strings.Builder
 	cmd.Stdout, cmd.Stderr = &out, &warnings
+	if in.both {
+		cmd.Stderr = &out
+	}
 	err = cmd.Run()
 	if text := strings.TrimSpace(hide(warnings.String())); text != "" {
 		fmt.Fprintln(progress, text)
@@ -66,6 +89,111 @@ func run(ctx context.Context, progress io.Writer, env, secrets, command []string
 		return "", fmt.Errorf("%s failed: %w: %s", filepath.Base(command[0]), err, strings.TrimSpace(hide(out.String())))
 	}
 	return hide(out.String()), nil
+}
+
+func hideAll(text string, secrets []string) string {
+	for _, secret := range secrets {
+		if secret = strings.TrimSpace(secret); secret != "" {
+			text = strings.ReplaceAll(text, secret, "(hidden)")
+		}
+	}
+	return text
+}
+
+// batchFile keeps arguments away from cmd.exe, which starts every .cmd file on Windows and reads & and %NAME% in them.
+func batchFile(path string, args []string) (string, []string, error) {
+	kind := strings.ToLower(filepath.Ext(path))
+	if kind != ".cmd" && kind != ".bat" {
+		return path, args, nil
+	}
+	dir := filepath.Dir(path)
+	if script := filepath.Join(dir, "node_modules", "npm", "bin", "npx-cli.js"); strings.EqualFold(filepath.Base(path), "npx.cmd") {
+		if _, err := os.Stat(script); err == nil {
+			node := filepath.Join(dir, "node.exe")
+			if _, err := os.Stat(node); err != nil {
+				if node, err = exec.LookPath("node"); err != nil {
+					return "", nil, fmt.Errorf("not_ready: node was not found")
+				}
+			}
+			return node, append([]string{script}, args...), nil
+		}
+	}
+	for _, arg := range args {
+		quoted := strings.ContainsAny(arg, " \t")
+		if strings.ContainsAny(arg, "\"\r\n") || strings.Count(arg, "%") > 1 || !quoted && strings.ContainsAny(arg, "&|<>^") {
+			return "", nil, fmt.Errorf("validation: Windows cannot give a value with \", %%, &, |, <, >, ^ or a line break to %s. Change the value, or name a program that is not a .cmd file", filepath.Base(path))
+		}
+	}
+	return path, args, nil
+}
+
+// npmTool is the start of a command: an installed program, or npx with a fixed version of a package.
+func npmTool(tool, pkg, program string) []string {
+	if tool != "" {
+		return []string{tool}
+	}
+	return []string{"npx", "--yes", "--package=" + pkg, program}
+}
+
+// npmEnv stops the install scripts of packages.
+var npmEnv = []string{"npm_config_ignore_scripts=true"}
+
+// exportDir returns the full path of an exported game that holds the named files.
+func exportDir(dir string, files ...string) (string, error) {
+	for _, name := range files {
+		if info, err := os.Stat(filepath.Join(dir, name)); err != nil || info.IsDir() {
+			return "", fmt.Errorf("validation: %s has no %s", dir, name)
+		}
+	}
+	if list, err := os.ReadDir(dir); err != nil || len(list) == 0 {
+		return "", fmt.Errorf("validation: %s must be a folder with the exported game", dir)
+	}
+	return filepath.Abs(dir)
+}
+
+// checkZip opens a ZIP file, looks for files at its top level, and returns its size.
+func checkZip(path string, files ...string) (int64, error) {
+	archive, err := zip.OpenReader(path)
+	if err != nil || !strings.EqualFold(filepath.Ext(path), ".zip") {
+		if err == nil {
+			_ = archive.Close()
+		}
+		return 0, fmt.Errorf("validation: %s is not a ZIP file", path)
+	}
+	defer archive.Close()
+	for _, name := range files {
+		if !slices.ContainsFunc(archive.File, func(f *zip.File) bool { return f.Name == name }) {
+			return 0, fmt.Errorf("validation: %s has no %s at its top level", path, name)
+		}
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return 0, err
+	}
+	return info.Size(), nil
+}
+
+// secretFile writes a secret that a tool wants as a file. Only this user can read it.
+func secretFile(value, prefix, name string) (path string, done func(), err error) {
+	done = func() {}
+	text, err := secretText(value, prefix, name)
+	if err != nil {
+		return "", done, err
+	}
+	temp, err := os.MkdirTemp("", "blazium-key-")
+	if err != nil {
+		return "", done, err
+	}
+	done = func() { _ = os.RemoveAll(temp) }
+	path = filepath.Join(temp, "key")
+	// Some CI systems keep a key in one line, with \n in it.
+	if strings.HasPrefix(text, "-----") {
+		text = strings.ReplaceAll(text, `\n`, "\n") + "\n"
+	}
+	if err = os.WriteFile(path, []byte(text), 0o600); err != nil {
+		done()
+	}
+	return path, done, err
 }
 
 // PokiInput describes one new version of a game on Poki.
