@@ -542,7 +542,7 @@ jobs:
     if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' androidids ')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 75
-    strategy: { fail-fast: false, matrix: { key: ["30-on", "30-off", "36-on", "36-off", "36-memory"] } }
+    strategy: { fail-fast: false, matrix: { key: ["30-on", "30-off", "36-on", "36-off", "36-memory", "30-noask", "36-noask"] } }
     env: { KEY: "${{ matrix.key }}" }
     steps:
       - uses: actions/checkout@v4

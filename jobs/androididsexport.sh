@@ -1,3 +1,6 @@
 editor; mkdir -p idapks; android t/androidids/game; cd t/androidids
 for k in on off; do [ $k = off ] && sed -i 's#^crash_reporter/capture_context=true#crash_reporter/capture_context=false#' game/project.godot; "$X" --headless --path game --export-release Android "$ROOT/idapks/$k.apk" > "$ROOT/out/$k.txt" 2>&1; errs "$ROOT/out/$k.txt"; done
 [ -f "$ROOT/idapks/on.apk" ] && [ -f "$ROOT/idapks/off.apk" ] || r 565 ERROR "the test game for the crash IDs was not exported to Android"
+# Without the question in the project. old.apk is the same game with 0.9.155, the last engine that sent Android's record without an answer.
+sed -i 's#^crash_reporter/enabled=true#&\ncrash_reporter/require_user_consent=false#' game/project.godot; "$X" --headless --path game --export-release Android "$ROOT/idapks/noask.apk" > "$ROOT/out/noask.txt" 2>&1; errs "$ROOT/out/noask.txt"
+dl https://cdn.blazium.app/release/0.9.155/android_release.apk "$ROOT/tpl/old.apk" && sed -i "s#^gradle_build/use_gradle_build=false#&\ncustom_template/release=\"$ROOT/tpl/old.apk\"#" game/export_presets.cfg && "$X" --headless --path game --export-release Android "$ROOT/idapks/old.apk" > "$ROOT/out/old.txt" 2>&1; errs "$ROOT/out/old.txt"

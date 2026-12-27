@@ -1,9 +1,10 @@
-"""Plays an exported game and looks at what arrives: python drive.py linux|windows GAME, or drive.py android API [memory]"""
+"""Plays an exported game and looks at what arrives: python drive.py linux|windows GAME, or drive.py android API [memory|noask OLD.apk NEW.apk]"""
 import gzip, http.server, json, os, pathlib, re, shutil, socket, ssl, subprocess, sys, threading, time
 
 SYSTEM, WHAT = sys.argv[1], sys.argv[2]
 HOST, P = "api.blazium.online", "app.blazium.fourtickets"
 got, files, bad = [], {}, []
+mode, last = "ok", ""  # down: the service refuses crash reports for now, slow: it answers late
 SECRETS = ["tess.miller@example.com", "203.0.113.77", "tessmiller", "tess4242abcd", "hunter2"]
 
 
@@ -14,8 +15,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         if raw[:2] == b"\x1f\x8b": raw = gzip.decompress(raw)
-        body = json.loads(raw); got.append((self.path.rsplit("/", 1)[-1], body))
+        body = json.loads(raw); down = mode == "down" and self.path.endswith("/crashes"); got.append((self.path.rsplit("/", 1)[-1] + ("-down" if down else ""), body))
+        if down: return self.answer(503, {"ok": False})
         if self.path.endswith("/crashes"):
+            if mode == "slow": time.sleep(9)
             uploads = {k: {"url": f"https://{HOST}/upload/{len(got)}/{k}", "method": "PUT"} for k in ("dump", "log") if body.get("has_" + k)}
             return self.answer(201, {"ok": True, "id": "x", "build_id": body.get("build_id"), "origin": "player", "uploads": uploads, "support_code": "ABCD-1234"})
         n = len(body.get("events", body.get("windows", body.get("errors", []))))
@@ -46,6 +49,7 @@ home = pathlib.Path("home").resolve()
 
 def start(case, kill=None, late=False):
     """One run of the game. Returns what arrived during it."""
+    global last
     print("==", case, "killed" if kill else "", "three days later" if late else "", flush=True)
     before, limit = len(got), int(case.split(",")[1]) + 60
     if SYSTEM == "android":
@@ -62,6 +66,7 @@ def start(case, kill=None, late=False):
         try: text = p.communicate(timeout=kill or limit)[0]; code = p.returncode
         except subprocess.TimeoutExpired: p.kill(); text = p.communicate()[0]; code = "killed" if kill else "HUNG"
         text = text.decode("utf-8", "replace")
+    last = text
     for l in [l for l in text.splitlines() if l.startswith("T155") or "ERROR" in l][:14]: print("   ", l[:220])
     print("    exit", code, "arrived", [k for k, _ in got[before:]], flush=True)
     if "STOP" in text or "T155 started" not in text: print(text[-2500:]); print("RESULT the game did not start as planned"); sys.exit(2)
@@ -98,6 +103,50 @@ if sys.argv[3:] == ["memory"]:  # the game takes memory until Android ends it, w
     check(meta.get("kind") == "out_of_memory" and meta.get("exit_reason") == "low_memory", "it says that memory ran out", meta)
     check(bool(own) and not own[0].get("has_dump") and not own[0].get("has_log"), "it has no trace and no log", own)
     fresh(); start("decline,20,quit"); a = start("keep,5,memory"); b = start("keep,30,quit"); check(not crashes(a + b), "nothing is sent after a no")
+    print("RESULT", len(bad), "failures", bad); sys.exit(bool(bad))
+if sys.argv[3:4] == ["noask"]:  # crash_reporter/require_user_consent is off, and Android's record still needs a yes
+    old, new = sys.argv[4:6]
+    def kept(): return sorted(re.sub(r"[0-9a-f]{26}", "", x.rsplit("/", 1)[-1]) for x in adb("shell", f"find /data/data/{P}/files -type f").split() if re.search(r"/(exit-|android_run)", x))
+    def tries(rows): return [k for k, _ in rows if k.startswith("crashes")]
+    def own(): return re.findall(r"own call \S+ (-?\d+)", last)
+    def saved(): return sum(x.endswith(".exit") for x in kept())
+    def install(apk): fresh(); out = adb("install", "-r", apk, t=180); print("installed", apk, out.strip()[-60:])
+    def update(apk): print("updated to", apk, adb("install", "-r", apk, t=180).strip()[-60:])
+
+    print("#### no answer")
+    install(new); a = start("keep,10,crash"); k = kept(); b = start("ask,15,quit")
+    check(not tries(a + b), "no answer: nothing is sent", a, b); check(not k and not kept(), "no answer: nothing is kept on the device", k, kept())
+
+    print("#### a yes")
+    a = start("code,10,crash"); k = kept(); n = len(files); b = start("keep,20,quit")
+    check(k == ["android_run.json"], "yes: the file about the run is kept", k)
+    check(len(tries(a + b)) == 1, "yes: the crash after it is sent once, and the one before it is not", tries(a + b)); print("    INFO files sent with it:", len(files) - n)
+
+    print("#### a yes that is taken back, with a saved report")
+    start("keep,10,crash"); mode = "down"; a = start("keep,15,quit"); check(tries(a) == ["crashes-down"] and saved() == 1, "a report that could not be sent is saved", tries(a), kept())
+    a = start("unset,15,quit"); one = own(); mode = "ok"; b = start("ask,15,quit"); two = own()
+    check(not tries(a + b), "taken back: nothing is sent, at the start or by the game", tries(a + b)); check(one == ["4"] and two == ["4"], "taken back: the game's own call is refused", one, two)
+    check(saved() == 1 and "android_run.json" not in kept(), "taken back: the report waits, the file about the run is gone", kept())
+    a = start("code,10,quit"); b = start("keep,20,quit"); check(len(tries(a + b)) == 1, "a new yes: the report that waited is sent once", tries(a + b), kept())
+
+    print("#### a yes that is taken back while a report is sent")
+    start("keep,10,crash"); mode = "slow"; n = len(files); a = start("late,25,quit"); back = "taken back 0" in last; mode = "ok"; b = start("ask,15,quit")
+    check(back and len(tries(a)) == 1 and len(files) == n, "taken back during the upload: the trace is not sent any more", back, tries(a), len(files) - n)
+    check(not tries(b) and own() == ["4"] and saved() == 1, "taken back during the upload: it is not sent later either", tries(b), own(), kept())
+
+    print("#### a no")
+    a = start("decline,20,quit"); k = kept(); b = start("code,10,quit"); c = start("keep,20,quit")
+    check(not k, "no: everything is deleted", k); check(not tries(a + b + c), "no: nothing is sent, also after a later yes", tries(a + b + c))
+    fresh(); start("decline,20,crash"); a = start("ask,15,quit"); check(not tries(a) and not kept(), "no: the next crash is neither kept nor sent", tries(a), kept())
+
+    print("#### saved by an older version of the engine, without an answer")
+    install(old); start("keep,10,crash"); a = start("keep,20,quit")
+    if len(tries(a)) != 1: print("RESULT not tested: the older engine did not send its report"); sys.exit(3)
+    start("keep,10,crash"); mode = "down"; start("keep,20,crash"); mode = "ok"; k = kept(); check(saved() == 1 and "android_run.json" in k, "the older engine leaves a report and the file about its last run", k)
+    update(new); a = start("ask,15,quit"); one = own(); b = start("ask,15,quit")
+    check(not tries(a + b) and one == own() == ["4"], "older engine: nothing is sent without an answer", tries(a + b), one, own())
+    check(saved() == 1 and "android_run.json" not in kept(), "older engine: the file about its last run is deleted unread", kept())
+    a = start("code,10,quit"); b = start("keep,20,quit"); check(len(tries(a + b)) == 1, "older engine: after a yes the saved report is sent once", tries(a + b), kept())
     print("RESULT", len(bad), "failures", bad); sys.exit(bool(bad))
 print("#### no answer, then a no")
 fresh(); a = start("keep,10,crash"); b = start("keep,15,quit"); check(not a and not b, "nothing is sent without an answer", a, b)

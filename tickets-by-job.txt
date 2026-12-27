@@ -34,3 +34,5 @@ release: 1158 1170
 cswindows: 1153
 androidids: 565
 androidids-36-memory: 1175
+androidids-30-noask: AndroidRecord
+androidids-36-noask: AndroidRecord
