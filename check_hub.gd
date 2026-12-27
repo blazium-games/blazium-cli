@@ -4,7 +4,8 @@ const Starters = preload("res://scripts/gdscript/hub_starters.gd")
 
 func _ready() -> void:
 	get_tree().create_timer(280.0).timeout.connect(func(): get_tree().quit(20))
-	call_deferred("check_projects")
+	print("HUB_START")
+	check_projects.call_deferred()
 
 func check_projects() -> void:
 	HubCli.set_cli_path(OS.get_environment("CHECK_CLI"))
@@ -20,6 +21,7 @@ func check_projects() -> void:
 			push_error("Catalog does not contain " + starter)
 			get_tree().quit(2)
 			return
+		print("HUB_PAGE ", starter)
 		var page = load("res://scenes/views/templates.tscn").instantiate()
 		add_child(page)
 		page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -28,9 +30,11 @@ func check_projects() -> void:
 		var project := "Trial_" + str(starter)
 		page.project_name_edit.text = project
 		page.parent_dir_edit.text = target
+		print("HUB_REQUEST ", project)
 		await page._on_create()
+		print("HUB_COMPLETED ", page._created_path)
 		await get_tree().create_timer(0.5).timeout
-		await RenderingServer.frame_post_draw
+		RenderingServer.force_draw()
 		get_viewport().get_texture().get_image().save_png(output.path_join(str(starter) + ".png"))
 		if page._created_path != target.path_join(project) or not page.done_panel.visible:
 			push_error("Creation failed for %s %s" % [starter, page.problem_label.text])
