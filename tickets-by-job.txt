@@ -19,3 +19,6 @@ personal: 585 CrashLog
 longframe: 210
 angle: 948
 webnames: 1033
+ioscrash: 855
+ioscrashsim: 855
+slowstart: 855

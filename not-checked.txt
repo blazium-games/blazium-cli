@@ -5,6 +5,7 @@
 585|Reports stored by the service, bug reports, tags and custom data|needs data on the live service. The engine part for tags is not written into 0.9.150
 853|Real phones, one with Android 11 or newer and one older|needs a person with devices
 854|A signed and notarized game on a real Mac|needs an Apple developer account and a Mac
+855|Crash reports on a real iPhone or iPad, through TestFlight|needs a person with a device and an Apple account
 948|Real graphics cards, SQLite|the public computers draw without a graphics card. A game does not show the SQLite version
 976|The slow exit after the window is closed, addresses of a docked game|happens only with a real screen and now and then
 994|Function names on the crash page|needs data on the live service

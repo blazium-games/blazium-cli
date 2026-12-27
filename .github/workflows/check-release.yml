@@ -1,4 +1,4 @@
-# Checks the public files of the version in version.txt. Change only that file for a new release.
+# Checks the public files of the version in version.txt. Start it for a new release with: bash start.sh VERSION
 # To run some checks only, write their names into only.txt.
 name: check-release
 on: { push: { branches: [check-release] } }
@@ -356,8 +356,54 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "shots-angle-${{ matrix.key || matrix.os }}", path: "**/shots/*", retention-days: 5, if-no-files-found: ignore }
+  ioscrash:
+    needs: [plan]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' ioscrash ') || contains(needs.plan.outputs.only, ' ioscrashsim ')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash run.sh ioscrash
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-ioscrash", path: results, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: ioscrash, path: ioscrash.tgz, retention-days: 3, if-no-files-found: ignore }
+  ioscrashsim:
+    needs: [plan, ioscrash]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' ioscrashsim ')) }}
+    runs-on: macos-26
+    timeout-minutes: 90
+    strategy: { fail-fast: false, matrix: { key: [play, background] } }
+    env: { KEY: "${{ matrix.key }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        continue-on-error: true # Without the crash library there is no game.
+        with: { name: ioscrash, path: . }
+      - run: bash run.sh ioscrashsim
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-ioscrashsim-${{ matrix.key }}", path: results, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "ioscrash-files-${{ matrix.key }}", path: t/ioscrash/keep, retention-days: 5, if-no-files-found: ignore }
+  slowstart:
+    needs: [plan]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' slowstart ')) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    env: { KEY: "${{ matrix.os }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash run.sh slowstart
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-slowstart-${{ matrix.os }}", path: results, if-no-files-found: ignore }
   table:
-    needs: [mini, features, portals, wait, csharp, ads, names, tv, sessions, personal, longframe, webnames, upload, ios, iossim, androidexport, android, prepare, luaumac, mac, consent, angle]
+    needs: [mini, features, portals, wait, csharp, ads, names, tv, sessions, personal, longframe, webnames, upload, ios, iossim, androidexport, android, prepare, luaumac, mac, consent, angle, ioscrash, ioscrashsim, slowstart]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
