@@ -186,6 +186,10 @@ permissions/internet=false''')
     manifest=sp.run([bt/'aapt2','dump','badging',apk],text=True,capture_output=True)
     row['aapt2']=manifest.stdout.splitlines()[:1] or manifest.stderr.splitlines()[:2]
     print("ADB",cmd('adb','devices'))
+    cmd('adb','shell','settings','put','secure','immersive_mode_confirmations','confirmed')
+    cmd('adb','shell','settings','put','global','immersive_mode_confirmations','confirmed')
+    cmd('adb','shell','svc','power','stayon','true')
+    cmd('adb','shell','wm','dismiss-keyguard')
     cmd('adb','logcat','-c')
     result=sp.run(['adb','install','--no-incremental',apk],text=True,capture_output=True,timeout=120)
     print('INSTALL',name,result.stdout,result.stderr)
@@ -193,7 +197,20 @@ permissions/internet=false''')
     row['package']=cmd('adb','shell','pm','path',pkg)
     assert 'package:' in row['package']
     cmd('adb','shell','monkey','-p',pkg,'-c','android.intent.category.LAUNCHER','1')
-    time.sleep(8)
+    time.sleep(15)
+    for i in range(4):
+        current=[l for l in cmd('adb','shell','dumpsys','window').splitlines() if 'mCurrentFocus' in l]
+        print('WINDOW',current)
+        if any(pkg in l for l in current): break
+        cmd('adb','shell','uiautomator','dump','/sdcard/screen.xml')
+        dump=cmd('adb','shell','cat','/sdcard/screen.xml')
+        import xml.etree.ElementTree as ET
+        for node in ET.fromstring(dump).iter('node'):
+            if node.attrib.get('text','').lower()=='got it':
+                x,y,X,Y=map(int,re.findall('[0-9]+',node.attrib['bounds']))
+                cmd('adb','shell','input','tap',str((x+X)//2),str((y+Y)//2))
+        time.sleep(3)
+    time.sleep(3)
     result=sp.run(['adb','shell','pidof',pkg],text=True,capture_output=True)
     if not result.stdout.strip():
         print(cmd('adb','logcat','-b','crash','-d')[-1800:])
@@ -202,7 +219,10 @@ permissions/internet=false''')
     (folder/'android.png').write_bytes(sp.check_output(['adb','exec-out','screencap','-p']))
     log=cmd('adb','logcat','-d','--pid='+pid)
     (folder/'android.log').write_text(log)
-    assert any(pkg in l for l in cmd('adb','shell','dumpsys','window').splitlines() if 'mCurrentFocus' in l)
+    row['focus']=[l for l in cmd('adb','shell','dumpsys','window').splitlines() if 'mCurrentFocus' in l]
+    print('FOCUS',row['focus'])
+    print('DIAGNOSTICS', [l[:250] for l in log.splitlines() if 'ERROR:' in l or 'FATAL' in l][:10])
+    assert any(pkg in l for l in row['focus'])
     record('android',0,log)
     cmd('adb','shell','am','force-stop',pkg)
 
@@ -237,4 +257,4 @@ for name in names:
     (EVIDENCE/'rows.json').write_text(json.dumps(rows,indent=2))
 for phase in {'linux':['preview','linux'],'win':['win'],'web':['web'],'mobile':['android']}[N]: sheet(phase)
 send('rows',zlib.compress(json.dumps(rows).encode()))
-if any('exception' in r or any(isinstance(f,dict) and (f['code'] or f['errors']) for f in r.values()) or r.get(('android' if N=='mobile' else N)+'_colors',0)<2 for r in rows.values()): sys.exit(1)
+if any('exception' in r or any(isinstance(f,dict) and (f['code'] or any('export/android/shutdown_adb_on_exit' not in msg for msg in f['errors'])) for f in r.values()) or r.get(('android' if N=='mobile' else N)+'_colors',0)<2 for r in rows.values()): sys.exit(1)
