@@ -4,7 +4,7 @@ from zipfile import ZipFile
 import hashlib,shutil
 
 for repo,rev,dest in [
-    ('example-game-hangman','f6f569c3da8e77c0d651673ea97e296809edeafd','game'),
+    ('example-game-hangman','2b8fab3b97580e85dd14130d0ac9066feb1116cb','game'),
     ('scripted_lobby_examples','592a22d08eaea77e2e2a0212c2e57e1897561efd','lobby'),
     ('scripted_api_examples','68ec69815b0fa7fd3aec2185a912549bc2f4ae1b','api')]:
     run(['git','init','-q',dest],check=True)

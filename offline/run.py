@@ -113,7 +113,7 @@ async def snapshot(label):
     print('SNAP',label,json.dumps(states,separators=(',',':')))
     return states
 async def launch():
-    return await serve(f.connected,ip,8081,origins=[None,base],subprotocols=['blazium'],max_size=16384)
+    return await serve(f.connected,ip,8081,origins=f.allowed_origins(8911),subprotocols=['blazium'],max_size=16384)
 async def scenario(case):
     global server
     print('CASE',case)
@@ -138,6 +138,9 @@ async def scenario(case):
     before=await snapshot('before')
     assert all(s['count']==n and 'before' in s['visible_chat'] for s in before)
     assert any(v[1]=='hello' and v[2][2]==200 for v in before[1]['events'])
+    assert all(s['visible_count']==f'Demo {n}/{n}' for s in before)
+    assert set(before[0]['kick'])=={s['id'] for s in before[1:]}
+    assert not any(s['kick'] for s in before[1:])
     for p in players:await p.cmd('reset')
     during=None
     start=time.monotonic()
@@ -173,6 +176,13 @@ async def scenario(case):
         await host.cmd('send','after')
     await a.sleep(0.9)
     end=await snapshot('retry')
+    if case in (30,120):
+        assert 'timed out' in end[1]['message'] and 'before resending' in end[1]['message']
+        assert 'rejoin' in end[1]['message']
+    if case=='restart':
+        assert all('Lost connection' in s['message'] for s in end)
+    if case==5:
+        assert all(s['room']=='local' and s['visible_chat'].count('outbound')==1 for s in end)
     record=dict(mode=mode,n=n,case=case,seconds=duration,during=during,after=after,end=end,hooks=api.calls)
     print('RESULT',json.dumps(record,separators=(',',':')))
     (out/(str(case)+'.json')).write_text(json.dumps(record,indent=2))
@@ -185,7 +195,18 @@ async def scenario(case):
 
 async def main():
     global server,pw
+    sp.run([sys.executable,"game/tests/test_lobby_fixture.py","-v"],check=True)
     prepare()
+    if not browser:
+        local=sp.Popen([sys.executable,"game/tests/lobby_fixture.py"],stdout=sp.PIPE,text=True)
+        assert "READY" in local.stdout.readline()
+        try:
+            smoke=sp.check_output(["./editor","--headless","--path","game","--script","res://tests/lobby_smoke.gd"],timeout=40,text=True)
+            print(smoke)
+            assert 'HANGMAN_LOBBY_OK' in smoke
+        finally:
+            local.kill()
+            local.wait()
     app=web.Application()
     app.router.add_get('/{path:.*}',http)
     runner=web.AppRunner(app)
@@ -202,7 +223,16 @@ async def main():
             await players[0].shot('original')
             original.kill()
             original.wait()
+            assert not test['id'] and '--web-port' in str(test['events'])
             await players[0].cmd('stop')
+            opt=sp.Popen([sys.executable,'game/tests/lobby_fixture.py','--web-port','8911'],stdout=sp.PIPE,text=True)
+            assert 'READY' in opt.stdout.readline()
+            test=await players[0].cmd('register','Probe')
+            print('OPT_IN_BROWSER',json.dumps(test))
+            assert test['id']
+            await players[0].cmd('stop')
+            opt.kill()
+            opt.wait()
         server=await launch()
         proxy=await a.start_server(forward,ip,8080)
         for i in range(1,n):players.append(await Player().start(i))

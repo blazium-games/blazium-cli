@@ -59,6 +59,10 @@ func execute(command):
 	if scene and scene.get("chat_text") != null:
 		state["visible_chat"] = scene.chat_text.text
 		state["visible_count"] = scene.lobby_label.text
+		state["kick"] = []
+		for row in scene.lobby_grid.get_children():
+			if row.get_node("Button").visible:
+				state["kick"].append(row.peer.id)
 	if scene and scene.get("logs") != null:
 		state["message"] = scene.logs.text
 		state["name_prompt"] = scene.set_name_menu.visible
