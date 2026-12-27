@@ -177,6 +177,35 @@ type StoresConfig struct {
 		ChannelID     string `yaml:"channel_id"`
 		ChannelSecret string `yaml:"channel_secret"`
 	} `yaml:"line"`
+	WeChat struct {
+		AppID string `yaml:"app_id"`
+		Key   string `yaml:"key"`
+	} `yaml:"wechat"`
+	Douyin struct {
+		AppID string `yaml:"app_id"`
+		Token string `yaml:"token"`
+	} `yaml:"douyin"`
+	TikTok struct {
+		ClientKey string `yaml:"client_key"`
+		Email     string `yaml:"email"`
+		Password  string `yaml:"password"`
+	} `yaml:"tiktok"`
+	Meituan struct {
+		AppID     string `yaml:"app_id"`
+		AppSecret string `yaml:"app_secret"`
+	} `yaml:"meituan"`
+	Alipay struct {
+		AppID       string `yaml:"app_id"`
+		IdentityKey string `yaml:"identity_key"`
+	} `yaml:"alipay"`
+	Bilibili struct {
+		User  string `yaml:"user"`
+		Token string `yaml:"token"`
+	} `yaml:"bilibili"`
+	Zalo struct {
+		AppID string `yaml:"app_id"`
+		Token string `yaml:"token"`
+	} `yaml:"zalo"`
 }
 
 type GamesConfig struct {
@@ -355,6 +384,21 @@ func applyEnvDefaults(cfg *Config, names *[]string) {
 	set(&cfg.Stores.Line.LiffID, "BLAZIUM_LINE_LIFF_ID")
 	set(&cfg.Stores.Line.ChannelID, "BLAZIUM_LINE_CHANNEL_ID")
 	set(&cfg.Stores.Line.ChannelSecret, "BLAZIUM_LINE_CHANNEL_SECRET")
+	set(&cfg.Stores.WeChat.AppID, "BLAZIUM_WECHAT_APP_ID")
+	set(&cfg.Stores.WeChat.Key, "BLAZIUM_WECHAT_KEY")
+	set(&cfg.Stores.Douyin.AppID, "BLAZIUM_DOUYIN_APP_ID")
+	set(&cfg.Stores.Douyin.Token, "BLAZIUM_DOUYIN_TOKEN")
+	set(&cfg.Stores.TikTok.ClientKey, "BLAZIUM_TIKTOK_CLIENT_KEY")
+	set(&cfg.Stores.TikTok.Email, "BLAZIUM_TIKTOK_EMAIL")
+	set(&cfg.Stores.TikTok.Password, "BLAZIUM_TIKTOK_PASSWORD")
+	set(&cfg.Stores.Meituan.AppID, "BLAZIUM_MEITUAN_APP_ID")
+	set(&cfg.Stores.Meituan.AppSecret, "BLAZIUM_MEITUAN_APP_SECRET")
+	set(&cfg.Stores.Alipay.AppID, "BLAZIUM_ALIPAY_APP_ID")
+	set(&cfg.Stores.Alipay.IdentityKey, "BLAZIUM_ALIPAY_IDENTITY_KEY")
+	set(&cfg.Stores.Bilibili.User, "BLAZIUM_BILIBILI_USER")
+	set(&cfg.Stores.Bilibili.Token, "BLAZIUM_BILIBILI_TOKEN")
+	set(&cfg.Stores.Zalo.AppID, "BLAZIUM_ZALO_APP_ID")
+	set(&cfg.Stores.Zalo.Token, "BLAZIUM_ZALO_TOKEN")
 }
 
 // FirstNonEmpty returns the first non-empty string.
@@ -540,6 +584,35 @@ func (c *Config) Redacted() map[string]any {
 			"channel_id":     c.Stores.Line.ChannelID,
 			"channel_secret": redactIfSet(c.Stores.Line.ChannelSecret),
 		},
+		"wechat": map[string]any{
+			"app_id": c.Stores.WeChat.AppID,
+			"key":    redactIfSet(c.Stores.WeChat.Key),
+		},
+		"douyin": map[string]any{
+			"app_id": c.Stores.Douyin.AppID,
+			"token":  redactIfSet(c.Stores.Douyin.Token),
+		},
+		"tiktok": map[string]any{
+			"client_key": c.Stores.TikTok.ClientKey,
+			"email":      redactIfSet(c.Stores.TikTok.Email),
+			"password":   redactIfSet(c.Stores.TikTok.Password),
+		},
+		"meituan": map[string]any{
+			"app_id":     c.Stores.Meituan.AppID,
+			"app_secret": redactIfSet(c.Stores.Meituan.AppSecret),
+		},
+		"alipay": map[string]any{
+			"app_id":       c.Stores.Alipay.AppID,
+			"identity_key": redactIfSet(c.Stores.Alipay.IdentityKey),
+		},
+		"bilibili": map[string]any{
+			"user":  c.Stores.Bilibili.User,
+			"token": redactIfSet(c.Stores.Bilibili.Token),
+		},
+		"zalo": map[string]any{
+			"app_id": c.Stores.Zalo.AppID,
+			"token":  redactIfSet(c.Stores.Zalo.Token),
+		},
 	}
 }
 
@@ -645,6 +718,28 @@ var knownEnvNames = []string{
 	"BLAZIUM_LINE_LIFF_ID",
 	"BLAZIUM_LINE_CHANNEL_ID",
 	"BLAZIUM_LINE_CHANNEL_SECRET",
+	"BLAZIUM_WECHAT_APP_ID",
+	"BLAZIUM_WECHAT_KEY",
+	"BLAZIUM_WECHAT_CLI",
+	"BLAZIUM_DOUYIN_APP_ID",
+	"BLAZIUM_DOUYIN_TOKEN",
+	"BLAZIUM_DOUYIN_CLI",
+	"BLAZIUM_TIKTOK_CLIENT_KEY",
+	"BLAZIUM_TIKTOK_EMAIL",
+	"BLAZIUM_TIKTOK_PASSWORD",
+	"BLAZIUM_TIKTOK_CLI",
+	"BLAZIUM_MEITUAN_APP_ID",
+	"BLAZIUM_MEITUAN_APP_SECRET",
+	"BLAZIUM_MEITUAN_CLI",
+	"BLAZIUM_ALIPAY_APP_ID",
+	"BLAZIUM_ALIPAY_IDENTITY_KEY",
+	"BLAZIUM_ALIPAY_CLI",
+	"BLAZIUM_BILIBILI_USER",
+	"BLAZIUM_BILIBILI_TOKEN",
+	"BLAZIUM_BILIBILI_CLI",
+	"BLAZIUM_ZALO_APP_ID",
+	"BLAZIUM_ZALO_TOKEN",
+	"BLAZIUM_ZALO_CLI",
 	"BLAZIUM_APTOIDE_API_KEY",
 	"BUTLER_API_KEY",
 	"BUTLER_STEAM_REFRESH_TOKEN",

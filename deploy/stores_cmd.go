@@ -171,6 +171,13 @@ func storeCommands(opts Options, configPath *string) []*cobra.Command {
 		group("facebook-instant", "Facebook Instant Games uploads", facebookCommand(opts, configPath)),
 		group("telegram", "The address that a Telegram bot opens", telegramCommand(opts, configPath)),
 		group("line", "The address that a LINE app opens", lineCommand(opts, configPath)),
+		group("wechat", "WeChat mini game uploads", weChatCommand(opts, configPath)),
+		group("douyin", "Douyin mini game uploads", douyinCommand(opts, configPath)),
+		group("tiktok", "TikTok mini game uploads", tikTokCommand(opts, configPath)),
+		group("meituan", "Meituan mini game uploads", meituanCommand(opts, configPath)),
+		group("alipay", "Alipay mini game uploads", alipayCommand(opts, configPath)),
+		group("bilibili", "Bilibili mini game uploads", bilibiliCommand(opts, configPath)),
+		group("zalo", "Zalo Mini App uploads", zaloCommand(opts, configPath)),
 	}
 }
 

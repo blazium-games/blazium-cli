@@ -133,6 +133,35 @@ line:
   channel_id: "1234567890"
   channel_secret: ${BLAZIUM_LINE_CHANNEL_SECRET}
 
+wechat:
+  app_id: wx0123456789
+  key: ${BLAZIUM_WECHAT_KEY}
+
+douyin:
+  app_id: tt0123456789
+  token: ${BLAZIUM_DOUYIN_TOKEN}
+
+tiktok:
+  client_key: your-client-key
+  email: ${BLAZIUM_TIKTOK_EMAIL}
+  password: ${BLAZIUM_TIKTOK_PASSWORD}
+
+meituan:
+  app_id: your-app-id
+  app_secret: ${BLAZIUM_MEITUAN_APP_SECRET}
+
+alipay:
+  app_id: "2021000000000000"
+  identity_key: ${BLAZIUM_ALIPAY_IDENTITY_KEY}
+
+bilibili:
+  user: "123456"
+  token: ${BLAZIUM_BILIBILI_TOKEN}
+
+zalo:
+  app_id: "1234567890"
+  token: ${BLAZIUM_ZALO_TOKEN}
+
 games:
   access_token: ${BLAZIUM_ACCESS_TOKEN}
   secret_key: ${BLAZIUM_SECRET_KEY}

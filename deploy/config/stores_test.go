@@ -60,6 +60,14 @@ func TestStoreSettings(t *testing.T) {
 	env("BLAZIUM_FACEBOOK_TOKEN", func(c *Config) *string { return &c.Stores.Facebook.Token })
 	env("BLAZIUM_TELEGRAM_BOT_TOKEN", func(c *Config) *string { return &c.Stores.Telegram.Token })
 	env("BLAZIUM_LINE_CHANNEL_SECRET", func(c *Config) *string { return &c.Stores.Line.ChannelSecret })
+	env("BLAZIUM_WECHAT_KEY", func(c *Config) *string { return &c.Stores.WeChat.Key })
+	env("BLAZIUM_DOUYIN_TOKEN", func(c *Config) *string { return &c.Stores.Douyin.Token })
+	env("BLAZIUM_TIKTOK_EMAIL", func(c *Config) *string { return &c.Stores.TikTok.Email })
+	env("BLAZIUM_TIKTOK_PASSWORD", func(c *Config) *string { return &c.Stores.TikTok.Password })
+	env("BLAZIUM_MEITUAN_APP_SECRET", func(c *Config) *string { return &c.Stores.Meituan.AppSecret })
+	env("BLAZIUM_ALIPAY_IDENTITY_KEY", func(c *Config) *string { return &c.Stores.Alipay.IdentityKey })
+	env("BLAZIUM_BILIBILI_TOKEN", func(c *Config) *string { return &c.Stores.Bilibili.Token })
+	env("BLAZIUM_ZALO_TOKEN", func(c *Config) *string { return &c.Stores.Zalo.Token })
 	for name, got := range secrets {
 		if *got != "secret-"+name {
 			t.Errorf("%s is not read", name)
