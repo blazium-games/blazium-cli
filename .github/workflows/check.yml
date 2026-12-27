@@ -1,0 +1,123 @@
+name: check-android-0155
+on: {push: {branches: [check-android-0155]}}
+permissions: {contents: read, actions: read}
+env: {V: v0.9.155, R: https://github.com/blazium-games/blazium/releases/download, CLI: 3c8d92f5d1b26a9da181378a09936e845c0bdc59, GODOT_ANDROID_KEYSTORE_RELEASE_PATH: /tmp/k.jks, GODOT_ANDROID_KEYSTORE_RELEASE_USER: test, GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: testtest}
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: {ref: "${{ env.CLI }}", path: clisrc}
+      - uses: actions/setup-go@v5
+        with: {go-version-file: clisrc/go.mod}
+      - name: engine
+        run: |
+          set -e
+          (cd clisrc && go build -o /tmp/cli .); mkdir -p ed out; cd ed
+          curl -sSfLO $R/$V/BlaziumEditor_${V}_linux.x86_64.zip; unzip -q *.zip; rm *.zip; B=$(find . -type f -size +50M | head -1); chmod +x "$B"; mv "$B" ./blazium; touch ._sc_ _sc_; ./blazium --version
+          curl -sSfL -o /tmp/t.tpz $R/$V/Blazium_${V}_export_templates.tpz; sha256sum /tmp/t.tpz; unzip -l /tmp/t.tpz | grep -iE "android|linux|windows" ; TV=$(unzip -p /tmp/t.tpz '*version.txt'); D="editor_data/export_templates/$TV"; mkdir -p "$D"
+          unzip -q -j /tmp/t.tpz '*android*' '*linux*x86_64*' '*windows*x86_64*' '*version.txt' -d "$D"; rm /tmp/t.tpz; ls -la "$D"
+          cd ..; mkdir -p game/lib; NDK=$(ls -d $ANDROID_HOME/ndk/* | sort -V | tail -1)/toolchains/llvm/prebuilt/linux-x86_64/bin
+          $NDK/x86_64-linux-android24-clang -g -O1 -fno-omit-frame-pointer -fPIC -shared -Wl,--build-id -o own_full.so own.c; cp own_full.so game/lib/libowngame.so; $NDK/llvm-strip game/lib/libowngame.so; gcc -fPIC -shared -o game/lib/libowngame_linux.so own.c -lpthread
+          mkdir -p out/own; cp own_full.so out/own/libowngame.so; readelf -n own_full.so | grep Build
+          for g in game tv desk; do timeout 180 ed/blazium --headless --editor --path $g --quit > /dev/null 2>&1 || true; done
+          F=$(find ed -name "editor_settings*.tres" | head -1); [ -n "$F" ] || { F=ed/editor_data/editor_settings-4.8.tres; printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\n' > $F; }
+          printf 'export/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\n' "$JAVA_HOME_17_X64" "$ANDROID_HOME" >> "$F"
+          keytool -genkeypair -keystore /tmp/k.jks -alias test -storepass testtest -keypass testtest -keyalg RSA -keysize 2048 -validity 9000 -dname "CN=Test" 2>/dev/null
+          curl -sSfL -o /tmp/bt.jar https://github.com/google/bundletool/releases/download/1.18.1/bundletool-all-1.18.1.jar
+      - name: exports
+        run: |
+          set +e
+          X=$PWD/ed/blazium
+          e() { $X --headless --path $1 $4 --export-release $2 ../out/$3 > out/$3.txt 2>&1; echo "== $3 exit $?"; grep -i "error\|FAIL\|warning.*tv\|banner" out/$3.txt | grep -v "adb\|EditorSettings" | sort -u | head -8; ls -la out/$3; }
+          e desk Linux lin.x86_64; e desk Windows win.exe
+          e game Android on.apk
+          cp game/project.godot /tmp/p; sed -i '/android_exit_record/d' game/project.godot; e game Android off.apk; cp /tmp/p game/project.godot
+          sed -i 's#^crash_reporter/endpoint=.*#crash_reporter/endpoint="https://api.blazium.online/api/v1/public/crashes"#; s#^crash_reporter/app_id=.*#crash_reporter/app_id="ee5fb7bf-cdcf-40cb-9aed-e3e4fe7083ed"#; s#^crash_reporter/build_id=.*#crash_reporter/build_id="4c15d966-6fac-4c8a-be3a-5fff6f5a748f"#; s#timeout_sec=5#timeout_sec=30#; s#retry_count=0#retry_count=2#; s#config/name=.*#config/name="Android crash test, not a real player"#' game/project.godot; e game Android live.apk; unzip -l out/live.apk | grep "\.so"
+          e tv Store tv-store.aab --install-android-build-template; e tv Test tv-test.apk; e tv NoBanner tv-nobanner.aab
+          for c in tv-store tv-nobanner; do java -jar /tmp/bt.jar dump manifest --bundle out/$c.aab > out/$c.xml; echo "--- $c"; grep "uses-feature\|banner\|LEANBACK" out/$c.xml | cut -c1-250; /tmp/cli deploy check --for android-tv out/$c.aab; echo "deploy check exit $?"; done 2>&1 | tee out/check.txt
+          for f in lin.x86_64 win.exe on.apk off.apk live.apk tv-store.aab tv-test.apk; do [ -f out/$f ] || exit 1; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: apks, path: "out/*.apk\nout/lin*\nout/win*\nout/own\n", retention-days: 3}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: texts, path: "out/*.txt\nout/*.xml\n", retention-days: 3}
+  tv:
+    needs: export
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: apks, path: out}
+      - run: |
+          set +e
+          . ./emu.sh "system-images;android-34;android-tv;x86" tv_1080p 3072; sleep 20
+          P=app.blazium.remotetest; adb shell pm list features | grep -E "leanback|touchscreen|television"
+          adb install -r out/tv-test.apk | tail -1
+          echo "TV launcher entry:"; adb shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER $P | grep "/"
+          adb shell dumpsys package $P | grep -iE "banner|touchscreen|leanback" | head
+          adb shell input keyevent KEYCODE_HOME; sleep 25; adb exec-out screencap -p > shots/home.png; adb shell am start -a android.settings.MANAGE_APPLICATIONS_SETTINGS > /dev/null; sleep 8; adb exec-out screencap -p > shots/apps.png
+          adb logcat -c; adb shell monkey -p $P -c android.intent.category.LEANBACK_LAUNCHER 1 | tail -1
+          for i in $(seq 40); do adb logcat -d | grep -q "TVT ready\|FATAL EXCEPTION" && break; sleep 3; done; sleep 3
+          adb exec-out screencap -p > shots/start.png
+          for k in DPAD_DOWN DPAD_DOWN DPAD_CENTER; do adb shell input keyevent KEYCODE_$k; sleep 2; done; adb exec-out screencap -p > shots/remote.png
+          adb shell input keyevent KEYCODE_BACK; sleep 6; adb exec-out screencap -p > shots/back.png
+          adb logcat -d > shots/log.txt; grep -o "TVT.*\|FATAL EXCEPTION.*\|Caused by.*" shots/log.txt | head -30
+          for w in "TVT ready" "TVT focus Credits" "TVT pressed Credits"; do grep -q "$w" shots/log.txt || { echo "MISSING $w"; exit 1; }; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: shots-tv, path: shots, retention-days: 3}
+  crash:
+    needs: export
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy: {fail-fast: false, matrix: {api: [36, 30, 29]}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: apks, path: out}
+      - run: |
+          set +e
+          . ./emu.sh "system-images;android-${{ matrix.api }};google_apis;x86_64" pixel_6 4096
+          adb root; sleep 5; timeout 60 adb wait-for-device; adb shell settings put secure immersive_mode_confirmations confirmed; adb shell settings put global hide_error_dialogs 1
+          timeout 2700 python3 -u drive.py ${{ matrix.api }}; R=$?; adb logcat -d | tail -4000 > shots/last.log; exit $R
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "shots-${{ matrix.api }}", path: shots, retention-days: 3}
+  live-android:
+    needs: [export, crash]
+    if: ${{ !cancelled() && needs.export.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: apks, path: out}
+      - run: |
+          set +e
+          . ./emu.sh "system-images;android-36;google_apis;x86_64" pixel_6 4096
+          adb root; sleep 5; timeout 60 adb wait-for-device; adb shell settings put secure immersive_mode_confirmations confirmed; adb shell settings put global hide_error_dialogs 1
+          timeout 1500 python3 -u live.py; R=$?; adb logcat -d | tail -4000 > shots/last.log; exit $R
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: shots-live, path: shots, retention-days: 3}
+  live-desktop:
+    needs: export
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: apks, path: out}
+      - run: |
+          set +e
+          if [ "$RUNNER_OS" = Windows ]; then G=out/win.exe; U="$APPDATA/check994"; else G=out/lin.x86_64; chmod +x $G; U="$HOME/.local/share/check994"; fi
+          timeout 60 $G --headless -- crash < /dev/null 2>&1 | grep -a "T994\|rror"; echo "crash files:"; ls -l "$U/crashes"
+          SIZE=$(cat "$U"/crashes/*.dmp | wc -c); echo "dump $SIZE bytes"
+          timeout 90 $G --headless -- send < /dev/null 2>&1 | tee s.txt | grep -a "T994\|rror"; echo "left:"; ls -l "$U/crashes"
+          [ "$SIZE" -gt 65536 ] && grep -aq "T994 sent" s.txt

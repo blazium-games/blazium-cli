@@ -1,0 +1,6 @@
+[configuration]
+entry_symbol = "own_entry"
+compatibility_minimum = "4.1"
+[libraries]
+android.x86_64 = "res://lib/libowngame.so"
+linux.x86_64 = "res://lib/libowngame_linux.so"

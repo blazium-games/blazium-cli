@@ -1,0 +1,20 @@
+config_version=5
+[application]
+config/name="Engine crash test, not a real player"
+config/version="1.0.0"
+run/main_scene="res://main.tscn"
+run/flush_stdout_on_print=true
+config/features=PackedStringArray("4.8")
+config/use_custom_user_dir=true
+config/custom_user_dir_name="check994"
+crash_reporter/enabled=true
+crash_reporter/app_id="ee5fb7bf-cdcf-40cb-9aed-e3e4fe7083ed"
+crash_reporter/build_id="4c15d966-6fac-4c8a-be3a-5fff6f5a748f"
+crash_reporter/app_version="1.0.0"
+crash_reporter/endpoint="https://api.blazium.online/api/v1/public/crashes"
+crash_reporter/upload_mode=1
+crash_reporter/spawn_on_crash=false
+crash_reporter/spawn_on_next_launch=false
+crash_reporter/capture_context=true
+[rendering]
+renderer/rendering_method="gl_compatibility"

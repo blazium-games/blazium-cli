@@ -1,0 +1,24 @@
+config_version=5
+
+[application]
+
+config/name="Exit Check"
+config/version="1.0.0"
+run/main_scene="res://main.tscn"
+config/icon="res://icon.svg"
+config/features=PackedStringArray("4.8")
+crash_reporter/enabled=true
+crash_reporter/android_exit_record=true
+crash_reporter/capture_context=true
+crash_reporter/upload_mode=1
+crash_reporter/retry_count=0
+crash_reporter/timeout_sec=5
+crash_reporter/app_id="t853"
+crash_reporter/build_id="b1"
+crash_reporter/endpoint="http://10.0.2.2:8853/crash"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
