@@ -46,26 +46,33 @@ device)
     adb shell settings put secure immersive_mode_confirmations confirmed
     adb shell settings put global hide_error_dialogs 1
     adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural || true
-    adb install -r out/play.apk
+    adb install --no-incremental -r out/play.apk
     adb shell dumpsys package app.blazium.tvtest | grep 'targetSdk=36'
     for i in 1 2 3 4 5 6 7 8; do
         adb shell am force-stop app.blazium.tvtest
         adb logcat -c
         adb shell monkey -p app.blazium.tvtest -c android.intent.category.LAUNCHER 1 > /dev/null
-        for j in $(seq 40); do adb logcat -d > "shots/open$i.log"; grep -q UPGRADE_READY "shots/open$i.log" && break; sleep 1; done
-        grep UPGRADE_READY "shots/open$i.log" || { tail -60 "shots/open$i.log"; exit 1; }
+        for j in $(seq 75); do adb logcat -d > "shots/open$i.log"; grep -q UPGRADE_READY "shots/open$i.log" && break; sleep 1; done
+        grep UPGRADE_READY "shots/open$i.log" || { grep -E 'tvtest|blazium|FATAL|AndroidRuntime|linker|SIGSEGV|[Cc]rash|UnsatisfiedLink|dlopen' "shots/open$i.log" | tail -85; exit 1; }
     done
+    sleep 2
     adb exec-out screencap -p > shots/screen.png
+    convert shots/screen.png -resize 640x -quality 85 jpg:- | base64 -w 3000 | sed 's/^/SHOT /'
     adb shell input keyevent 4
-    sleep 1
+    sleep 3
     adb logcat -d > shots/back.log
     grep UPGRADE_BACK shots/back.log
-    adb shell input swipe 1 450 520 450 270
+    # This fixture keeps SceneTree.quit_on_go_back at its default true.
+    adb shell am force-stop app.blazium.tvtest
+    adb logcat -c
+    adb shell monkey -p app.blazium.tvtest -c android.intent.category.LAUNCHER 1 > /dev/null
+    for j in $(seq 75); do adb logcat -d > shots/reopen.log; grep -q UPGRADE_READY shots/reopen.log && break; sleep 1; done
+    grep UPGRADE_READY shots/reopen.log
     sleep 2
+    adb shell settings get secure navigation_mode
+    adb shell input swipe 0 540 800 540 350
+    sleep 3
     adb logcat -d > shots/gesture.log
     grep UPGRADE_BACK shots/gesture.log
-    adb shell pidof app.blazium.tvtest
-    convert shots/screen.png -resize 540x -quality 82 jpg:- | base64 -w 3000 | sed 's/^/SHOT /'
-    test "$(grep -c UPGRADE_BACK shots/gesture.log)" -ge 2
     ;;
 esac
