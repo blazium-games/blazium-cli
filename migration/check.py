@@ -11,8 +11,8 @@ if WIN:
     import ctypes
     ctypes.windll.kernel32.SetErrorMode(3)
 
-def fixture():
-    p=BASE/"games"/"managed"
+def fixture(name):
+    p=BASE/"games"/name
     p.mkdir()
     (p/"project.godot").write_text('''config_version=5
 [application]
@@ -34,6 +34,10 @@ script = ExtResource("2")
 ''')
     (p/"Player.cs").write_text('using Godot;\npublic partial class Player:Label {public override void _Ready(){Text="C# game loaded";GD.Print("MANAGED_OK");}}\n')
     (p/"enemy.luau").write_text('local Enemy = { extends = "Node" }\nfunction Enemy:_ready()\n print("LUAU_OK")\nend\nreturn Enemy\n')
+    if name=="managed_cs":
+        (p/"enemy.luau").unlink()
+        scene=p/"main.tscn"
+        scene.write_text("".join(l for l in scene.read_text().splitlines(True) if "enemy.luau" not in l and "Enemy" not in l and 'ExtResource("2")' not in l))
     packages=Path(bins["0.9.83-mono"][0]).parent/"GodotSharp/Tools/nupkgs"
     sdk=next(packages.glob("*.NET.Sdk.*.nupkg")).name[:-6].replace(".Sdk.",".Sdk/")
     (p/"UpgradeManaged.csproj").write_text(f'<Project Sdk="{sdk}"><PropertyGroup><TargetFramework>net10.0</TargetFramework><EnableDynamicLoading>true</EnableDynamicLoading><NuGetAudit>false</NuGetAudit></PropertyGroup></Project>')
@@ -62,11 +66,12 @@ def inspect(name):
     root=EVIDENCE/name
     root.mkdir(exist_ok=True)
     try:
-        if name=="managed": fixture()
-        if name=="legacy": shutil.copytree(BASE/"original",p)
+        if name.startswith("managed"): fixture(name)
+        if name in ("legacy","godot48"): shutil.copytree(BASE/"original",p)
         project=next(p.glob("project.blazium"),p/"project.godot")
         cfg=project.read_text(encoding="utf-8-sig")
         if name=="games_plugin": cfg=cfg.replace("[application]",'[application]\nrun/main_scene="res://examples/analytics_demo.tscn"')
+        if name=="games_plugin": cfg+='\n[editor_plugins]\nenabled=PackedStringArray("res://addons/blazium_games/plugin.cfg")\n'
         if "[autoload]" not in cfg: cfg+="\n[autoload]\n"
         project.write_text(cfg.replace("[autoload]",'[autoload]\nUpgradeProbe="*res://upgrade_probe.gd"'),encoding="utf8")
         shutil.copy("migration/probe.gd",p/"upgrade_probe.gd")
@@ -81,6 +86,8 @@ name="Upgrade"
 platform="{platform}"
 runnable=true
 export_filter="all_resources"
+include_filter=""
+exclude_filter=""
 export_path=""
 [preset.{idx}.options]
 custom_template/release="{test_template.as_posix()}"
@@ -88,27 +95,55 @@ binary_format/architecture="x86_64"
 application/modify_resources=false
 debug/export_console_wrapper=0
 '''.encode())
+        if name=="godot48":
+            editor=bins["official"]
+            code,log=run(root,"godot",editor,["--headless","--path",str(p),"--import"],dict(os.environ),120)
+            assert code==0 and "4.8.stable" in log,log[-300:]
+            save=p/"save_settings.gd"
+            save.write_text("extends SceneTree\nfunc _initialize():\n    ProjectSettings.set_setting('application/config/features', PackedStringArray(['4.8', 'GL Compatibility']))\n    quit(ProjectSettings.save())\n")
+            code,log=run(root,"save",editor,["--headless","--path",str(p),"--script","res://save_settings.gd"],dict(os.environ),60)
+            assert code==0,log[-300:]
+            save.unlink()
+            print("Official Godot 4.8 saved default_project")
         initial=snapshot(p)
-        for v in (["0.6.1001","0.9.155"] if name=="legacy" else versions):
+        steps=["0.6.1001","0.9.155"] if name=="legacy" else versions
+        if name=="godot48": steps=["0.9.155","back"]
+        if name=="managed_fresh": steps=["0.9.155"]
+        for v in steps:
             folder=root/v
             folder.mkdir()
             row={"version":v}
             history.append(row)
             try:
-                key=("0.9.149" if v=="back" else v)+("-mono" if name=="managed" else "")
+                key=("0.9.149" if v=="back" else v)+("-mono" if name.startswith("managed") else "")
                 editor,template=bins[key]
                 shutil.copyfile(template,test_template)
                 dest=BASE/"out"/name/v
                 dest.mkdir(parents=True)
                 game=dest/("play"+ext)
                 env=dict(os.environ,PASS_ID=v,SHOT=str(folder/"game.png"),DOTNET_NOLOGO="1",DOTNET_CLI_TELEMETRY_OPTOUT="1")
+                if name.startswith("managed"):
+                    env["NUGET_PACKAGES"]=str(BASE/("cache-"+name+("-"+key if name in ["managed_matched","managed_isolated","managed_fresh"] else "")))
+                    packages=Path(editor).parent/"GodotSharp/Tools/nupkgs"
+                    row["sdk"]=[f.name for f in packages.glob("*.NET.Sdk.*.nupkg")]
+                    row["hashes"]={f.name:hashlib.sha256(f.read_bytes()).hexdigest()[:12] for f in packages.glob("*.nupkg")}
+                    if name in ["managed_matched","managed_sources","managed_fresh","managed_cs"]:
+                        cfgpath=p/"NuGet.Config"
+                        cfgpath.write_text(re.sub('key="engine" value="[^"]+"',lambda m:'key="engine" value="'+str(packages)+'"',cfgpath.read_text()))
+                    if name in ["managed_clean","managed_matched"]:
+                        for child in [".godot",".blazium","obj","bin"]:
+                            if (p/child).exists():shutil.rmtree(p/child)
                 args=["--headless","--disable-crash-handler","--path",str(p)]
                 row["import"],a=run(folder,"import",editor,args+["--import"],env,150)
+                if name in ("default_project","godot48"):
+                    code,log=run(folder,"menu",editor,args+["--script","res://tests/startup.gd"],env,30)
+                    row["menu"]=code==0 and "Starter menu and HUD passed" in log
+                    if not row["menu"]: print("MENU",log[-500:])
                 row["export"],b=run(folder,"export",editor,args+["--export-release","Upgrade",str(game)],env,360)
                 c=""
                 if game.is_file():
                     game.chmod(0o755)
-                    flags=["--windowed","--resolution","800x500","--rendering-method","gl_compatibility","--disable-crash-handler"]
+                    flags=["--audio-driver","Dummy","--windowed","--resolution","800x500","--rendering-method","gl_compatibility","--disable-crash-handler"]
                     if WIN: flags+=["--rendering-driver","opengl3_angle"]
                     row["game"],c=run(folder,"game",game,flags+["--log-file",str(folder/"runtime.txt")],env,40)
                     runtime=folder/"runtime.txt"
@@ -121,7 +156,9 @@ debug/export_console_wrapper=0
                                 (folder/"input.txt").write_text(value,encoding="utf8")
                                 value=hashlib.sha256(re.sub(r"#\d+","#",value).encode()).hexdigest()[:10]
                             row[label]=value
-                    if name=="managed": row["languages"]=["MANAGED_OK" in c,"LUAU_OK" in c]
+                    if name.startswith("managed"):
+                        row["runtime"]=[l[:220] for l in c.splitlines() if re.search("NET|Exception|Unhandled|mismatch|[Ee]rror|LUAU|MANAGED|GodotSharp|[Vv]ersion",l)][:20]
+                        row["languages"]=["MANAGED_OK" in c,"LUAU_OK" in c]
                     if (folder/"game.png").exists():
                         with Image.open(folder/"game.png") as im: row["pixels"]=len(set(im.convert("RGB").resize((60,40)).getdata()))
                 row["errors"]=sorted(set(line[:200] for line in (a+b+c).splitlines() if re.search(r"(SCRIPT ERROR|ERROR:|FATAL|Parse Error|error CS|error MSB)",line)))[:12]
@@ -142,7 +179,9 @@ debug/export_console_wrapper=0
 if "default_project" in sources:
     shutil.copytree(BASE/"games/default_project",BASE/"original")
     sources["legacy"]=""
-sources["managed"]=""
-with ThreadPoolExecutor(max_workers=2) as pool:
+    sources["godot48"]=""
+for name in ["managed","managed_clean","managed_isolated","managed_fresh","managed_matched","managed_sources","managed_cs"]:
+    sources[name]=""
+with ThreadPoolExecutor(max_workers=1) as pool:
     list(pool.map(inspect,sorted(sources,key=lambda x:x not in ("default_project","managed","legacy","template_2d_platformer"))))
 

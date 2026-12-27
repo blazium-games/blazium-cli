@@ -31,6 +31,7 @@ for idx,name in enumerate(data):
 table="\n".join(lines)
 (EVIDENCE/"results.md").write_text(table)
 with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as out: print(table,file=out)
-if not data or any(not rows or any("problem" in r or not r.get("pixels") for r in rows) for rows in data.values()):
+required={"default_project","legacy","godot48","managed_fresh","managed_matched","games_plugin"}
+if not required.issubset(data) or any(not rows or any("problem" in r or not r.get("pixels") or not r.get("menu",True) for r in rows) for name,rows in data.items() if name in required):
     raise SystemExit("Incomplete comparisons. See the per-project logs.")
 
