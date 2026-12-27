@@ -68,6 +68,7 @@ func TestStoreSettings(t *testing.T) {
 	env("BLAZIUM_ALIPAY_IDENTITY_KEY", func(c *Config) *string { return &c.Stores.Alipay.IdentityKey })
 	env("BLAZIUM_BILIBILI_TOKEN", func(c *Config) *string { return &c.Stores.Bilibili.Token })
 	env("BLAZIUM_ZALO_TOKEN", func(c *Config) *string { return &c.Stores.Zalo.Token })
+	env("BLAZIUM_OPPO_CLIENT_SECRET", func(c *Config) *string { return &c.Stores.Oppo.ClientSecret })
 	for name, got := range secrets {
 		if *got != "secret-"+name {
 			t.Errorf("%s is not read", name)

@@ -178,6 +178,7 @@ func storeCommands(opts Options, configPath *string) []*cobra.Command {
 		group("alipay", "Alipay mini game uploads", alipayCommand(opts, configPath)),
 		group("bilibili", "Bilibili mini game uploads", bilibiliCommand(opts, configPath)),
 		group("zalo", "Zalo Mini App uploads", zaloCommand(opts, configPath)),
+		group("oppo", "OPPO App Market uploads", oppoCommand(opts, configPath)),
 	}
 }
 

@@ -162,6 +162,11 @@ zalo:
   app_id: "1234567890"
   token: ${BLAZIUM_ZALO_TOKEN}
 
+oppo:
+  package: com.example.game
+  client_id: your-client-id
+  client_secret: ${BLAZIUM_OPPO_CLIENT_SECRET}
+
 games:
   access_token: ${BLAZIUM_ACCESS_TOKEN}
   secret_key: ${BLAZIUM_SECRET_KEY}

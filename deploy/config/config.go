@@ -206,6 +206,11 @@ type StoresConfig struct {
 		AppID string `yaml:"app_id"`
 		Token string `yaml:"token"`
 	} `yaml:"zalo"`
+	Oppo struct {
+		Package      string `yaml:"package"`
+		ClientID     string `yaml:"client_id"`
+		ClientSecret string `yaml:"client_secret"`
+	} `yaml:"oppo"`
 }
 
 type GamesConfig struct {
@@ -399,6 +404,9 @@ func applyEnvDefaults(cfg *Config, names *[]string) {
 	set(&cfg.Stores.Bilibili.Token, "BLAZIUM_BILIBILI_TOKEN")
 	set(&cfg.Stores.Zalo.AppID, "BLAZIUM_ZALO_APP_ID")
 	set(&cfg.Stores.Zalo.Token, "BLAZIUM_ZALO_TOKEN")
+	set(&cfg.Stores.Oppo.Package, "BLAZIUM_OPPO_PACKAGE")
+	set(&cfg.Stores.Oppo.ClientID, "BLAZIUM_OPPO_CLIENT_ID")
+	set(&cfg.Stores.Oppo.ClientSecret, "BLAZIUM_OPPO_CLIENT_SECRET")
 }
 
 // FirstNonEmpty returns the first non-empty string.
@@ -613,6 +621,11 @@ func (c *Config) Redacted() map[string]any {
 			"app_id": c.Stores.Zalo.AppID,
 			"token":  redactIfSet(c.Stores.Zalo.Token),
 		},
+		"oppo": map[string]any{
+			"package":       c.Stores.Oppo.Package,
+			"client_id":     c.Stores.Oppo.ClientID,
+			"client_secret": redactIfSet(c.Stores.Oppo.ClientSecret),
+		},
 	}
 }
 
@@ -740,6 +753,9 @@ var knownEnvNames = []string{
 	"BLAZIUM_ZALO_APP_ID",
 	"BLAZIUM_ZALO_TOKEN",
 	"BLAZIUM_ZALO_CLI",
+	"BLAZIUM_OPPO_PACKAGE",
+	"BLAZIUM_OPPO_CLIENT_ID",
+	"BLAZIUM_OPPO_CLIENT_SECRET",
 	"BLAZIUM_APTOIDE_API_KEY",
 	"BUTLER_API_KEY",
 	"BUTLER_STEAM_REFRESH_TOKEN",

@@ -100,3 +100,19 @@ func gameJoltCommand(opts Options, configPath *string) *cobra.Command {
 	cmd.Flags().BoolVar(&in.DryRun, "dry-run", false, dryRunTool)
 	return cmd
 }
+
+func oppoCommand(opts Options, configPath *string) *cobra.Command {
+	var in stores.OppoInput
+	cmd := uploadCommand(opts, configPath, "upload <game.apk>", "Upload an APK to OPPO's server (default: no version uses it yet)",
+		func(cmd *cobra.Command, file string, s *config.StoresConfig) (any, error) {
+			in.APK, in.Package = file, config.FirstNonEmpty(in.Package, s.Oppo.Package)
+			in.ClientID, in.ClientSecret = s.Oppo.ClientID, s.Oppo.ClientSecret
+			return stores.Oppo(cmd.Context(), in)
+		})
+	cmd.Flags().StringVar(&in.Package, "package", "", "Android package name, such as com.example.game")
+	cmd.Flags().StringVar(&in.VersionCode, "version-code", "", "Version code of the APK")
+	cmd.Flags().StringVar(&in.Details, "details", "", "JSON file with the texts, pictures and contacts that OPPO wants with each version")
+	cmd.Flags().BoolVar(&in.Submit, "submit", false, "Send the version to review. online_type in the details decides when players get it")
+	cmd.Flags().BoolVar(&in.DryRun, "dry-run", false, "Check the files and settings without contacting OPPO")
+	return cmd
+}
