@@ -1,0 +1,21 @@
+mini: 1025 312 313 314 1106
+features: 1108
+portals: 311 315 316 317 Newgrounds GameDistribution
+wait: 1056
+csharp: 1067 1034 213
+upload: 994
+ads: 976
+names: 1085
+tv: 1051
+ios: 1038 1052 1054
+iossim: 1038 1054
+androidexport: 853
+android: 853
+luaumac: 1107
+mac: 854
+consent: 210 565 571
+sessions: 565 571
+personal: 585
+longframe: 210
+angle: 948
+webnames: 1033

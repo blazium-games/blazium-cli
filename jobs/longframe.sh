@@ -1,0 +1,2 @@
+editor; cdn web_nothreads_release.zip; (cd t/longframe; npm install --no-save --prefix . playwright-core@1.49.1 > /dev/null 2>&1); timeout 900 node t/longframe/start.test.mjs "$X" tpl/web_nothreads_release.zip > out/l.txt 2>&1; c=$?; cut -c1-500 out/l.txt | head -40
+grep -qE '^(ok|FAILED)' out/l.txt && pf $c 210 "Web: performance data arrives after a yes only" "Web: $(grep -A2 '^FAILED' out/l.txt | head -3 | tr '\n' ' ')"

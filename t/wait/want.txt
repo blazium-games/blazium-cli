@@ -1,0 +1,6 @@
+RESULT by name true
+RESULT direct true
+RESULT done true
+RESULT ready goes on
+RESULT signal true
+RESULT waiter waited

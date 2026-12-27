@@ -1,0 +1,14 @@
+config_version=5
+
+[application]
+
+config/name="Tele149"
+config/version="1.0.0"
+run/main_scene="res://consent.tscn"
+analytics/enabled=true
+analytics/endpoint=""
+analytics/app_id="5372c6e5-68ec-4251-938b-16b21258f34c"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"

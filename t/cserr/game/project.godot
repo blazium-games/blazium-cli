@@ -1,0 +1,14 @@
+config_version=5
+[application]
+config/name="Script errors"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.8", "C#")
+analytics/enabled=true
+analytics/require_user_consent=true
+analytics/endpoint="http://127.0.0.1:8099/api/v1/public/events"
+analytics/app_id="11111111-1111-4111-8111-111111111111"
+analytics/build_id="22222222-2222-4222-8222-222222222222"
+analytics/script_errors=true
+analytics/verify_tls=false
+[dotnet]
+project/assembly_name="ScriptErrors"

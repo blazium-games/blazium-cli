@@ -1,0 +1,19 @@
+# A crash of an exported game whose log is full of made-up personal data.
+editor; L=$(prog linux_release.x86_64.zip); cd t/mac; mkdir -p keep ex
+python3 - "$L" <<'P'
+import sys
+open('game/export_presets.cfg','w').write(f'[preset.0]\nname="linux"\nplatform="Linux"\nrunnable=true\nexport_filter="all_resources"\nexport_path=""\n[preset.0.options]\ncustom_template/release="{sys.argv[1]}"\nbinary_format/architecture="x86_64"\n')
+s=open('game/main.gd').read(); i=s.index('\tawait get_tree().create_timer(2.0)')
+s=s[:i]+'\tprint("mail tess.miller@example.com ip 203.0.113.77 file /home/tessmiller/game/save.dat token=tess4242abcd4242abcd password=hunter2 end of line")\n'+s[i:]
+open('game/main.gd','w').write(s)
+P
+import game; "$X" --headless --path game --export-release linux "$PWD/ex/game" > ex.txt 2>&1; [ -f ex/game ] || { errs ex.txt; exit; }
+python3 server.py keep > keep/server.txt 2>&1 & S=$!; sleep 2
+for m in say-accepted crash none; do MODE=$m timeout 60 ./ex/game --headless > keep/$m.txt 2>&1; echo "$m exit $?"; done; kill $S; cat keep/server.txt; ls -la keep
+f=$(ls keep/up*.bin 2>/dev/null | head -1); [ -n "$f" ] || exit; grep -aq 'end of line' "$f" || { echo "the log is not in the report"; strings "$f" | grep -a -B2 -A12 'name="log"' | head -40; exit; }; grep -a 'end of line' "$f" | head -2; bad=
+# the dump itself may hold everything, so only the text parts count
+python3 - "$f" > parts.txt <<'P'
+import re,sys
+b=open(sys.argv[1],'rb').read(); m=re.match(rb'--[^\r\n]+',b); [print(p[:200000].decode('utf8','replace')) for p in b.split(m.group(0)) if b'MDMP' not in p]
+P
+for w in tess.miller@example.com 203.0.113.77 tessmiller tess4242abcd hunter2; do grep -q -- "$w" parts.txt && bad="$bad $w"; done; [ -z "$bad" ]; pf $? 585 "the log of a crash report has no email, IP address, home folder, key or password. Tags and custom data are not checked" "still in the log of the crash report:$bad"

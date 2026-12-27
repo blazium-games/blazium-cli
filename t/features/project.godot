@@ -1,0 +1,13 @@
+config_version=5
+[application]
+config/name="Features"
+run/main_scene="res://main.tscn"
+[check]
+value="plain"
+value.reddit="special"
+value.discord="special"
+value.youtube="special"
+value.telegram="special"
+value.minigame="special"
+[rendering]
+renderer/rendering_method="gl_compatibility"

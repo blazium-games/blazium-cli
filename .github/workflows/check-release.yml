@@ -1,0 +1,370 @@
+# Checks the public files of the version in version.txt. Change only that file for a new release.
+# To run some checks only, write their names into only.txt.
+name: check-release
+on: { push: { branches: [check-release] } }
+permissions: { contents: read }
+defaults: { run: { shell: bash } }
+env: { GH_TOKEN: "${{ github.token }}" }
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs: { only: "${{ steps.o.outputs.only }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - id: o
+        run: echo "only= $(cat only.txt 2>/dev/null | tr '\n' ' ') " >> $GITHUB_OUTPUT; cat version.txt
+  mini:
+    needs: [plan]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' mini ')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash run.sh mini
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-mini", path: results, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-mini", path: "**/shots/*", retention-days: 5, if-no-files-found: ignore }
+  features:
+    needs: [plan]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' features ')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash run.sh features
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-features", path: results, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-features", path: "**/shots/*", retention-days: 5, if-no-files-found: ignore }
+  portals:
+    needs: [plan]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' portals ')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash run.sh portals
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-portals", path: results, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-portals", path: "**/shots/*", retention-days: 5, if-no-files-found: ignore }
+  wait:
+    needs: [plan]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' wait ')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash run.sh wait
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-wait", path: results, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-wait", path: "**/shots/*", retention-days: 5, if-no-files-found: ignore }
+  csharp:
+    needs: [plan]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' csharp ')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v5
+        with: { dotnet-version: 10.0.100 }
+      - run: bash run.sh csharp
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-csharp", path: results, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-csharp", path: "**/shots/*", retention-days: 5, if-no-files-found: ignore }
+  ads:
+    needs: [plan]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' ads ')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash run.sh ads
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-ads", path: results, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-ads", path: "**/shots/*", retention-days: 5, if-no-files-found: ignore }
+  names:
+    needs: [plan]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' names ')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash run.sh names
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-names", path: results, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-names", path: "**/shots/*", retention-days: 5, if-no-files-found: ignore }
+  tv:
+    needs: [plan]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' tv ')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash run.sh tv
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-tv", path: results, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-tv", path: "**/shots/*", retention-days: 5, if-no-files-found: ignore }
+  sessions:
+    needs: [plan]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' sessions ')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash run.sh sessions
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-sessions", path: results, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-sessions", path: "**/shots/*", retention-days: 5, if-no-files-found: ignore }
+  personal:
+    needs: [plan]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' personal ')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash run.sh personal
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-personal", path: results, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-personal", path: "**/shots/*", retention-days: 5, if-no-files-found: ignore }
+  longframe:
+    needs: [plan]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' longframe ')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash run.sh longframe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-longframe", path: results, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-longframe", path: "**/shots/*", retention-days: 5, if-no-files-found: ignore }
+  webnames:
+    needs: [plan]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' webnames ')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash run.sh webnames
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-webnames", path: results, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-webnames", path: "**/shots/*", retention-days: 5, if-no-files-found: ignore }
+  upload:
+    needs: [plan]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' upload ')) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    env: { KEY: "${{ matrix.os }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash run.sh upload
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-upload-${{ matrix.key || matrix.os }}", path: results, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-upload-${{ matrix.key || matrix.os }}", path: "**/shots/*", retention-days: 5, if-no-files-found: ignore }
+  ios:
+    needs: [plan]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' ios ') || contains(needs.plan.outputs.only, ' iossim ')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash run.sh ios
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: ios-games, path: ios-games.tgz, retention-days: 3, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-ios", path: results, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-ios", path: "**/shots/*", retention-days: 5, if-no-files-found: ignore }
+  iossim:
+    needs: [plan, ios]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' iossim ')) }}
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: ios-games, path: . }
+      - run: bash run.sh iossim
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-iossim", path: results, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-iossim", path: "**/shots/*", retention-days: 5, if-no-files-found: ignore }
+  androidexport:
+    needs: [plan]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' androidexport ') || contains(needs.plan.outputs.only, ' android ')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash run.sh androidexport
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: apks, path: apks, retention-days: 3, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-androidexport", path: results, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-androidexport", path: "**/shots/*", retention-days: 5, if-no-files-found: ignore }
+  android:
+    needs: [plan, androidexport]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' android ')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy: { fail-fast: false, matrix: { key: ["36", "30", "29"] } }
+    env: { KEY: "${{ matrix.key }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apks, path: apks }
+      - run: bash run.sh android
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-android-${{ matrix.key || matrix.os }}", path: results, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-android-${{ matrix.key || matrix.os }}", path: "**/shots/*", retention-days: 5, if-no-files-found: ignore }
+  prepare:
+    needs: [plan]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' prepare ') || contains(needs.plan.outputs.only, ' luaumac ') || contains(needs.plan.outputs.only, ' mac ') || contains(needs.plan.outputs.only, ' consent ') || contains(needs.plan.outputs.only, ' angle ')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash run.sh prepare
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: games, path: games, retention-days: 3, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-prepare", path: results, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-prepare", path: "**/shots/*", retention-days: 5, if-no-files-found: ignore }
+  luaumac:
+    needs: [plan, prepare]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' luaumac ')) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-15-intel] } }
+    env: { KEY: "${{ matrix.os }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: games, path: games }
+      - run: bash run.sh luaumac
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-luaumac-${{ matrix.key || matrix.os }}", path: results, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-luaumac-${{ matrix.key || matrix.os }}", path: "**/shots/*", retention-days: 5, if-no-files-found: ignore }
+  mac:
+    needs: [plan, prepare]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' mac ')) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-15-intel] } }
+    env: { KEY: "${{ matrix.os }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: games, path: games }
+      - run: bash run.sh mac
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-mac-${{ matrix.key || matrix.os }}", path: results, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-mac-${{ matrix.key || matrix.os }}", path: "**/shots/*", retention-days: 5, if-no-files-found: ignore }
+  consent:
+    needs: [plan, prepare]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' consent ')) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-24.04, windows-latest] } }
+    env: { KEY: "${{ matrix.os }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: games, path: games }
+      - run: bash run.sh consent
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-consent-${{ matrix.key || matrix.os }}", path: results, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-consent-${{ matrix.key || matrix.os }}", path: "**/shots/*", retention-days: 5, if-no-files-found: ignore }
+  angle:
+    needs: [plan, prepare]
+    if: ${{ !cancelled() && (needs.plan.outputs.only == '  ' || contains(needs.plan.outputs.only, ' angle ')) }}
+    runs-on: ${{ matrix.key == 'arm64' && 'windows-11-arm' || 'windows-latest' }}
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { key: [x86_64, x86_32, arm64] } }
+    env: { KEY: "${{ matrix.key }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: games, path: games }
+      - run: bash run.sh angle
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "results-angle-${{ matrix.key || matrix.os }}", path: results, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-angle-${{ matrix.key || matrix.os }}", path: "**/shots/*", retention-days: 5, if-no-files-found: ignore }
+  table:
+    needs: [mini, features, portals, wait, csharp, ads, names, tv, sessions, personal, longframe, webnames, upload, ios, iossim, androidexport, android, prepare, luaumac, mac, consent, angle]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: "results-*", path: all }
+      - run: python3 table.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: table, path: table.md }

@@ -1,0 +1,8 @@
+editor; for f in web_nothreads_release.zip web_nothreads_debug.zip; do cdn $f && cp tpl/$f "$TD/"; done; cd t/ads; mkdir -p out/tele; import tele; import game
+a=$("$X" --headless --path tele --export-release Web "$PWD/out/tele/index.html" 2>&1 | grep -ic 'endpoint is empty'); sed -i 's#^analytics/endpoint=.*#analytics/endpoint="https://api.example.test/events"#' tele/project.godot
+b=$("$X" --headless --path tele --export-release Web "$PWD/out/tele/index.html" 2>&1 | grep -ic 'endpoint is empty'); [ -s out/tele/index.html ] || { echo "no Web export"; exit; }
+[ $a -gt 0 ] && [ $b = 0 ]; pf $? 976 "export warns about an empty analytics address, and only then" "empty address: $a warnings, filled address: $b"
+sudo apt-get install -yq xvfb libgl1-mesa-dri > /dev/null 2>&1; bad=; for s in 1152x648 640x360 480x270 320x568; do timeout 60 xvfb-run -a -s '-screen 0 1280x1024x24' "$X" --path tele --rendering-driver opengl3 --audio-driver Dummy --resolution $s res://consent.tscn 2>&1 | grep -E 'CONSENT|SCRIPT ERROR' | tee c.log; grep -q 'CONSENT ok' c.log || bad="$bad $s"; done
+[ -z "$bad" ]; pf $? 976 "all buttons of the consent window are visible in four small windows" "buttons outside in:$bad"
+browser; for p in Poki Newgrounds; do mkdir -p out/$p; timeout 300 "$X" --headless --path game --export-release $p "$PWD/out/$p/index.html" > log 2>&1; errs log; done; node play.mjs > play.txt 2>&1; cut -c1-300 play.txt | tail -60
+n=$(grep -c '^RESULT.* ok$' play.txt); [ $n = 4 ]; pf $? 976 "ads and medals: Poki and Newgrounds games run with a stand-in, names of the docs work" "$(grep '^RESULT' play.txt | grep -v ' ok$' | head -1)"

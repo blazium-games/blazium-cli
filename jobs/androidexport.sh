@@ -1,0 +1,2 @@
+editor; android t/android/game; mkdir -p apks; cd t/android; "$X" --headless --path game --export-release Android "$ROOT/apks/on.apk" > "$ROOT/out/on.txt" 2>&1; sed -i '/android_exit_record/d' game/project.godot; "$X" --headless --path game --export-release Android "$ROOT/apks/off.apk" > "$ROOT/out/off.txt" 2>&1
+errs "$ROOT/out/on.txt"; [ -f "$ROOT/apks/on.apk" ] && [ -f "$ROOT/apks/off.apk" ]; [ $? = 0 ] && r 853 PASS "the test game exports to Android" || r 853 ERROR "no APK"

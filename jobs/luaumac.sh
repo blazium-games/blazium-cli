@@ -1,0 +1,3 @@
+cdn macos.zip; unz tpl/macos.zip mac; for kind in release debug; do B=$(find mac -type f -size +20M -name "*$kind*" | head -1); chmod +x "$B"; codesign -s - -f "$B"; echo "== $kind"; bash t/luau/try-luau.sh "$B" games/luau > out/$kind.txt 2>&1; cut -c1-200 out/$kind.txt | grep -E '^RESULT|rror' | head -40
+  a=$(grep -c '^RESULT' out/$kind.txt); b=$(grep '^RESULT' out/$kind.txt | grep -vc 'alive after it 1'); [ $a = 7 ] || { r 1107 ERROR "$KEY, $kind: $a of 7 games played"; continue; }
+  pf $b 1107 "$KEY, $kind: the game goes on after all 7 Luau cases" "$KEY, $kind: the game ends after an error in:$(grep '^RESULT' out/$kind.txt | grep -v 'alive after it 1' | cut -d'|' -f2 | tr '\n' ',')"; done

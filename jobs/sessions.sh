@@ -1,0 +1,5 @@
+editor; cp "$(prog linux_release.x86_64.zip)" /tmp/template; chmod +x /tmp/template; sudo apt-get update -q > /dev/null; sudo apt-get install -yq xvfb libgl1-mesa-dri libglx-mesa0 libgl1 libxcursor1 libxinerama1 libxi6 libxrandr2 > /dev/null 2>&1
+cd t/sessions; mkdir -p g/out; import g; "$X" --headless --path g --export-release linux "$PWD/g/out/game" > ex.txt 2>&1; [ -f g/out/game ] || { errs ex.txt; exit; }
+sudo unshare -n -m bash play.sh > play.txt 2>&1; cut -c1-400 play.txt; [ $(grep -cE '^(ok|WRONG)' play.txt) -gt 10 ] || exit
+c=$(grep -E '^(ok|WRONG)' play.txt | grep -cE 'crash'); f=$(grep '^WRONG' play.txt | grep -E 'crash' | head -2 | cut -c7-140 | tr '\n' ','); [ -z "$f" ]; pf $? 565 "crash reports name the run and the installation only after a yes to the new text: $c checks" "crash reports: $f"
+c=$(grep -E '^(ok|WRONG)' play.txt | grep -vcE 'crash'); f=$(grep '^WRONG' play.txt | grep -vE 'crash' | head -2 | cut -c7-140 | tr '\n' ','); [ -z "$f" ]; pf $? 571 "sessions: old yes, new yes, killed run, no: $c checks" "sessions: $f"

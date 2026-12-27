@@ -1,0 +1,25 @@
+210|Settings and tests on blazium-dev, a real network game with ping, the long frame when a window closes|no release from that line, needs two real computers, needs a computer without other load
+213|Error list on the website|needs a signed-in account and data on the live service
+565|One ID in events, crashes, metrics and bug reports on the website|needs data on the live service
+571|Sessions page, crash-free rate, refunds|needs data on the live service
+585|Reports stored by the service, bug reports, tags and custom data|needs data on the live service. The engine part for tags is not written into 0.9.150
+853|Real phones, one with Android 11 or newer and one older|needs a person with devices
+854|A signed and notarized game on a real Mac|needs an Apple developer account and a Mac
+948|Real graphics cards, SQLite|the public computers draw without a graphics card. A game does not show the SQLite version
+976|The slow exit after the window is closed, addresses of a docked game|happens only with a real screen and now and then
+994|Function names on the crash page|needs data on the live service
+1025|The developer tool of WeChat, Douyin or TikTok|needs an app ID
+1033|The two faults of the editor's MCP tool|needs a run of the editor with an AI client. The code still has both
+1038|C# game in the simulator|a C# export for iOS needs an editor for macOS, and none is published
+1051|Real TV, upload to Google Play|needs a device and an account
+1052|Export and start of a C# game on iOS|a C# export for iOS needs an editor for macOS, and none is published
+1054|The camera on a real iPhone|needs a device and an Apple account
+1071|Function names and groups of Android crashes|needs the symbols of the release (ci_cd 93) and data on the live service
+1106|Sound, saves, network and keyboard in mini games|not part of 0.9.150
+311|YouTube test suite|needs an account
+312|WeChat developer tool and phones|needs an account and a Chinese publisher
+313|Douyin developer tool and phones|needs an account
+314|TikTok developer tool and phones|needs an account
+315|Discord client|needs an account
+316|Telegram app|needs an account
+317|Facebook|needs an account and an approval by Meta
