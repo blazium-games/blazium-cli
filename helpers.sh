@@ -1,7 +1,7 @@
 ROOT=$PWD
 RUN=52091601552
 editor() {
-  local a=linux-editor${1:+-mono}; for i in $(seq 55); do gh run download $RUN -R blazium-games/blazium -n $a -D "$ROOT/ed" 2>/dev/null && break; sleep 120; done
+  local a=linux-editor${1:+-mono}; for i in $(seq 2); do gh run download $RUN -R blazium-games/blazium -n $a -D "$ROOT/ed" 2>/dev/null && break; sleep 120; done
   X=$(find "$ROOT/ed" -type f -name "blazium.linuxbsd.editor*" ! -path "*/obj/*" ! -name "*.a" -size +50M | head -1); [ -n "$X" ] || { echo "no editor"; find "$ROOT/ed" -type f | head -20; exit 3; }; chmod +x "$X"
   touch "$(dirname "$X")/._sc_" "$(dirname "$X")/_sc_"
   TV=$("$X" --version | tail -1 | tr -d '\r' | sed -E 's/ .*//; s/\.[0-9a-f]{7,}$//'); echo "EDITOR $("$X" --version | tail -1), templates $TV"
@@ -20,7 +20,7 @@ emulator_start() { # image, device
   export ANDROID_AVD_HOME=$PWD/avd; mkdir -p avd shots; S=$(ls -d $ANDROID_HOME/cmdline-tools/*/bin | head -1); export PATH=$S:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH
   sdkmanager "emulator" "$1" < /dev/null > sdk.txt 2>&1 || tail -3 sdk.txt; echo no | avdmanager create avd -n p -k "$1" -d "$2" 2>&1 | tail -1
   adb kill-server > /dev/null 2>&1; adb start-server > /dev/null 2>&1; ls -la ~/.android/adbkey.pub
-  (emulator -avd p -no-skin -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > shots/emu.log 2>&1 &)
+  (emulator -avd p -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > shots/emu.log 2>&1 &)
   timeout 190 adb wait-for-device || { tail -20 shots/emu.log; return 1; }
   for i in $(seq 150); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && return 0; sleep 4; done; adb devices; tail -15 shots/emu.log; return 1
 }
