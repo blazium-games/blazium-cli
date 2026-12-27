@@ -31,7 +31,7 @@ jobs:
           unzip -p out/play.apk 'lib/x86_64/*android.so' > /tmp/game.so
           readelf -lW /tmp/game.so | grep LOAD
           sudo apt-get update -qq
-          sudo apt-get install -y imagemagick xvfb xdotool python3-pil libxcb-cursor0 libxcb-xinerama0 libxkbcommon-x11-0
+          sudo apt-get install -y imagemagick xvfb xdotool python3-pil libxcb-cursor0 libpulse0 libxcomposite1 libxcursor1 libxdamage1 libxfixes3 libxi6 libxtst6 libxrandr2 libasound2t64 libxcb-xkb1 libxcb-icccm4 libxcb-keysyms1 libxcb-render-util0 libxcb-image0 libxcb-xinerama0 libxkbcommon-x11-0
           xvfb-run -a -s '-screen 0 2880x2600x24' bash verify.sh device
         env:
           PAGE: ${{ matrix.page }}
