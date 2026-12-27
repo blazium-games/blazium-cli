@@ -1,0 +1,74 @@
+name: Check Android 36 exports
+on:
+  push:
+    branches: [check-android-1156]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 160
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: bash build.sh source
+      - run: bash build.sh compile platform=android target=template_release arch=x86_64
+      - name: Generate x86_64 emulator templates
+        run: |
+          cd e/platform/android/java
+          ./gradlew generateGodotTemplates > "$RUNNER_TEMP/gradle.log" 2>&1 || { tail -70 "$RUNNER_TEMP/gradle.log"; exit 1; }
+          cd ../../..
+          python3 misc/scripts/check_android_manifest.py bin/android*.apk
+      - name: Reuse the arm64 and editor jobs from the PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 55); do
+            gh run download 52091601552 -R blazium-games/blazium -n android-template-arm64 -D arm && break
+            sleep 90
+          done
+          ls -lah arm
+          test -s arm/android_source.zip
+          bash verify.sh export
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exports
+          path: out/
+          retention-days: 3
+  launch:
+    needs: prepare
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        page: [4096, 16384]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: exports
+          path: out
+      - run: |
+          test -s out/play.apk
+          sudo apt-get update -qq
+          sudo apt-get install -y imagemagick
+          bash verify.sh device
+        env:
+          PAGE: ${{ matrix.page }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screen-${{ matrix.page }}
+          path: shots/
+          retention-days: 3
