@@ -21,7 +21,7 @@ editor() {
   dl $GHR/BlaziumEditor_v${V}_$p.zip ed.zip && unz ed.zip ed; rm -f ed.zip
   X=$(find "$ROOT/ed" -type f -size +50M | head -1); [ -n "$X" ] || { echo "no editor"; exit 3; }; chmod +x "$X"
   touch "$(dirname "$X")/._sc_" "$(dirname "$X")/_sc_"
-  trial "editor${1:+-$1}" "$X" && chmod +x "$X"
+  local own=$X; if trial "editor${1:+-$1}" "$X"; then [ -z "$1" ] || { own=$(find "$ROOT/trial" -type f -name 'blazium.*editor*' -size +50M | head -1); touch "$(dirname "$own")/._sc_" "$(dirname "$own")/_sc_"; }; X=$own; chmod +x "$X"; fi # the C# editor needs the GodotSharp folder of its own build
   TV=$("$X" --version | tail -1 | tr -d '\r' | sed -E 's/ .*//; s/\.[0-9a-f]{7,}$//'); echo "EDITOR $("$X" --version | tail -1), templates $TV"
   case "$TV" in "$V"*) ;; *) echo "WRONG VERSION: wanted $V";; esac
   TD="$(dirname "$X")/editor_data/export_templates/$TV"; mkdir -p "$TD"; printf '%s' "$TV" > "$TD/version.txt"
