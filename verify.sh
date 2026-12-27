@@ -60,24 +60,12 @@ device)
     convert shots/screen.png -resize 640x -quality 85 jpg:- | base64 -w 3000 | sed 's/^/SHOT /'
     adb shell settings get secure navigation_mode
     adb shell dumpsys window | grep -Ei 'mCurrentFocus|mFocusedApp|backcallback|backinvoked|systemgestureexclusion' | head -25 || true
-    adb shell input -d 0 touchscreen swipe 1200 0 1200 200 150
-    sleep 0.5
-    for swipe in "2390 670 1650 670 300" "2390 670 1650 670 150" "5 300 650 300 300"; do
-        adb shell input -d 0 touchscreen swipe $swipe
-        sleep 1
-        adb logcat -d > shots/gesture.log
-        if grep UPGRADE_BACK shots/gesture.log; then exit 0; fi
-        adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" | head -2 || true
-        adb exec-out screencap -p | convert - -resize 480x -quality 65 jpg:- | base64 -w 3000 | sed 's/^/AFTER /'
-    done
-    adb shell dumpsys activity service com.android.systemui/.SystemUIService EdgeBackGestureHandler | grep -Ei 'gesture|exclude|allow|reject' | tail -20 || true
-    grep -Ei 'onback|backinvok|edgeback|backgesture|backnavigation|UPGRADE_|FATAL EXCEPTION' shots/gesture.log | tail -20 || true
-    adb shell am start -a android.settings.DISPLAY_SETTINGS
-    sleep 4
-    adb shell dumpsys window | grep mCurrentFocus | head -1 || true
-    adb shell input -d 0 touchscreen swipe 2 700 680 700 250
-    sleep 2
-    adb shell dumpsys window | grep mCurrentFocus | head -1 || true
-    exit 1
+    sleep 15
+    xdotool search --onlyvisible --name '.*' getwindowname %@ | head -15 || true
+    import -window root shots/desktop.png
+    convert shots/desktop.png -resize 500x -quality 75 jpg:- | base64 -w 3000 | sed 's/^/HOST /'
+    /usr/bin/python3 gesture.py
+    adb logcat -d > shots/gesture.log
+    grep UPGRADE_BACK shots/gesture.log
     ;;
 esac
