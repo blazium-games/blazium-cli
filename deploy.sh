@@ -1,13 +1,25 @@
 #!/bin/bash
 set -eo pipefail
 . ./helpers.sh
-RUN=52099313508
+RUN=52100829982
 editor
-gh release download v0.9.155 -R blazium-games/blazium -p Blazium_v0.9.155_export_templates.tpz
+gh run download 52091601552 -R blazium-games/blazium -n android-template-arm64 -D arm64
+gh run download 52092189148 -R blazium-games/blazium-cli -n exports -D previous
 unset GH_TOKEN
 mkdir -p tpl
-unzip -Z1 Blazium_v0.9.155_export_templates.tpz | grep -E 'android|version.txt' || true
-unzip -jo Blazium_v0.9.155_export_templates.tpz '*android_debug.apk' '*android_release.apk' '*android_source.zip' -d tpl
+cp arm64/android_source.zip tpl/
+# Use the clean template resources with x86_64 native libraries from the matching export.
+python3 - <<'PY'
+from zipfile import ZipFile
+with ZipFile("arm64/android_release.apk") as template, ZipFile("previous/play.apk") as apk, ZipFile("tpl/android_debug.apk","w") as out:
+    for f in template.infolist():
+        if not f.filename.startswith(("lib/","META-INF/")):
+            out.writestr(f.filename,template.read(f),compress_type=f.compress_type)
+    for f in apk.infolist():
+        if f.filename.startswith("lib/x86_64/"):
+            out.writestr(f.filename,apk.read(f),compress_type=f.compress_type)
+PY
+cp tpl/android_debug.apk tpl/android_release.apk
 unzip -Z1 tpl/android_debug.apk | grep 'lib/x86_64/'
 P="$ROOT/t/tv/game"
 sed -i -e 's/armeabi-v7a=true/armeabi-v7a=false/' -e 's/arm64-v8a=true/arm64-v8a=false/' -e 's/x86_64=false/x86_64=true/' -e 's/use_gradle_build=true/use_gradle_build=false/' -e 's/export_format=1/export_format=0/' "$P/export_presets.cfg"
