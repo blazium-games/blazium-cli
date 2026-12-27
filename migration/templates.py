@@ -150,6 +150,66 @@ def sheet(phase):
         im.save(path,quality=89)
         send(path.stem,path.read_bytes())
 
+def mobile(common):
+    import plistlib
+    pkg="org.example."+name.replace("_","")
+    if name=='template_ios':
+        z=tpl/"ios.zip"
+        assert z.exists()
+        preset('iOS',f'custom_template/release="{z.as_posix()}"\napplication/export_project_only=true\napplication/app_store_team_id="XXXXXXXXXX"\napplication/bundle_identifier="{pkg}"')
+        dest=EVIDENCE/'xcode'
+        dest.mkdir()
+        if not execute('ios',editor,common+['--export-release','Smoke',str(dest/'Starter.ipa')],360):
+            pbx=next(dest.rglob('project.pbxproj'))
+            assert pkg in pbx.read_text()
+            assert next(dest.rglob('*.pck')).stat().st_size>4096
+            plist=next(dest.rglob('*-Info.plist'),None)
+            if plist: plistlib.loads(plist.read_bytes())
+            row['xcode']=True
+    apk=out/'starter.apk'
+    preset('Android',f'''custom_template/release="{(tpl/'android_release.apk').as_posix()}"
+custom_template/debug="{(tpl/'android_debug.apk').as_posix()}"
+package/unique_name="{pkg}"
+package/signed=true
+gradle_build/use_gradle_build=false
+architectures/arm64-v8a=true
+architectures/x86_64=true
+architectures/armeabi-v7a=false
+architectures/x86=false
+permissions/internet=false''')
+    if execute('export',editor,common+['--export-release','Smoke',str(apk)],180):return
+    with zipfile.ZipFile(apk) as a:
+        row['abis']=sorted({f.split('/')[1] for f in a.namelist() if f.startswith('lib/') and f.endswith('.so')})
+        assert 'x86_64' in row['abis'] and 'AndroidManifest.xml' in a.namelist() and a.testzip() is None
+    bt=sorted((Path(os.environ['ANDROID_HOME'])/'build-tools').glob('*/apksigner'))[-1].parent
+    row['signature']=cmd(bt/'apksigner','verify','--verbose',apk).splitlines()[:4]
+    manifest=cmd(bt/'aapt','dump','badging',apk)
+    assert "package: name='"+pkg+"'" in manifest
+    row['launch']=next(l for l in manifest.splitlines() if l.startswith('launchable-activity'))
+    cmd('adb','logcat','-c')
+    assert 'Success' in cmd('adb','install',apk)
+    cmd('adb','shell','monkey','-p',pkg,'-c','android.intent.category.LAUNCHER','1')
+    time.sleep(8)
+    pid=cmd('adb','shell','pidof',pkg).split()[0]
+    (folder/'android.png').write_bytes(sp.check_output(['adb','exec-out','screencap','-p']))
+    log=cmd('adb','logcat','-d','--pid='+pid)
+    (folder/'android.log').write_text(log)
+    assert any(pkg in l for l in cmd('adb','shell','dumpsys','window').splitlines() if 'mCurrentFocus' in l)
+    record('android',0,log)
+    cmd('adb','shell','am','force-stop',pkg)
+
+if mode=='mobile':
+    seeds=BASE/'seed'
+    seeds.mkdir()
+    (seeds/'project.blazium').write_text('config_version=5\n[application]\nconfig/name="Seed"\n')
+    sp.run([editor,'--headless','--path',seeds,'--editor','--quit'],timeout=90,check=True)
+    settings=next(Path(editor).parent.rglob('editor_settings*.tres'))
+    with settings.open('a') as f:
+        f.write(f'\nexport/android/java_sdk_path = "{os.environ["JAVA_HOME_17_X64"]}"\nexport/android/android_sdk_path = "{os.environ["ANDROID_HOME"]}"\n')
+    key=BASE/'temporary.jks'
+    sp.run(['keytool','-genkeypair','-keystore',key,'-alias','starter','-storepass','temporary','-keypass','temporary','-keyalg','RSA','-keysize','2048','-validity','1','-dname','CN=Runner'],check=True)
+    os.environ.update(GODOT_ANDROID_KEYSTORE_RELEASE_PATH=str(key),GODOT_ANDROID_KEYSTORE_RELEASE_USER='starter',GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD='temporary')
+
 for name in names:
     print('Checking',name)
     folder=EVIDENCE/name
@@ -167,4 +227,3 @@ for name in names:
 for phase in {'linux':['preview','linux'],'win':['win'],'web':['web'],'mobile':['android']}[N]: sheet(phase)
 send('rows',zlib.compress(json.dumps(rows).encode()))
 if any('exception' in r or any(isinstance(f,dict) and (f['code'] or f['errors']) for f in r.values()) or r.get(('android' if N=='mobile' else N)+'_colors',0)<2 for r in rows.values()): sys.exit(1)
-
