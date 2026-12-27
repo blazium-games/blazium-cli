@@ -1,0 +1,31 @@
+name: Check starter launch events
+on:
+  push:
+    branches: [verify-launch-1230]
+permissions:
+  contents: read
+jobs:
+  launch:
+    if: github.repository == 'blazium-games/blazium-cli' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch public release editor and pinned starter files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python verify_launch.py fetch
+      - name: Check launch and session tests without network access
+        run: |
+          sudo unshare --net -- sh -ec 'ip link set lo up; exec sudo -u runner -H "$1" -u verify_launch.py run' sh "$(command -v python)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          path: evidence/
+          name: launch-results
+          retention-days: 7
