@@ -1,0 +1,72 @@
+name: Public module tests
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        required: true
+        type: string
+        description: Public editor version (e.g. 0.9.155)
+  push:
+    branches: ['module-matrix-1223/*']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: github.repository == 'blazium-games/blazium-cli' && github.event.repository.private == false
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        version: ['0.9.83', '${{ inputs.version || github.ref_name }}']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      EDITOR_VERSION: ${{ matrix.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch pinned public projects and verify the editor
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python module_matrix/matrix.py fetch
+      - name: Run Linux tests with loopback only
+        if: runner.os == 'Linux'
+        run: |
+          sudo unshare --net -- sh -ec 'ip link set lo up; exec sudo -u runner -H "$1" module_matrix/matrix.py test' sh "$(command -v python)"
+      - name: Run Windows tests with editor egress blocked
+        if: runner.os == 'Windows'
+        run: |
+          Set-NetFirewallProfile -Profile Domain,Public,Private -Enabled True
+          Get-ChildItem editor -Recurse -Filter *.exe | ForEach-Object {
+            New-NetFirewallRule -DisplayName "Block editor traffic" -Direction Outbound -Action Block -Program $_.FullName -RemoteAddress '0.0.0.0-126.255.255.255','128.0.0.0-255.255.255.255','::2-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff'
+          }
+          python module_matrix/matrix.py test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-${{ strategy.job-index }}
+          path: results/
+          if-no-files-found: error
+  compare:
+    needs: test
+    if: always() && github.repository == 'blazium-games/blazium-cli' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: collected
+          pattern: results-*
+      - name: Compare public editor releases
+        env:
+          EDITOR_VERSION: ${{ inputs.version || github.ref_name }}
+        run: python3 module_matrix/matrix.py compare
