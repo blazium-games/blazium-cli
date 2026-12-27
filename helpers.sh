@@ -20,7 +20,7 @@ emulator_start() { # image, device
   export ANDROID_AVD_HOME=$PWD/avd; mkdir -p avd shots; S=$(ls -d $ANDROID_HOME/cmdline-tools/*/bin | head -1); export PATH=$S:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH
   sdkmanager "emulator" "$1" < /dev/null > sdk.txt 2>&1 || tail -3 sdk.txt; echo no | avdmanager create avd -n p -k "$1" -d "$2" 2>&1 | tail -1
   adb kill-server > /dev/null 2>&1; adb start-server > /dev/null 2>&1; ls -la ~/.android/adbkey.pub
-  (emulator -avd p -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > shots/emu.log 2>&1 &)
+  (emulator -avd p -no-skin -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > shots/emu.log 2>&1 &)
   timeout 190 adb wait-for-device || { tail -20 shots/emu.log; return 1; }
   for i in $(seq 150); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && return 0; sleep 4; done; adb devices; tail -15 shots/emu.log; return 1
 }

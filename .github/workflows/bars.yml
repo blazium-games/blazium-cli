@@ -1,0 +1,31 @@
+name: Check Back and visible system bars
+on:
+  push:
+    branches: [check-bars-1156]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [28, 30, 36]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52116517214
+          name: edges
+          path: out
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y imagemagick xvfb xdotool python3-pil libxcb-cursor0 libpulse0 libxcomposite1 libxcursor1 libxdamage1 libxfixes3 libxi6 libxtst6 libxrandr2 libasound2t64 libxcb-xkb1 libxcb-icccm4 libxcb-keysyms1 libxcb-render-util0 libxcb-image0 libxcb-xinerama0 libxkbcommon-x11-0
+          xvfb-run -a -s '-screen 0 2880x2600x24' bash device-bars.sh
+        env:
+          KEY: ${{ matrix.api }}
