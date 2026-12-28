@@ -1,10 +1,9 @@
 name: Android editor deploy
 on:
   push:
-    branches: [check-deploy-1200]
+    branches: [check-android-public-182]
 permissions:
   contents: read
-  actions: read
 jobs:
   editor:
     runs-on: ubuntu-24.04
@@ -23,3 +22,11 @@ jobs:
           xvfb-run -a -s "-screen 0 1600x1000x24" bash deploy.sh
         env:
           GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-deploy
+          path: |
+            remote.png
+            deploy-summary.txt
+          retention-days: 7

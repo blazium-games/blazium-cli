@@ -1,8 +1,22 @@
 ROOT=$PWD
-RUN=52091601552
 editor() {
-  local a=linux-editor${1:+-mono}; for i in $(seq 2); do gh run download $RUN -R blazium-games/blazium -n $a -D "$ROOT/ed" 2>/dev/null && break; sleep 120; done
-  X=$(find "$ROOT/ed" -type f -name "blazium.linuxbsd.editor*" ! -path "*/obj/*" ! -name "*.a" -size +50M | head -1); [ -n "$X" ] || { echo "no editor"; find "$ROOT/ed" -type f | head -20; exit 3; }; chmod +x "$X"
+  local editor_zip="BlaziumEditor_v0.9.182_linux.x86_64.zip"
+  local template_zip="Blazium_v0.9.182_export_templates.tpz"
+  local repo="blazium-games/blazium"
+  gh api "repos/$repo/releases/tags/v0.9.182" > release.json
+  for name in "$editor_zip" "$template_zip"; do
+    expected=$(jq -er --arg name "$name" '.assets[]|select(.name==$name and .state=="uploaded")|.digest|select(startswith("sha256:"))|ltrimstr("sha256:")' release.json)
+    gh release download v0.9.182 -R "$repo" -p "$name"
+    echo "$expected  $name" | sha256sum -c -
+  done
+  unset GH_TOKEN
+  unzip -q "$editor_zip" -d ed
+  mkdir tpl
+  unzip -qj "$template_zip" '*/android_debug.apk' '*/android_release.apk' '*/android_source.zip' -d tpl
+  unzip -Z1 tpl/android_debug.apk | grep 'lib/x86_64/'
+  X=$(find "$ROOT/ed" -type f -iname "BlaziumEditor*" -size +50M | head -1)
+  test -n "$X"
+  chmod +x "$X"
   touch "$(dirname "$X")/._sc_" "$(dirname "$X")/_sc_"
   TV=$("$X" --version | tail -1 | tr -d '\r' | sed -E 's/ .*//; s/\.[0-9a-f]{7,}$//'); echo "EDITOR $("$X" --version | tail -1), templates $TV"
   TD="$(dirname "$X")/editor_data/export_templates/$TV"; mkdir -p "$TD"; printf '%s' "$TV" > "$TD/version.txt"
