@@ -1,0 +1,37 @@
+name: Check Linux Control Gallery
+on:
+  push:
+    branches: [verify-linux-control-gallery]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    if: github.repository == 'blazium-games/blazium-cli' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      LIBGL_ALWAYS_SOFTWARE: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Set up software graphics
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth xdotool libgl1-mesa-dri python3-pil
+      - name: Verify public archives, demo revision and licenses
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: /usr/bin/python3 -u gallery.py fetch
+      - name: Import, export, launch and compare
+        run: xvfb-run -a -s "-screen 0 1600x1000x24" /usr/bin/python3 -u gallery.py test
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: linux-control-gallery
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 21
