@@ -3,7 +3,7 @@
 After the workflow lands on the default branch, use GitHub CLI to run a release comparison.
 
 ```sh
-gh workflow run module-matrix.yml -R blazium-games/blazium-cli -f version=0.9.155
+gh workflow run module-matrix.yml -R blazium-games/blazium-cli -f version=0.9.193
 ```
 
 Open the **Public module tests** run summary for a project-by-project table alongside 0.9.83. The selected version must have public standard Linux x86_64 and Windows 64-bit editor ZIPs on GitHub. The workflow checks each release asset digest before extracting it. Each job uses an ephemeral GitHub-hosted runner. Only the public repository can run this workflow.
