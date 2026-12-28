@@ -74,3 +74,21 @@ class Checks(unittest.TestCase):
     def test_distinct_permits_required(self):
         invalid=dict(self.spec, TEST_PEER=self.spec["TEST_OWNER"])
         self.assertRaises(Refusal,Trial,self.app.folder,invalid)
+
+    def test_private_worklet_delivery(self):
+        self.app.ready=True
+        path="/blazium.editor.audio.worklet.js"
+        self.app.assets[path]=b"fixture"
+        status, headers, _ = self.req("owner")
+        self.assertEqual(status,"200 OK")
+        setting=headers["Set-Cookie"]
+        self.assertIn("Secure; HttpOnly; SameSite=Strict",setting)
+        cookie=setting.split(";")[0]
+        self.assertEqual(self.req(path=path)[0],"404 Not Found")
+        self.assertEqual(self.req(path=path,HTTP_COOKIE=cookie)[2],b"fixture")
+        self.assertEqual(self.req(path=path,HTTP_COOKIE=cookie,HTTP_ORIGIN="https://unrelated.invalid")[0],"404 Not Found")
+        self.assertEqual(self.req(HTTP_COOKIE=cookie)[0],"404 Not Found")
+        self.assertEqual(self.req(path="/engine-bridge/project/main.tscn",HTTP_COOKIE=cookie)[0],"404 Not Found")
+        self.assertEqual(self.req(path="/room/join",data={},HTTP_COOKIE=cookie)[0],"404 Not Found")
+        self.req("owner")
+        self.assertEqual(self.req(path=path,HTTP_COOKIE=cookie)[0],"404 Not Found")

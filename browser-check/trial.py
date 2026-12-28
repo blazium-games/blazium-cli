@@ -8,6 +8,7 @@ import gzip
 import json
 import os
 import re
+import secrets
 import shutil
 import time
 import zipfile
@@ -63,6 +64,27 @@ def verified_editor(stream, folder):
     files["/blazium.editor.wasm"] = wasm
     return files
 
+class WorkletAccess:
+    def __init__(self):
+        self.lock = Lock()
+        self.tickets = {}
+
+    def issue(self,seat):
+        require(seat in SEATS,"invalid_seat")
+        token=secrets.token_hex(32)
+        with self.lock:
+            self.tickets[seat]=(sha256(token.encode()).hexdigest(),time.time()+240)
+        return "__Host-EditorAudio="+token+"; Path=/; Max-Age=240; Secure; HttpOnly; SameSite=Strict"
+
+    def accepts(self,cookie):
+        for field in cookie.split(";"):
+            match=re.fullmatch(r"__Host-EditorAudio=([a-f0-9]{64})",field.strip())
+            if match:
+                ticket=sha256(match[1].encode()).hexdigest()
+                with self.lock:
+                    return any(compare_digest(ticket,code) and time.time()<until for code,until in self.tickets.values())
+        return False
+
 class Trial:
     def __init__(self, folder, settings):
         self.folder = folder
@@ -87,7 +109,7 @@ class Trial:
         require(b"loopback_required" in self.assets["/engine-bridge/bridge.js"] and
                 self.host.encode() in self.assets["/engine-bridge/bridge.js"], "origin")
         self.streams = set()
-        self.loaded = {}
+        self.audio = WorkletAccess()
         shutdown = Timer(max(0,self.end-time.time()), self.room.stop)
         shutdown.daemon = True
         shutdown.start()
@@ -98,6 +120,13 @@ class Trial:
         method = env["REQUEST_METHOD"]
         origin = "https://"+self.host
         if env.get("HTTP_ORIGIN") not in ([origin] if method=="POST" else [origin,None]):
+            return
+        # AudioWorklet fetches run outside the main page's request headers.
+        # A browser gets a brief same-origin ticket for these two static files
+        # only. It never conveys room access, the upload grant or the seat.
+        if method=="GET" and env["PATH_INFO"] in HASHES and env["PATH_INFO"].endswith(".worklet.js"):
+            if self.audio.accepts(env.get("HTTP_COOKIE","")):
+                return "audio"
             return
         value = env.get("HTTP_AUTHORIZATION","")
         if not re.fullmatch(r"Bearer [a-f0-9]{64}",value):
@@ -140,10 +169,10 @@ class Trial:
                     self.room.lock.notify_all()
 
     def __call__(self,env,send):
-        def emit(data=b"",status="200 OK",mime="application/json"):
+        def emit(data=b"",status="200 OK",mime="application/json",extra=()):
             if isinstance(data,dict):
                 data=json.dumps(data).encode()
-            send(status, COMMON+[("Content-Type",mime),("Content-Length",str(len(data)))])
+            send(status, COMMON+list(extra)+[("Content-Type",mime),("Content-Length",str(len(data)))])
             return [data]
         def denied():
             return emit(status="404 Not Found")
@@ -179,6 +208,9 @@ class Trial:
                 mime={".wasm":"application/wasm",".js":"application/javascript",".html":"text/html; charset=utf-8"}.get(Path(path).suffix,"text/plain")
                 if type(item) is bytes:
                     self.reserve(len(item))
+                    if path=="/engine-bridge/index.html" and seat in SEATS:
+                        value=self.audio.issue(seat)
+                        return emit(item,mime=mime,extra=[("Set-Cookie",value)])
                     return emit(item,mime=mime)
                 size=item.stat().st_size
                 self.reserve(size)

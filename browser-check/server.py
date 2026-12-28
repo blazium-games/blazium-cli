@@ -42,7 +42,7 @@ def engine_files(archive, scratch):
     return files
 
 
-def handler(lobby, seat, assets, log):
+def handler(lobby, seat, assets, log, audio):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
@@ -50,6 +50,8 @@ def handler(lobby, seat, assets, log):
         def start(self, status, mime, length=None):
             self.send_response(status)
             self.send_header("Content-Type",mime)
+            if status==200 and self.path=="/engine-bridge/index.html":
+                self.send_header("Set-Cookie",audio.issue(seat))
             self.send_header("Cache-Control","no-store")
             self.send_header("Cross-Origin-Opener-Policy","same-origin")
             self.send_header("Cross-Origin-Embedder-Policy","require-corp")
@@ -101,6 +103,10 @@ def handler(lobby, seat, assets, log):
                     return self.events(int(stream[1]))
                 if self.path=="/favicon.ico":
                     return self.send_data(b"",status=204)
+                if self.path.endswith(".worklet.js"):
+                    if not audio.accepts(self.headers.get("Cookie","")):
+                        return self.send_data({},status=404)
+                    log(f"{seat} accepted module {self.path}")
                 asset=assets.get(self.path)
                 if asset is None:
                     log(f"{seat} missing resource {Path(self.path).suffix[:12]}")
@@ -135,13 +141,13 @@ def handler(lobby, seat, assets, log):
 
 
 @contextmanager
-def serve(lobby, seat, bridge, binaries, log):
+def serve(lobby, seat, bridge, binaries, log, audio):
     assets = dict(binaries)
     for name in ("index.html","bridge.js"):
         assets["/engine-bridge/"+name]=(bridge/name).read_bytes()
     for name, data in lobby.workspace.files.items():
         assets["/engine-bridge/project/"+name]=data
-    server=ThreadingHTTPServer(("127.0.0.1",0),handler(lobby,seat,assets,log))
+    server=ThreadingHTTPServer(("127.0.0.1",0),handler(lobby,seat,assets,log,audio))
     worker=threading.Thread(target=server.serve_forever,kwargs={"poll_interval":0.1},daemon=True)
     worker.start()
     try:

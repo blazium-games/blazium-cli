@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 from playwright.async_api import async_playwright
 from lobby import scratch as transient_workspace, Lobby, Refusal, SCENE, SEATS, TOOL, Workspace, require
 from server import digest, engine_files, serve
+from trial import WorkletAccess
 
 HERE = Path(__file__).resolve().parent
 EXPECTED = [{"revision":1,"x":220},{"revision":2,"x":420}]
@@ -242,7 +243,7 @@ async def run(args, report):
         lobby=Lobby(repo)
         report.record("fixture",base=repo.base,editor={n[1:]:digest(f) for n,f in binaries.items()},
                       files=sorted(repo.files))
-        origins={s:stack.enter_context(serve(lobby,s,args.bridge,binaries,report.log)) for s in SEATS}
+        origins={s:stack.enter_context(serve(lobby,s,args.bridge,binaries,report.log,WorkletAccess())) for s in SEATS}
         stack.callback(lobby.stop)
         async with async_playwright() as pw:
             browsers, pages = {}, {}
@@ -285,6 +286,11 @@ def main():
         report.record("failed",error=type(exc).__name__,detail=detail)
         print(type(exc).__name__,detail,flush=True)
         return 1
+    lines=report.logfile.read_text(encoding="utf8")
+    for seat,expected in (("owner",1),("peer",2)):
+        for kind in ("audio","audio.position"):
+            require(lines.count(f"{seat} accepted module /blazium.editor.{kind}.worklet.js")==expected,"worklet_requests")
+    require("page error:" not in lines,"browser_error")
     report.data.update(status="passed",finished=now())
     report.record("passed")
     return 0

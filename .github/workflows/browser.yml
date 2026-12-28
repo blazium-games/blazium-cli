@@ -1,7 +1,7 @@
 name: Browser scene tests
 on:
   push:
-    branches: [verify-browser-workspace]
+    branches: [test/isolated-browser-room]
     paths:
       - .github/workflows/browser.yml
       - browser-check/**
@@ -20,7 +20,7 @@ jobs:
           persist-credentials: false
       - name: Check room sequencing and checkpoint rules
         working-directory: browser-check
-        run: python3 -B -m unittest -v test_lobby.py
+        run: python3 -B -m unittest -v test_lobby.py test_trial.py
       - name: Use the pinned test editor
         env:
           GH_TOKEN: ${{ github.token }}
