@@ -132,7 +132,9 @@ def run(name, editor):
         proc = subprocess.Popen(cmd, cwd=Path("projects", name), env=env, stdout=f,
                                 stderr=subprocess.STDOUT, start_new_session=not WINDOWS)
         try:
-            code = proc.wait(timeout=60)
+            # The four catalog pagination calls can each wait 12 seconds per
+            # page, after project import and the editor fixture checks.
+            code = proc.wait(timeout=240 if name == "justamcp_editor" else 60)
         except subprocess.TimeoutExpired:
             if WINDOWS:
                 subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)])

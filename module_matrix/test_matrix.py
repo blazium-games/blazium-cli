@@ -37,9 +37,11 @@ class ClassifyTest(unittest.TestCase):
 class CatalogModes(unittest.TestCase):
     def test_independent_project_copies(self):
         calls = []
+        timeouts = []
 
         class Process:
             def wait(self, timeout):
+                timeouts.append(timeout)
                 return 0
 
         def launch(cmd, *, cwd, env, stdout, **kwargs):
@@ -61,6 +63,7 @@ class CatalogModes(unittest.TestCase):
             ):
                 matrix.test()
             self.assertEqual([mode for mode, _ in calls], [False, True])
+            self.assertEqual(timeouts, [60, 240])
             self.assertNotEqual(calls[0][1], calls[1][1])
             self.assertEqual(json.loads(Path("results/rows.json").read_text()),
                              {"justamcp": "pass", "justamcp_editor": "pass"})
