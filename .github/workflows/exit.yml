@@ -1,0 +1,27 @@
+name: Exit while scripted sounds play
+on:
+  push:
+    branches: [check-audio-exit-1315]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exit:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: dev before, run: "52215779357", expect: ""}
+          - {name: 4.8 before, run: "52215762053", expect: ""}
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-dotnet@v4
+        with: {dotnet-version: "8.0.x"}
+      - run: gh run download ${{ matrix.run }} -R blazium-games/blazium -n linux-editor-mono -D engine
+      - run: python3 -u exit.py engine "${{ matrix.expect }}"
