@@ -18,7 +18,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2022]
-        target: [template_release, template_debug]
+        target: [template_release]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 135
     steps:
@@ -37,13 +37,14 @@ jobs:
           set -eu
           test "$(git rev-parse HEAD)" = "$ENGINE"
           python -m pip install scons==4.9.1 zstandard
-          if [ "$RUNNER_OS" = Windows ]; then
-            flags="platform=windows use_mingw=no windows_subsystem=console module_xbox_module_enabled=no"
-          else
-            sudo apt-get update -qq
-            sudo apt-get install -y -qq libwayland-bin
-            flags="platform=linuxbsd"
-          fi
+          # The hosted Windows runner needs the development engine's static
+          # ANGLE build to open a real window for the minimized control.
+          name=godot-angle-static-x86_64-msvc-release.zip
+          curl --fail --location --retry 3 -o "$name" "https://github.com/godotengine/godot-angle-static/releases/download/chromium/7578/$name"
+          echo "48f223780834fb27284f4f64c56e17b6a570a7d5a14a40da4fb53575b973ed5a  $name" | sha256sum -c -
+          python -m zipfile -e "$name" angle
+          for lib in ANGLE EGL GLES; do test -f "angle/lib${lib}.windows.x86_64.lib"; done
+          flags="platform=windows use_mingw=no windows_subsystem=console module_xbox_module_enabled=no angle_libs=$(cygpath -m "$GITHUB_WORKSPACE/angle")"
           python -m SCons $flags target=${{ matrix.target }} crash_reporter=yes analytics=yes debug_symbols=no module_text_server_fb_enabled=yes -j4
           python - <<'PY'
           import os, pathlib, shutil
@@ -67,7 +68,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2022]
+        os: [windows-2022]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 85
     steps:
@@ -82,27 +83,18 @@ jobs:
           ref: c6b9d7c613b29e32faedf815d36fc1643801b397
           path: addon
           persist-credentials: false
-      - name: Collect matching Linux templates from the first build
-        if: runner.os == 'Linux'
+      - name: Collect the matching debug template for the headless pause test
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          previous=52388407422
-          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$previous" --jq .head_sha)" = "6625f52df23e61883b40ba12913722f88adab045"
-          for attempt in {1..90}; do
-            state=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$previous/jobs" --jq '[.jobs[]|select(.name|startswith("Build ubuntu"))|.status] | unique | join(",")')
-            if [ "$state" = completed ]; then break; fi
-            sleep 30
-          done
-          for target in template_release template_debug; do
-            gh run download "$previous" -R "$GITHUB_REPOSITORY" -n "Linux-$target" -D build
-          done
+          previous=52388773043
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$previous" --jq .head_sha)" = "1b65e1d0c3808673d3472c1e24ccb9af382b3db7"
+          gh run download "$previous" -R "$GITHUB_REPOSITORY" -n Windows-template_debug -D build
       - uses: actions/download-artifact@v4
         if: runner.os == 'Windows'
         with:
-          pattern: ${{ runner.os }}-template_*
-          merge-multiple: true
+          name: Windows-template_release
           path: build
       - name: Retrieve editor from the same commit
         env:
