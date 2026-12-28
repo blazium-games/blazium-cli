@@ -1,0 +1,47 @@
+name: Test the browser editor
+on:
+  push:
+    branches: [verify-browser-workspace]
+    paths: [.github/workflows/check.yml]
+permissions:
+  contents: read
+jobs:
+  build:
+    name: Build a threaded editor for local browser testing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: blazium-games/blazium
+          ref: edc53987472926676ed20029a6f5757f10c501cb
+          persist-credentials: false
+          submodules: recursive
+      - uses: emscripten-core/setup-emsdk@4528d102f7230f0e7b276855c01ea1159be0e984
+        with:
+          version: 6.0.12
+          no-cache: true
+      - uses: ./.github/actions/godot-deps
+      - name: Build the web editor with the existing modules
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "edc53987472926676ed20029a6f5757f10c501cb"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq p7zip-full
+          scons platform=web target=editor threads=yes debug_symbols=no module_justamcp_enabled=yes module_multiuser_editor_enabled=yes -j4
+          grep -E 'MODULE_(JUSTAMCP|MULTIUSER_EDITOR)_ENABLED' modules/modules_enabled.gen.h
+          python - <<'PY'
+          from pathlib import Path
+          import zipfile
+          package, = Path('bin').glob('blazium.web.editor*.zip')
+          with zipfile.ZipFile(package) as z:
+              assert {'blazium.editor.js','blazium.editor.wasm','blazium.editor.html'} <= set(z.namelist())
+              for info in z.infolist():
+                  print(info.filename, info.file_size, info.compress_size)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: browser-test-files
+          path: bin/blazium.web.editor*.zip
+          retention-days: 2
+          if-no-files-found: error
