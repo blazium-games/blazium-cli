@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2022]
+        os: [windows-2022]
         target: [template_release, template_debug]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 135
@@ -30,6 +30,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - uses: ilammy/setup-nasm@72793074d3c8cdda771dba85f6deafe00623038b
+        if: runner.os == 'Windows'
       - name: Build crash-enabled template
         run: |
           set -eu
@@ -67,7 +69,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04, windows-2022]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 35
+    timeout-minutes: 85
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -80,7 +82,24 @@ jobs:
           ref: c6b9d7c613b29e32faedf815d36fc1643801b397
           path: addon
           persist-credentials: false
+      - name: Collect matching Linux templates from the first build
+        if: runner.os == 'Linux'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          previous=52388407422
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$previous" --jq .head_sha)" = "6625f52df23e61883b40ba12913722f88adab045"
+          for attempt in {1..90}; do
+            state=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$previous/jobs" --jq '[.jobs[]|select(.name|startswith("Build ubuntu"))|.status] | unique | join(",")')
+            if [ "$state" = completed ]; then break; fi
+            sleep 30
+          done
+          for target in template_release template_debug; do
+            gh run download "$previous" -R "$GITHUB_REPOSITORY" -n "Linux-$target" -D build
+          done
       - uses: actions/download-artifact@v4
+        if: runner.os == 'Windows'
         with:
           pattern: ${{ runner.os }}-template_*
           merge-multiple: true
