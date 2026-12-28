@@ -1,7 +1,7 @@
 name: Public starter verification
 on:
   push:
-    branches: [verify-public-starters-0.9.193]
+    branches: [verify-starter-resize-193]
 permissions:
   contents: read
 jobs:
