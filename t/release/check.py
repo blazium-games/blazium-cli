@@ -37,7 +37,7 @@ print(f"release runs of {V}: {[(i, [c for c, _ in s]) for i, s in mine]}, upload
 ran = [log(j) for _, s in mine for c, j in s if c == "success"]
 if not mine: print(f"1170|ERROR|no release run of {V} was found")
 else: say(1170, ran, "the release run uploaded the engine to blazium.games by itself", "the release run skipped its upload to blazium.games" + (". Somebody started it by hand later" if any(f"v{V}..." in t for t in by_hand) else ""))
-sent = [m for t in ran + by_hand for m in re.finditer(rf"(Verified native release symbols\s+(?:Verified telemetry[^\n]*\s+)?)?Uploading files for (\S+) (\w+)/(\w+) \(stable\) v{re.escape(V)}\.\.\.", re.sub(r"(?m)^\S+Z ", "", t))]
+sent = [m for t in ran + by_hand for m in re.finditer(rf"(Verified native release symbols\s+(?:Verified telemetry[^\n]*\s+)?(?:Validating files\.\.\.\s+)?)?Uploading files for (\S+) (\w+)/(\w+) \(stable\) v{re.escape(V)}\.\.\.", re.sub(r"(?m)^\S+Z ", "", t))]
 got = {(m[2], m[3], m[4]): bool(m[1]) for m in sent}
 # A second try skips what is there already. The upload sends the symbols before the files, so a build with files has them.
 for t in ran + by_hand:
