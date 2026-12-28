@@ -1,0 +1,39 @@
+name: Verify public Windows Mono exports
+on:
+  push:
+    branches: [verify-windows-mono-0.9.182]
+permissions:
+  contents: read
+jobs:
+  export:
+    if: github.repository == 'blazium-games/blazium-cli' && github.event.repository.private == false
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.300'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow
+      - name: Check release digests and extract public files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -u verify.py fetch
+      - name: Verify imports, exports, games and expected failures
+        run: python -u verify.py test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-mono-check
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 14
