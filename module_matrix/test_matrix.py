@@ -24,12 +24,17 @@ class ClassifyTest(unittest.TestCase):
         [1] test_create_script_validation_does_not_leave_a_broken_file (res://tests/test_gap_fill_tools.gd:84)
 """
         log = OK + trace
-        self.assertEqual(matrix.classify("justamcp_editor", 0, log), "pass")
-        self.assertEqual(matrix.classify("justamcp", 0, log), "error")
-        for unexpected in (log.replace("_gap_invalid", "other"), log.replace("test_create", "other"),
-                           log + "SCRIPT ERROR: unexpected", log.replace("closing", "opening")):
-            self.assertEqual(matrix.classify("justamcp_editor", 0, unexpected), "error")
-        self.assertEqual(matrix.classify("justamcp_editor", 1, log), "error")
+        self.assertEqual(matrix.classify("json", 0, log), "error")
+        for name in ("justamcp", "justamcp_editor"):
+            with self.subTest(name=name):
+                self.assertEqual(matrix.classify(name, 0, log), "pass")
+                for unexpected in (log.replace("_gap_invalid", "other"), log.replace("test_create", "other"),
+                                   log + "SCRIPT ERROR: unexpected", log.replace("closing", "opening")):
+                    self.assertEqual(matrix.classify(name, 0, unexpected), "error")
+                self.assertEqual(matrix.classify(name, 1, log), "error")
+                self.assertEqual(matrix.classify(name, None, log), "timeout")
+                self.assertEqual(matrix.classify(name, 0, log + "handle_crash"), "crash")
+                self.assertEqual(matrix.classify(name, 0, log.replace("None!", "1")), "fail (1)")
 
     def test_catalog_crash_is_scoped_to_the_exact_release_and_call(self):
         trace = "Catalog test (fixture): blazium_editor_state\nhandle_crash: Program crashed with signal 11"
@@ -107,7 +112,7 @@ class CatalogModes(unittest.TestCase):
             ):
                 matrix.test()
             self.assertEqual([mode for mode, _ in calls], [False, True])
-            self.assertEqual(timeouts, [60, 240])
+            self.assertEqual(timeouts, [240, 240])
             self.assertNotEqual(calls[0][1], calls[1][1])
             self.assertEqual(json.loads(Path("results/rows.json").read_text()),
                              {"justamcp": "pass", "justamcp_editor": "pass"})

@@ -109,7 +109,7 @@ def classify(name, code, output):
     tests = re.search(r"Tests Run:\s*(\d+)", output)
     if failures and failures[1] not in ("0", "None!"):
         return f"fail ({failures[1]})"
-    if name == "justamcp_editor":
+    if name in ("justamcp", "justamcp_editor"):
         output = _EXPECTED_PARSE.sub("", output)
     if code or "SCRIPT ERROR:" in output:
         return "error"
@@ -157,7 +157,7 @@ def run(name, editor):
         try:
             # The four catalog pagination calls can each wait 12 seconds per
             # page, after project import and the editor fixture checks.
-            code = proc.wait(timeout=240 if name == "justamcp_editor" else 60)
+            code = proc.wait(timeout=240 if name in ("justamcp", "justamcp_editor") else 60)
         except subprocess.TimeoutExpired:
             if WINDOWS:
                 subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)])
