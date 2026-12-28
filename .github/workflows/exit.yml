@@ -22,6 +22,6 @@ jobs:
       - uses: actions/checkout@v4
         with: {persist-credentials: false}
       - uses: actions/setup-dotnet@v4
-        with: {dotnet-version: "8.0.x"}
+        with: {dotnet-version: "10.0.x"}
       - run: gh run download ${{ matrix.run }} -R blazium-games/blazium -n linux-editor-mono -D engine
       - run: python3 -u exit.py engine "${{ matrix.expect }}"
