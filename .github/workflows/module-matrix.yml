@@ -23,7 +23,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        version: ['0.9.83', "${{ inputs.version || '0.9.182' }}"]
+        version: ['0.9.83', "${{ inputs.version || '0.9.193' }}"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
@@ -93,5 +93,5 @@ jobs:
           pattern: results-*
       - name: Compare public editor releases
         env:
-          EDITOR_VERSION: ${{ inputs.version || '0.9.182' }}
+          EDITOR_VERSION: ${{ inputs.version || '0.9.193' }}
         run: python3 module_matrix/matrix.py compare
