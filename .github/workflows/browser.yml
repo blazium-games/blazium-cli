@@ -1,0 +1,48 @@
+name: Browser scene tests
+on:
+  push:
+    branches: [verify-browser-workspace]
+    paths:
+      - .github/workflows/browser.yml
+      - browser-check/**
+      - engine-bridge/**
+permissions:
+  contents: read
+  actions: read
+jobs:
+  browser:
+    name: Two browsers, one project
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check room sequencing and checkpoint rules
+        working-directory: browser-check
+        run: python3 -B -m unittest -v test_lobby.py
+      - name: Use the pinned test editor
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          previous=52400703063
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$previous" --jq .head_sha)" = "da59b8845a7fc1971272274fd62f6a9fee9c7d05"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$previous" --jq .conclusion)" = success
+          gh run download "$previous" -R "$GITHUB_REPOSITORY" -n browser-test-files -D build
+          sha256sum build/*.zip
+      - name: Install browser dependencies
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install playwright==1.58.0
+          .venv/bin/python -m playwright install --with-deps chromium
+      - name: Check editor sessions and scene inspection on loopback
+        working-directory: browser-check
+        run: ../.venv/bin/python -B run.py --archive ../build/blazium.web.editor*.zip --bridge ../engine-bridge --out ./artifacts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shared-scene-observations
+          path: browser-check/artifacts/
+          retention-days: 5
+          if-no-files-found: warn

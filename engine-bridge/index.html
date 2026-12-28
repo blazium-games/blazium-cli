@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Shared scene test · Blazium</title>
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; color: #edf3ff; background: #121924; font: 15px system-ui,sans-serif }
+    header { min-height: 56px; padding: 8px 16px; display: flex; align-items: center; gap: 18px; flex-wrap: wrap }
+    strong { color: #66e4c8; font-size: 17px }
+    output { font-variant-numeric: tabular-nums; flex: 1 }
+    button { color: #0d2129; background: #66e4c8; border: 0; border-radius: 5px; padding: 9px 16px; font: inherit; font-weight: 600 }
+    button:disabled { display: none }
+    canvas { display: block; width: min(100%, 1440px); height: auto; margin: 0 auto; border: 0; background: #1d2634 }
+  </style>
+  <script defer src="/blazium.editor.js"></script>
+  <script defer src="/engine-bridge/bridge.js"></script>
+</head>
+<body>
+  <header>
+    <strong>Shared scene test</strong>
+    <output id="status" aria-live="polite">Local fixture · Temporary workspace</output>
+    <button id="start" type="button">Open test editor</button>
+  </header>
+  <canvas id="canvas" width="1440" height="860" tabindex="0" aria-label="Blazium editor"></canvas>
+</body>
+</html>

@@ -1,0 +1,31 @@
+[gd_scene format=3]
+
+[node name="SharedScene" type="Node2D"]
+
+[node name="Track" type="Line2D" parent="."]
+points = PackedVector2Array(0, 112, 640, 112)
+width = 3.0
+default_color = Color(0.36, 0.52, 0.69, 1)
+
+[node name="Guide" type="Label" parent="."]
+offset_left = 12.0
+offset_top = 26.0
+offset_right = 325.0
+offset_bottom = 65.0
+theme_override_font_sizes/font_size = 22
+text = "Shared scene"
+
+[node name="Marker" type="Node2D" parent="."]
+position = Vector2(64, 112)
+
+[node name="Diamond" type="Polygon2D" parent="Marker"]
+color = Color(0.24, 0.91, 0.74, 1)
+polygon = PackedVector2Array(0, -22, 22, 0, 0, 22, -22, 0)
+
+[node name="Caption" type="Label" parent="Marker"]
+offset_left = -52.0
+offset_top = 30.0
+offset_right = 52.0
+offset_bottom = 60.0
+text = "Marker"
+horizontal_alignment = 1
