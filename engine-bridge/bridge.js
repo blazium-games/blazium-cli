@@ -88,6 +88,9 @@
       return bytes;
     }));
     engine = new EngineClass({
+      // Preallocate workers before entering the editor. Loading project tools and
+      // importing files concurrently can exceed the default eight slots.
+      emscriptenPoolSize: 32, godotPoolSize: 3,
       executable: editor, canvas, canvasResizePolicy: 0, persistentPaths: [], focusCanvas: true,
       onExit: code => finish('engine_exit_' + code),
     });
