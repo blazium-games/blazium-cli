@@ -1,0 +1,137 @@
+name: Check development export crash reports
+on:
+  push:
+    branches: [verify-dev-crash-reports]
+permissions:
+  contents: read
+  actions: read
+env:
+  ENGINE: b4fb5358be60983392ba2a0aa39b12ca8d0df735
+  ENGINE_RUN: "52345871678"
+defaults:
+  run:
+    shell: bash
+jobs:
+  build:
+    name: Build ${{ matrix.os }} ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+        target: [template_release, template_debug]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 135
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: blazium-games/blazium
+          ref: ${{ env.ENGINE }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build crash-enabled template
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$ENGINE"
+          python -m pip install scons==4.9.1 zstandard
+          if [ "$RUNNER_OS" = Windows ]; then
+            flags="platform=windows use_mingw=no windows_subsystem=console module_xbox_module_enabled=no"
+          else
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq libwayland-bin
+            flags="platform=linuxbsd"
+          fi
+          python -m SCons $flags target=${{ matrix.target }} crash_reporter=yes analytics=yes debug_symbols=no module_text_server_fb_enabled=yes -j4
+          python - <<'PY'
+          import os, pathlib, shutil
+          windows = os.environ["RUNNER_OS"] == "Windows"
+          suffix = ".exe" if windows else ""
+          platform = "windows" if windows else "linuxbsd"
+          src = pathlib.Path("bin") / f"blazium.{platform}.${{ matrix.target }}.x86_64{suffix}"
+          assert src.stat().st_size > 10_000_000
+          pathlib.Path("out").mkdir()
+          shutil.copy(src, f"out/${{ matrix.target }}{suffix}")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ runner.os }}-${{ matrix.target }}
+          path: out/
+          retention-days: 2
+          if-no-files-found: error
+  check:
+    needs: build
+    name: Export and run on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: blazium-games/crash_reporter_module_tests
+          ref: 461ce368904e0b1094ba820f55be37b490f10f72
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: blazium-games/games_plugin
+          ref: c6b9d7c613b29e32faedf815d36fc1643801b397
+          path: addon
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ${{ runner.os }}-template_*
+          merge-multiple: true
+          path: build
+      - name: Retrieve editor from the same commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          test "$(gh api "repos/blazium-games/blazium/actions/runs/$ENGINE_RUN" --jq .head_sha)" = "$ENGINE"
+          gh run download "$ENGINE_RUN" -R blazium-games/blazium -n "${RUNNER_OS,,}-editor" -D editor
+      - name: Isolate the game and run the release suite
+        run: |
+          set -eu
+          hosts=/etc/hosts
+          if [ "$RUNNER_OS" = Windows ]; then
+            hosts=/c/Windows/System32/drivers/etc/hosts
+          else
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq xvfb openbox
+            Xvfb :99 -screen 0 1280x720x24 >/dev/null 2>&1 &
+            export DISPLAY=:99
+            sleep 2
+            openbox >/dev/null 2>&1 &
+          fi
+          for host in api.blazium.online uploader.blazium.online api.blazium.games blazium.games; do
+            if [ "$RUNNER_OS" = Windows ]; then echo "127.0.0.1 $host" >> "$hosts"; else echo "127.0.0.1 $host" | sudo tee -a "$hosts" >/dev/null; fi
+          done
+          python - <<'PY'
+          import json, os, pathlib, socket, subprocess, sys
+          for host in ("api.blazium.online","uploader.blazium.online","api.blazium.games","blazium.games"):
+              assert socket.gethostbyname(host) == "127.0.0.1"
+          suffix = ".exe" if sys.platform == "win32" else ""
+          editor, = [p for p in pathlib.Path("editor").rglob(f"blazium.*.editor*.x86_64{suffix}") if p.is_file() and p.stat().st_size > 20_000_000]
+          release, debug = [pathlib.Path(f"build/template_{t}{suffix}") for t in ("release","debug")]
+          for file in (editor,release,debug):
+              file.chmod(0o755)
+              print(file, subprocess.check_output([str(file.resolve()),"--version"],text=True).strip(),flush=True)
+          run = subprocess.run([sys.executable, "release_check/check.py","--editor",str(editor.resolve()),"--template",str(release.resolve()),"--debug-template",str(debug.resolve()),"--addon","addon/addons/blazium_games","--results","measured.json"])
+          result = json.loads(pathlib.Path("measured.json").read_text())
+          safe = {k:result[k] for k in ("system","engine","commit","wrong")}
+          safe["checks"] = [{k:row[k] for k in ("case","what","result")} for row in result["checks"]]
+          pathlib.Path("checks.json").write_text(json.dumps(safe,indent=2))
+          assert result["commit"] == os.environ["ENGINE"], result["commit"]
+          assert {"main","worker","freeze","minimized","pause","no","open"} <= {r["case"] for r in result["checks"]}
+          assert run.returncode == 0 and result["wrong"] == 0
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-${{ runner.os }}
+          path: checks.json
+          if-no-files-found: warn
+          retention-days: 7
