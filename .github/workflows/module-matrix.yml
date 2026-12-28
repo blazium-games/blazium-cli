@@ -6,6 +6,10 @@ on:
         required: true
         type: string
         description: Public editor version (e.g. 0.9.155)
+      movie:
+        description: Check that Movie Maker indexes exclude padding
+        type: boolean
+        default: false
   push:
     branches: ['module-verification/*']
 
@@ -19,7 +23,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        version: ['0.9.83', '${{ inputs.version || github.ref_name }}']
+        version: ['0.9.83', "${{ inputs.version || '0.9.182' }}"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
@@ -55,6 +59,25 @@ jobs:
           name: results-${{ strategy.job-index }}
           path: results/
           if-no-files-found: error
+      - name: Validate Movie Maker recording with the selected Linux editor
+        if: runner.os == 'Linux' && matrix.version != '0.9.83' && (github.event_name == 'push' || inputs.movie)
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth python3-pil ffmpeg libgl1-mesa-dri
+          mkdir -p movie-results
+          sudo unshare --net -- sh -ec '
+            ip link set lo up
+            exec sudo -u runner -H env -i PATH=/usr/bin:/bin LANG=C.UTF-8 LIBGL_ALWAYS_SOFTWARE=1 \
+              xvfb-run -a -s "-screen 0 1280x960x24" /usr/bin/python3 -u module_matrix/movie.py
+          ' | tee movie-results/movie.log
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Linux' && matrix.version != '0.9.83' && (github.event_name == 'push' || inputs.movie)
+        with:
+          name: movie-recording
+          path: movie-results/
+          if-no-files-found: error
   compare:
     needs: test
     if: always() && github.repository == 'blazium-games/blazium-cli' && github.event.repository.private == false
@@ -70,5 +93,5 @@ jobs:
           pattern: results-*
       - name: Compare public editor releases
         env:
-          EDITOR_VERSION: ${{ inputs.version || github.ref_name }}
+          EDITOR_VERSION: ${{ inputs.version || '0.9.182' }}
         run: python3 module_matrix/matrix.py compare

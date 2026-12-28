@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -103,7 +104,7 @@ def classify(name, code, output):
 
 def run(name, editor):
     cmd = [str(editor), "--headless"]
-    if name in EDITOR:
+    if name in EDITOR or name == "justamcp_editor":
         cmd.append("--editor")
     cmd.extend(["--path", ".", "-s", "run_tests.gd"])
     env = {k: v for k, v in os.environ.items()
@@ -147,7 +148,7 @@ def run(name, editor):
                  if re.search(r"FAIL|ERROR|Tests Run:|Failing Asserts:|crash", line, re.I)]
         for line in (lines[:12] or output.splitlines()[-6:]):
             print("   |", line[:300])
-    if name == "justamcp":
+    if name in ("justamcp", "justamcp_editor"):
         calls = [line for line in output.splitlines() if "Catalog test (" in line]
         if calls:
             print("Last catalog call", calls[-1][:200])
@@ -159,7 +160,11 @@ def test():
                   and p.name.lower().startswith("blaziumeditor")), key=lambda p: p.stat().st_size).resolve()
     editor.chmod(0o755)
     rows = {}
-    for name in PROJECTS:
+    # Run the same catalog suite in both contexts. Keep separate fixtures,
+    # user directories and logs so a failed run cannot change the next one.
+    second = "justamcp_editor"
+    shutil.copytree(Path("projects", "justamcp"), Path("projects", second))
+    for name in [*PROJECTS, second]:
         if name in SKIP:
             rows[name] = SKIP[name]
         elif not WINDOWS and name in WINDOWS_ONLY:
@@ -182,11 +187,13 @@ def compare():
     keys = [(v, p) for v in ("0.9.83", version()) for p in ("Linux", "Windows")]
     lines = ["| Project | " + " | ".join(" ".join(key) for key in keys) + " |", "|---|" + "---|" * len(keys)]
     failed = False
-    for name, sha in PROJECTS.items():
+    suites = {**PROJECTS, "justamcp_editor": PROJECTS["justamcp"]}
+    for name, sha in suites.items():
         cells = [data.get(key, {}).get(name, "missing") for key in keys]
         expected = SKIP.get(name, "pass")
         failed |= cells[-2:] != ["Windows only" if name in WINDOWS_ONLY else expected, expected]
-        link = f"https://github.com/blazium-games/{name}_module_tests/tree/{sha}"
+        repo = "justamcp" if name == "justamcp_editor" else name
+        link = f"https://github.com/blazium-games/{repo}_module_tests/tree/{sha}"
         lines.append(f"| [{name}]({link}) | " + " | ".join(cells) + " |")
     counts = []
     for key in keys:

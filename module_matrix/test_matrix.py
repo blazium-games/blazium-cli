@@ -1,4 +1,9 @@
+import contextlib
+import json
+from pathlib import Path
+import tempfile
 import unittest
+from unittest.mock import patch
 
 import matrix
 
@@ -27,6 +32,38 @@ class ClassifyTest(unittest.TestCase):
 
     def test_failed_asserts_even_if_process_exits_zero(self):
         self.assertEqual(matrix.classify("warcry", 0, OK.replace("None!", "3")), "fail (3)")
+
+
+class CatalogModes(unittest.TestCase):
+    def test_independent_project_copies(self):
+        calls = []
+
+        class Process:
+            def wait(self, timeout):
+                return 0
+
+        def launch(cmd, *, cwd, env, stdout, **kwargs):
+            marker = cwd / "state"
+            self.assertEqual(marker.read_text(), "fresh")
+            marker.write_text("used")
+            calls.append(("--editor" in cmd, env["HOME"]))
+            stdout.write(OK.encode())
+            return Process()
+
+        with tempfile.TemporaryDirectory() as temp, contextlib.chdir(temp):
+            Path("editor").mkdir()
+            Path("editor/BlaziumEditor").touch()
+            Path("projects/justamcp").mkdir(parents=True)
+            Path("projects/justamcp/state").write_text("fresh")
+            Path("results").mkdir()
+            with patch.object(matrix, "PROJECTS", {"justamcp": "abc"}), patch.object(
+                matrix.subprocess, "Popen", side_effect=launch
+            ):
+                matrix.test()
+            self.assertEqual([mode for mode, _ in calls], [False, True])
+            self.assertNotEqual(calls[0][1], calls[1][1])
+            self.assertEqual(json.loads(Path("results/rows.json").read_text()),
+                             {"justamcp": "pass", "justamcp_editor": "pass"})
 
 
 if __name__ == "__main__":
