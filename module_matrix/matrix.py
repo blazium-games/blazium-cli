@@ -84,6 +84,22 @@ def fetch():
     (RESULTS / "editor.json").write_text(json.dumps([release, OS, digest]))
 
 
+# Only the two negative script tests intentionally provoke parser diagnostics.
+# Require the failing source, diagnostic and test caller in the same backtrace.
+_EXPECTED_PARSE = re.compile(
+    r'^SCRIPT ERROR: Parse Error: (?:'
+    r'Expected closing "\)" after function parameters\.\n\s*at: GDScript::reload '
+    r'\((?:gdscript://-?\d+\.gd|res://tests/_gap_invalid\.gd):1\)(?P<invalid>)'
+    r'|"yield" was removed in Godot 4\. Use "await" instead\.\n\s*at: GDScript::reload '
+    r'\(res://tests/_gap_godot3\.gd:3\))'
+    r'\n\s*GDScript backtrace \(most recent call first\):'
+    r'\n\s*\[0\] execute_tool_direct \(res://tests/mcp_test_adapter\.gd:\d+\)'
+    r'\n\s*\[1\] (?(invalid)test_create_script_validation_does_not_leave_a_broken_file'
+    r'|test_godot3_script_write_names_the_replacement) \(res://tests/test_gap_fill_tools\.gd:\d+\)$',
+    re.MULTILINE,
+)
+
+
 def classify(name, code, output):
     if code is None:
         return "timeout"
@@ -93,6 +109,8 @@ def classify(name, code, output):
     tests = re.search(r"Tests Run:\s*(\d+)", output)
     if failures and failures[1] not in ("0", "None!"):
         return f"fail ({failures[1]})"
+    if name == "justamcp_editor":
+        output = _EXPECTED_PARSE.sub("", output)
     if code or "SCRIPT ERROR:" in output:
         return "error"
     if failures and tests and int(tests[1]):

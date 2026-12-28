@@ -16,6 +16,21 @@ Failing Asserts: None!
 
 
 class ClassifyTest(unittest.TestCase):
+    def test_intentional_parser_error_requires_the_negative_test(self):
+        trace = """SCRIPT ERROR: Parse Error: Expected closing ")" after function parameters.
+    at: GDScript::reload (res://tests/_gap_invalid.gd:1)
+    GDScript backtrace (most recent call first):
+        [0] execute_tool_direct (res://tests/mcp_test_adapter.gd:130)
+        [1] test_create_script_validation_does_not_leave_a_broken_file (res://tests/test_gap_fill_tools.gd:84)
+"""
+        log = OK + trace
+        self.assertEqual(matrix.classify("justamcp_editor", 0, log), "pass")
+        self.assertEqual(matrix.classify("justamcp", 0, log), "error")
+        for unexpected in (log.replace("_gap_invalid", "other"), log.replace("test_create", "other"),
+                           log + "SCRIPT ERROR: unexpected", log.replace("closing", "opening")):
+            self.assertEqual(matrix.classify("justamcp_editor", 0, unexpected), "error")
+        self.assertEqual(matrix.classify("justamcp_editor", 1, log), "error")
+
     def test_clean(self):
         self.assertEqual(matrix.classify("json", 0, OK), "pass")
         self.assertEqual(matrix.classify("analytics", 0, "All analytics_module_test checks passed."), "pass")
