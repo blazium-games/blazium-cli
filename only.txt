@@ -1,2 +1,2 @@
-crashmodule
-release
+consent
+personal

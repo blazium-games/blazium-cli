@@ -29,6 +29,7 @@ def events(): return [{**e, "_agreed": body.get("sessions_agreed")} for path, bo
 def files(): return sorted(f for a, _, b in os.walk(home) for f in b if f.endswith((".json", ".jsonl")))
 def value(e, key): return e.get(key, (e.get("properties") or {}).get(key))
 def versions(): return sorted(set(re.findall(r'"gpu_driver": "([^"]*)"', json.dumps([b for p, b in got if p.endswith("/metrics")]))))
+def measured(): return set(re.findall(r'"session_id": "([^"]+)"', json.dumps([b for p, b in got if p.endswith("/metrics")])))
 def fresh(): shutil.rmtree(home, ignore_errors=True); os.makedirs(home); got.clear()
 def of(case):
     everything = events(); mine = {e.get("session_id") for e in everything if str(value(e, "mark")).startswith(case + "-")}
@@ -44,6 +45,9 @@ for driver in drivers:
         print(f"{driver}, {case}"); fresh(); start(driver, case, 140); start(driver, "quiet", 20)
         check(any(p.endswith("/metrics") for p, _ in got), "performance data arrived")
         check(bool(versions()) == (new and case != "code"), f"driver version: {versions()}")
+        both = {e.get("session_id") for e in events() if e.get("session_id")}; print("  sessions of performance data:", sorted(measured()), "of events:", sorted(both))
+        if case == "yes": check(bool(measured() & {e.get("session_id") for e in events() if str(value(e, "mark")).startswith("yes-")}), "performance data names the play session of the events")
+        if case == "code": check(bool(measured()) and not measured() & both, "performance data has a number of its own after an answer from the game's own window")
         if case == "usage_no":
             check(not events(), f"no usage event arrived: {[e.get('event') for e in events()]}"); continue
         ids = [e["event_id"] for e in events() if e.get("event_id")]; check(len(ids) == len(set(ids)), "no event arrived twice")

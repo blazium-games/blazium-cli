@@ -6,3 +6,4 @@ t 210 'driver version|performance data arrived' "driver version and performance 
 t 571 'signs of life|sessions_agreed|ending: ' "play sessions with sign of life and ending"
 t 565 'belong to one session|arrived twice| once: | once after|both marks from' "one session ID for all events of a run"
 t 565 'nothing arrived|no event waits|no usage event' "nothing is sent without a yes"
+t 565 'performance data (names|has a number)' "performance data carries the play session only after a yes in the engine's window"
