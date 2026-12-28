@@ -206,11 +206,46 @@ def test():
     (RESULTS / "rows.json").write_text(json.dumps(rows, indent=2))
 
 
+# These released binaries cannot receive the fixes. Never carry exceptions to a
+# different release, rebuilt archive, or updated test fixture.
+_EDITOR_182 = {
+    "Linux": "sha256:532fb4d40c49711d9f7c2bd621276fca8093a6d3760256a7c580909044ba2994",
+    "Windows": "sha256:d7b3b9b6bac41890645bcafd3876ff51d8a79ee8b43b8ff92c30ce5132e9bd71",
+}
+
+
+def known_failure(name, state, release, platform, digest, output):
+    if (release != "0.9.182" or platform not in _EDITOR_182 or digest != _EDITOR_182[platform]
+            or PROJECTS["justamcp"] != "8c143606c1a4e36ac4f7ebaba6fa97a8e6ffb71c"):
+        return None
+    if "SCRIPT ERROR:" in _EXPECTED_PARSE.sub("", output):
+        return None
+    failures = [line.strip() for line in output.splitlines() if "[FAIL]" in line]
+    if name == "justamcp" and state == "crash" and not failures:
+        marker = ("handle_crash: Program crashed with signal 11" if platform == "Linux"
+                  else "CrashHandlerException: Program crashed")
+        calls = [line.strip() for line in output.splitlines() if "Catalog test (" in line]
+        if calls and calls[-1] == "Catalog test (fixture): blazium_editor_state" and marker in output.splitlines():
+            return 1228
+    if (name == "justamcp_editor" and platform == "Linux" and state == "fail (3)"
+            and re.findall(r"Tests Run:\s*(\d+)", output) == ["154"]
+            and re.findall(r"Passing Asserts:\s*(\d+)", output) == ["20074"]
+            and failures == [
+                "[FAIL] Expected the existing JSON file to be updated (cannot make the client configuration private)",
+                "[FAIL] Client configuration was unchanged",
+                "[FAIL] Client configuration undo failed",
+            ]):
+        return 1303
+    return None
+
+
 def compare():
     data = {}
+    artifacts = {}
     for path in Path("collected").glob("*/rows.json"):
         release, platform, digest = json.loads(path.with_name("editor.json").read_text())
         print(release, platform, digest)
+        artifacts[release, platform] = (path.parent, digest)
         data[release, platform] = json.loads(path.read_text())
     keys = [(v, p) for v in ("0.9.83", version()) for p in ("Linux", "Windows")]
     lines = ["| Project | " + " | ".join(" ".join(key) for key in keys) + " |", "|---|" + "---|" * len(keys)]
@@ -219,7 +254,22 @@ def compare():
     for name, sha in suites.items():
         cells = [data.get(key, {}).get(name, "missing") for key in keys]
         expected = SKIP.get(name, "pass")
-        failed |= cells[-2:] != ["Windows only" if name in WINDOWS_ONLY else expected, expected]
+        for index in (2, 3):
+            release, platform = keys[index]
+            wanted = "Windows only" if platform == "Linux" and name in WINDOWS_ONLY else expected
+            if cells[index] == wanted:
+                continue
+            ticket = None
+            if name in ("justamcp", "justamcp_editor") and keys[index] in artifacts:
+                directory, digest = artifacts[keys[index]]
+                log = directory / f"{name}.log"
+                if log.is_file():
+                    ticket = known_failure(name, cells[index], release, platform, digest,
+                                           log.read_text(encoding="utf8", errors="replace"))
+            if ticket:
+                cells[index] += f" (known #{ticket})"
+            else:
+                failed = True
         repo = "justamcp" if name == "justamcp_editor" else name
         link = f"https://github.com/blazium-games/{repo}_module_tests/tree/{sha}"
         lines.append(f"| [{name}]({link}) | " + " | ".join(cells) + " |")

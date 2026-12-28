@@ -31,6 +31,31 @@ class ClassifyTest(unittest.TestCase):
             self.assertEqual(matrix.classify("justamcp_editor", 0, unexpected), "error")
         self.assertEqual(matrix.classify("justamcp_editor", 1, log), "error")
 
+    def test_catalog_crash_is_scoped_to_the_exact_release_and_call(self):
+        trace = "Catalog test (fixture): blazium_editor_state\nhandle_crash: Program crashed with signal 11"
+        args = ["justamcp", "crash", "0.9.182", "Linux", matrix._EDITOR_182["Linux"], trace]
+        self.assertEqual(matrix.known_failure(*args), 1228)
+        for index, value in enumerate(["other", "timeout", "0.9.183", "Windows", "other", trace + "\n[FAIL] another"]):
+            changed = args.copy()
+            changed[index] = value
+            self.assertIsNone(matrix.known_failure(*changed))
+        for extra in ("\nSCRIPT ERROR: unexpected", "\nCatalog test (fixture): other"):
+            self.assertIsNone(matrix.known_failure(*args[:-1], trace + extra))
+        with patch.dict(matrix.PROJECTS, justamcp="changed"):
+            self.assertIsNone(matrix.known_failure(*args))
+
+    def test_client_undo_requires_all_three_exact_assertions(self):
+        trace = """Tests Run: 154
+Passing Asserts: 20074
+[FAIL] Expected the existing JSON file to be updated (cannot make the client configuration private)
+[FAIL] Client configuration was unchanged
+[FAIL] Client configuration undo failed"""
+        args = ["justamcp_editor", "fail (3)", "0.9.182", "Linux", matrix._EDITOR_182["Linux"]]
+        self.assertEqual(matrix.known_failure(*args, trace), 1303)
+        for changed in (trace.replace("undo", "another"), trace + "\n[FAIL] other", trace.replace("154", "153")):
+            self.assertIsNone(matrix.known_failure(*args, changed))
+        self.assertIsNone(matrix.known_failure(*args[:3], "Windows", matrix._EDITOR_182["Windows"], trace))
+
     def test_clean(self):
         self.assertEqual(matrix.classify("json", 0, OK), "pass")
         self.assertEqual(matrix.classify("analytics", 0, "All analytics_module_test checks passed."), "pass")
