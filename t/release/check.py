@@ -18,7 +18,7 @@ url = f"https://github.com/blazium-games/blazium/releases/download/v{V}/checksum
 for place, address in ("GitHub", url), ("the CDN", CDN + "checksum.txt"):
     answer = fetch(address); listed = lines(answer.read().decode("utf8", "replace")) if answer else {}
     wrong = [n for n in files if listed.get(n) != files[n]] + [n for n in listed if n not in files]
-    say(1158, answer and not wrong, f"checksum.txt on {place} is right for all {len(files)} files of the release", f"checksum.txt on {place}: " + (f"{len(wrong)} missing or wrong, first {wrong[0]}" if answer else "does not exist"))
+    say(1158, answer and not wrong, f"checksum.txt on {place} is right for all {len(files)} files of the release", f"checksum.txt on {place}: " + (f"{len(wrong)} missing or wrong, first {wrong[:1]}" if answer else "does not exist"))
 bad = []
 for name, digest in files.items():
     answer = fetch(CDN + name); h = hashlib.sha256()
