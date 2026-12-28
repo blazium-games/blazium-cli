@@ -32,10 +32,11 @@ jobs:
           gh run download "$previous" -R "$GITHUB_REPOSITORY" -n browser-test-files -D build
           sha256sum build/*.zip
       - name: Install browser dependencies
+        timeout-minutes: 4
         run: |
           python3 -m venv .venv
           .venv/bin/python -m pip install playwright==1.58.0
-          .venv/bin/python -m playwright install --with-deps chromium
+          .venv/bin/python -m playwright install --only-shell chromium
       - name: Check editor sessions and scene inspection on loopback
         working-directory: browser-check
         run: ../.venv/bin/python -B run.py --archive ../build/blazium.web.editor*.zip --bridge ../engine-bridge --out ./artifacts

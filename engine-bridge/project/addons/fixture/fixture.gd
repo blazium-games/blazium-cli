@@ -88,6 +88,9 @@ func _setup_scene() -> void:
             _opened = true
             EditorInterface.open_scene_from_path(SCENE)
         return
+    # Wait until the editor has restored its layout before selecting the canvas.
+    if _frames < 12 or EditorInterface.get_resource_filesystem().is_scanning():
+        return
     if root.scene_file_path != SCENE or root.name != &"SharedScene":
         _fail("wrong_scene")
         return

@@ -56,7 +56,7 @@ class Report:
     async def shot(self, page, name):
         if not name.startswith("diagnostic-"):
             # The signal fires in the editor update. Allow the canvas to present the edit.
-            await page.wait_for_timeout(350)
+            await page.wait_for_timeout(1500)
         target = self.out/(name+".png")
         await page.screenshot(path=target,timeout=12000)
         self.data["screenshots"].append({"file":target.name,"sha256":digest(target),"time":now()})
@@ -206,6 +206,8 @@ async def exercise(browsers, pages, origins, report):
     first=dict(id="move-a",base=0,x=220)
     require(await post(owner,"edit",**first)=={"ok":True,"revision":1,"duplicate":False},"first_edit")
     await both(1)
+    for seat in SEATS:
+        await report.shot(pages[seat],"moved-"+seat)
     stale=await post(peer,"edit",id="move-b",base=0,x=420)
     require(stale=={"ok":False,"error":"revision_conflict"},"stale_edit_accepted")
     require(await post(peer,"edit",id="move-b",base=1,x=420)=={"ok":True,"revision":2,"duplicate":False},"second_edit")
