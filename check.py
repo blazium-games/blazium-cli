@@ -1,4 +1,4 @@
-"""Check whether releasing detached test fixtures changes Windows suite teardown."""
+"""Compare lifecycle delivery with repeated synthetic notifications on Windows."""
 from collections import Counter
 import ctypes
 import hashlib
@@ -18,7 +18,8 @@ FILES = [
     ("test_023_export_options.gd", "func test_025_annotation_signals()", "inst"),
     ("test_033_object_return.gd", "func test_034_class_helper_return()", "node"),
 ]
-MODES = ["original", "annotation", "object", "both"]
+LIFECYCLE = "test_019_node_lifecycle.gd"
+MODES = ["original", "once", "lifecycle", "combined"]
 
 
 def fetch():
@@ -33,8 +34,28 @@ def fetch():
 
 
 def variant(src, i, mode):
+    if mode == "original":
+        return src
+    if i == len(FILES):
+        start = src.index("\tadd_child_autofree(node)")
+        end = src.index('\tif "enter_tree_called"')
+        if mode == "once":
+            line = "\t\tnode.notification(NOTIFICATION_ENTER_TREE)\n"
+            assert src.count(line) == 1
+            return src.replace(line, "")
+        assert mode in ("lifecycle", "combined")
+        return src[:start] + """\tvar count_before := get_tree().get_node_count()
+\tadd_child_autofree(node)
+\tassert_true(node.is_inside_tree() and node.is_node_ready(), "The fixture should enter the tree and become ready")
+
+\t# add_child_autofree delivers enter and ready. Only simulate process ticks.
+\tfor _i in 3:
+\t\tnode.notification(NOTIFICATION_PROCESS)
+\tassert_eq(get_tree().get_node_count(), count_before + 1, "The fixture should enter the tree exactly once")
+
+""" + src[end:]
     name, anchor, var = FILES[i]
-    if not (MODES.index(mode) & (1 << i)):
+    if mode != "combined":
         return src
     assert src.count(anchor) == 1 and "\n\n"+anchor in src
     return src.replace("\n\n"+anchor, "\n\t"+var+".free()\n\n"+anchor)
@@ -42,7 +63,7 @@ def variant(src, i, mode):
 
 def classify(log, rc):
     clean = re.sub(r"\x1b\[[0-9;]*m","",log)
-    assert "Tests Run: 46" in clean and "Passing Asserts: 133" in clean
+    assert "Tests Run: 46" in clean and clean.count("[PENDING]") == 7
     assert "Failing Asserts: None!" in clean and "SCRIPT ERROR:" not in clean
     tail = clean.split("AUTOWORK TEST SUMMARY")[-1]
     def number(pattern):
@@ -50,6 +71,7 @@ def classify(log, rc):
         return int(result[1]) if result else None
     return {
         "exit":rc, "crash":rc!=0 or "CrashHandlerException" in tail or "Backtrace:" in tail,
+        "passes":number(r"Passing Asserts:\s*(\d+)"), "order":tail.count("Node::is_greater_than"),
         "pending":clean.count("[PENDING]"), "orphans":number(r"Orphaned Objects:\s*(\d+)"),
         "notree":tail.count("!data.tree"), "depth":tail.count("data.depth < 0"),
         "objects":number(r"(\d+) ObjectDB instances"), "resources":number(r"(\d+) resources still in use"),
@@ -67,19 +89,22 @@ def run():
         p=Path("test-home",k).resolve()
         p.mkdir(parents=True)
         env[k]=str(p)
-    originals=[(PROJ/"tests"/f[0]).read_text(encoding="utf8") for f in FILES]
+    files=[f[0] for f in FILES]+[LIFECYCLE]
+    originals=[(PROJ/"tests"/f).read_text(encoding="utf8") for f in files]
     counts=Counter()
-    # Alternate the order of the stock and paired cases. Each single change
-    # is checked every other round, rotating the four configurations.
+    # Rotate every group, adding extra replays of the intended patch.
     trials=[]
     for i in range(40):
-        modes=MODES[i//2%4:]+MODES[:i//2%4] if i%2==0 else ["both","original"]
+        cases=MODES if i%2==0 else ["original","lifecycle","combined"]
+        k=(i//2)%len(cases)
+        modes=cases[k:]+cases[:k]
         for mode in modes:
             trials.append((i,mode,False))
+        trials.append((i+41, "combined", False))
     for mode in MODES:
         trials.append((40,mode,True))
     for i,mode,verbose in trials:
-        for j,(filename,_,_) in enumerate(FILES):
+        for j,filename in enumerate(files):
             (PROJ/"tests"/filename).write_text(variant(originals[j],j,mode),encoding="utf8")
         cmd=[exe,"--headless","--path",".","-s","run_tests.gd"]
         if verbose: cmd.insert(2,"--verbose")
@@ -92,10 +117,11 @@ def run():
         print(name,json.dumps(row))
         with (OUT/"rows.jsonl").open("a",encoding="utf8") as f:
             print(json.dumps(row),file=f)
-        counts[(mode, row["crash"])]+=1
+        assert row["passes"] == (135 if mode in ("lifecycle","combined") else 133)
+        counts[(mode, row["crash"] or row["order"] > 0)]+=1
     print(counts)
-    if any(failed for mode,failed in counts if mode=="both"):
-        raise SystemExit("Crash still occurs after both releases")
+    if any(failed for mode,failed in counts if mode in ("combined","lifecycle")):
+        raise SystemExit("Crash or node ordering error with real lifecycle delivery")
 
 
 if __name__=="__main__":
