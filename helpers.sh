@@ -12,7 +12,19 @@ editor() {
   unset GH_TOKEN
   unzip -q "$editor_zip" -d ed
   mkdir tpl
-  unzip -qj "$template_zip" '*/android_debug.apk' '*/android_release.apk' '*/android_source.zip' -d tpl
+  python3 - "$template_zip" <<'PY'
+import sys,zipfile,shutil
+from pathlib import Path
+with zipfile.ZipFile(sys.argv[1]) as archive:
+    print([n for n in archive.namelist() if 'android' in n.lower()][:25])
+    for name in ('android_debug.apk','android_release.apk','android_source.zip'):
+        entries=[n for n in archive.namelist() if Path(n).name==name]
+        if not entries and name!='android_debug.apk':
+            continue
+        assert len(entries)==1, (name,entries)
+        with archive.open(entries[0]) as src, Path('tpl',name).open('wb') as dst:
+            shutil.copyfileobj(src,dst)
+PY
   unzip -Z1 tpl/android_debug.apk | grep 'lib/x86_64/'
   X=$(find "$ROOT/ed" -type f -iname "BlaziumEditor*" -size +50M | head -1)
   test -n "$X"
@@ -27,7 +39,7 @@ android() { # settings, key and templates for Android exports
   printf 'export/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\n' "$JAVA_HOME_17_X64" "$ANDROID_HOME" >> "$F"
   keytool -genkeypair -keystore /tmp/k.jks -alias test -storepass testtest -keypass testtest -keyalg RSA -keysize 2048 -validity 9000 -dname "CN=Test" 2>/dev/null
   export GODOT_ANDROID_KEYSTORE_RELEASE_PATH=/tmp/k.jks GODOT_ANDROID_KEYSTORE_RELEASE_USER=test GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=testtest
-  for f in android_release.apk android_debug.apk android_source.zip; do cp "tpl/$f" "$TD/"; done
+  cp tpl/* "$TD/"
 }
 emulator_start() { # image, device
   echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules >/dev/null; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
