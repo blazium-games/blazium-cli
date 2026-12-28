@@ -102,6 +102,11 @@ def classify(name, code, output):
     return "no summary"
 
 
+def public_log(text):
+    # Generated client configurations may include a local test authorization header.
+    return re.sub(r"(?i)\b(Bearer\s+|jamcp-)[A-Za-z0-9._~+/=-]+", "[redacted]", text)
+
+
 def run(name, editor):
     cmd = [str(editor), "--headless"]
     if name in EDITOR or name == "justamcp_editor":
@@ -143,6 +148,9 @@ def run(name, editor):
             proc.wait(timeout=10)
             code = None
     output = re.sub(r"\x1b\[[0-9;]*m", "", log.read_text(encoding="utf8", errors="replace"))
+    if name in ("justamcp", "justamcp_editor"):
+        output = public_log(output)
+        log.write_text(output, encoding="utf8")
     state = classify(name, code, output)
     print(f"ROW {name} {state} exit={code}", flush=True)
     if state != "pass":

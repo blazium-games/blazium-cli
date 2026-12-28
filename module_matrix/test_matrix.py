@@ -35,6 +35,10 @@ class ClassifyTest(unittest.TestCase):
 
 
 class CatalogModes(unittest.TestCase):
+    def test_client_configuration_redaction(self):
+        self.assertEqual(matrix.public_log("Bearer fixture-123 jamcp-test"), "[redacted] [redacted]")
+        self.assertEqual(matrix.public_log("assertion failed"), "assertion failed")
+
     def test_independent_project_copies(self):
         calls = []
         timeouts = []
