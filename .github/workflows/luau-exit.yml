@@ -1,0 +1,42 @@
+name: Check Windows Luau test shutdown
+on:
+  push:
+    branches: [check-luau-exit-182]
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.repository == 'blazium-games/blazium-cli' && github.event.repository.private == false
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: blazium-games/luau_module_tests
+          ref: 8a7a8a8493d78d4d956b758bb1c0861b43259809
+          persist-credentials: false
+          path: project
+      - name: Verify public editor
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -u check.py fetch
+      - name: Restrict editor traffic to loopback
+        run: |
+          Set-NetFirewallProfile -Profile Domain,Public,Private -Enabled True
+          Get-ChildItem editor -Recurse -Filter *.exe | ForEach-Object {
+            New-NetFirewallRule -DisplayName "Block editor traffic" -Direction Outbound -Action Block -Program $_.FullName -RemoteAddress '0.0.0.0-126.255.255.255','128.0.0.0-255.255.255.255','::2-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff'
+          }
+      - name: Compare detached node cleanup
+        run: python -u check.py test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: luau-exit
+          path: results/
+          if-no-files-found: error
+          retention-days: 14
