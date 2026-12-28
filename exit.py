@@ -29,7 +29,7 @@ sp.run(["dotnet", "build", "Exit.csproj", "-c", "Debug", "-v", "q"], cwd=game, c
 code, log = run("--path", str(game), "--import")
 print("import", code, log[-1500:])
 bad = 0
-modes = ["plain", "gd", "gd_attached", "gd_effect", "cs", "cs_effect", "ext"]
+modes = ["plain", "gd_attached", "gd_effect", "cs_attached", "cs_effect", "ext"]
 for mode in modes:
     for state in ["active", "stop", "pause"]:
         codes, late, started, crash = [], 0, 0, ""

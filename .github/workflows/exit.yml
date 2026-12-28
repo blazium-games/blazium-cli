@@ -13,6 +13,8 @@ jobs:
         include:
           - {name: dev before, run: "52215779357", expect: ""}
           - {name: 4.8 before, run: "52215762053", expect: ""}
+          - {name: dev after, run: "52228801333", expect: clean}
+          - {name: 4.8 after, run: "52228806869", expect: clean}
     name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30

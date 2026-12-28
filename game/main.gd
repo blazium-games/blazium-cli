@@ -6,13 +6,9 @@ func _ready():
 	var player := AudioStreamPlayer.new()
 	add_child(player)
 	match mode:
-		"plain", "gd_attached", "gd_effect", "cs_effect":
+		"plain", "gd_attached", "gd_effect", "cs_attached", "cs_effect":
 			var generator := AudioStreamGenerator.new()
 			player.stream = generator
-		"gd":
-			player.stream = load("res://gd_stream.gd").new()
-		"cs":
-			player.stream = load("res://CsStream.cs").new()
 		"ext":
 			player.stream = load("res://ext_stream.gd").new()
 	if mode == "gd_effect":
@@ -22,6 +18,8 @@ func _ready():
 	player.play()
 	if mode == "gd_attached":
 		player.get_stream_playback().set_script(load("res://gd_attached.gd"))
+	if mode == "cs_attached":
+		player.get_stream_playback().set_script(load("res://CsPlayback.cs"))
 	await get_tree().create_timer(0.3).timeout
 	print("STARTED ", mode, " ", state, " playing ", player.playing)
 	if state == "stop":

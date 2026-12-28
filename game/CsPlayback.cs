@@ -1,5 +1,5 @@
 using Godot;
-public partial class CsPlayback : AudioStreamPlayback
+public partial class CsPlayback : AudioStreamGeneratorPlayback
 {
-    public override bool _IsPlaying() => true;
+    public int[] Held = { 1, 2, 3 };
 }
