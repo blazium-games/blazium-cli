@@ -257,17 +257,17 @@ Embedded version strings live in `data/cliBuild.txt` and `data/defaultEngineBuil
 Registry file: `%APPDATA%\blazium\hub.json` (Windows) or `~/.config/blazium/hub.json` (Linux/macOS).
 
 ```text
-blazium-cli install 0.6.714
+blazium-cli install 0.9.198
 blazium-cli install 0.6.751 --channel nightly
 blazium-cli install nightly --templates
-blazium-cli uninstall 0.6.714
+blazium-cli uninstall 0.9.198
 blazium-cli uninstall 0.6.751 --channel nightly
 blazium-cli editors
-blazium-cli editors add C:\path\to\blazium.exe --version 0.6.714
+blazium-cli editors add C:\path\to\blazium.exe --version 0.9.198
 blazium-cli editors default
 blazium-cli editors default --channel release --version latest
-blazium-cli editors default 0.6.714
-blazium-cli editors path 0.6.714
+blazium-cli editors default 0.9.198
+blazium-cli editors path 0.9.198
 blazium-cli install-path
 blazium-cli install-path D:\Blazium\Editors
 blazium-cli open ./MyProject
