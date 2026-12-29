@@ -16,21 +16,13 @@ ROOT = Path.cwd()
 OUT = ROOT / "evidence"
 REF = "64e8cd6dd1495acf1dfa1461d632b9b18abeab0e"
 DEMO = "gui/control_gallery"
-PINS = {
-    "4.8": (52299726826, "78270fae0e04a0d98b13553fc7ea133164bf33eb", [
-        (18052008178, "linux-editor", "4e271059f55214729fd829fad60e765a35c29d633f1e1c330b828fdb4215a5b7"),
-        (18053010557, "linux-template-mono-debug", "ebbfdc34f969df69d985ab94544eac977fbfbdf3933a2d2eeba57954c18409de"),
-    ]),
-    "dev": (52293478150, "5fd03a90733d582823b2f55edb4970a5e90accdf", [
-        (18049632422, "linux-editor", "3d7bd7147c9d2d46e126742e84705dd2e5f24909abc1cecd04310614711b45ee"),
-        (18049422173, "linux-template-mono-debug", "c0dab9d5682267eb23a20456f779d2e5f5dc4f8f62a455b0a81fc3745a9d99c7"),
-    ]),
-}
+PINS = ("release",)
+RELEASE = json.loads((ROOT / "release.json").read_text())
 GODOT = {
     "Godot_v4.8-stable_linux.x86_64.zip": "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893",
     "Godot_v4.8-stable_export_templates.tpz": "b8469c093e25fab3b78c8e3e12474cd962550116ba363eac7bb83adc9c730c78",
 }
-API = "repos/blazium-games/blazium/actions/"
+
 
 
 def digest(path):
@@ -41,29 +33,34 @@ def digest(path):
 def fetch():
     OUT.mkdir()
     manifest = {}
-    for branch, (run, sha, pins) in PINS.items():
-        folder = ROOT / branch
-        folder.mkdir()
-        listing = json.loads(sp.check_output(["gh", "api", API + f"runs/{run}/artifacts?per_page=100"]))
-        for ident, name, expected in pins:
-            record, = [a for a in listing["artifacts"] if a["id"] == ident]
-            assert record["name"] == name and not record["expired"]
-            assert record["workflow_run"]["head_sha"] == sha and record["digest"] == "sha256:" + expected
-            archive = folder / (name + ".zip")
-            with archive.open("wb") as f:
-                sp.run(["gh", "api", API + f"artifacts/{ident}/zip"], stdout=f, check=True)
-            assert archive.stat().st_size == record["size_in_bytes"] and digest(archive) == expected
-            with zipfile.ZipFile(archive) as z:
-                role = "editor" if name == "linux-editor" else "template_debug"
-                item, = [n for n in z.namelist() if Path(n).name.startswith(f"blazium.linuxbsd.{role}.")
-                         and "x86_64" in n and not n.endswith((".pdb", ".debug", ".so", ".sym"))]
-                exe = folder / ("editor" if role == "editor" else "debug")
+    folder = ROOT / "release"
+    folder.mkdir()
+    version = RELEASE["version"]
+    assert re.fullmatch(r"0[.]9[.][0-9]+", version)
+    for name, expected in RELEASE["archives"].items():
+        archive = folder / name
+        url = "https://github.com/blazium-games/blazium/releases/download/v" + version + "/" + name
+        sp.run(["curl", "-fsSL", "--retry", "4", "-o", archive, url], check=True)
+        assert digest(archive) == expected, name
+        with zipfile.ZipFile(archive) as z:
+            if name.endswith(".zip"):
+                targets = {"editor":name[:-4]}
+            else:
+                targets = {"debug":"linux_debug.x86_64", "web.zip":"web_nothreads_debug.zip"}
+            for dest, member in targets.items():
+                if dest == "editor":
+                    item, = [f for f in z.namelist() if Path(f).name.lower().endswith("x86_64") and z.getinfo(f).file_size > 1000000]
+                elif dest == "debug":
+                    item, = [f for f in z.namelist() if Path(f).name in ("linux_debug.x86_64", "linux_debug_x86_64")]
+                else:
+                    item, = [f for f in z.namelist() if Path(f).name == member]
+                exe = folder / dest
                 with z.open(item) as src, exe.open("wb") as dst:
                     shutil.copyfileobj(src, dst)
                 exe.chmod(0o755)
-            manifest[branch+"/"+name] = dict(id=ident, source=sha, run=run, archive=expected, member=item, binary=digest(exe))
-            print("Verified", branch, name, item, expected)
-            archive.unlink()
+                manifest[dest] = dict(source=RELEASE["commit"], name=name, archive=expected, member=item, binary=digest(exe))
+                print("Verified", dest, item, expected)
+        archive.unlink()
     folder = ROOT / "godot"
     folder.mkdir()
     for name, sha in GODOT.items():
@@ -214,7 +211,7 @@ def test():
         except Exception:
             import traceback
             traceback.print_exc()
-    table = Image.new("RGB",(1200,1000),"#151723")
+    table = Image.new("RGB",(1200,500),"#151723")
     draw = ImageDraw.Draw(table)
     for i,row in enumerate(rows):
         x = i % 3 * 400
@@ -227,10 +224,11 @@ def test():
                     im.thumbnail((392,220))
                     table.paste(im,(x+4,y+26))
     table.save(OUT/"comparison.png")
-    assert len(rows)==6
+    assert len(rows)==3
     for i,row in enumerate(rows):
         assert row["settings_unchanged"] and all(row.get(k)==0 for k in ("import","preview","export","player")), row
         assert all(row.get(k+"_colors",0)>100 for k in ("preview","player")),row
+        assert row["preview_sha256"]==row["player_sha256"],row
         if i % 3 == 2:
             for role in ("preview","player"):
                 assert rows[i-2][role+"_sha256"]==row[role+"_sha256"],role

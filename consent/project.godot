@@ -1,0 +1,13 @@
+config_version=5
+
+[application]
+config/name="Consent viewport check"
+run/main_scene="res://check.tscn"
+
+[display]
+window/size/viewport_width=1024
+window/size/viewport_height=720
+window/size/resizable=false
+
+[rendering]
+renderer/rendering_method="gl_compatibility"

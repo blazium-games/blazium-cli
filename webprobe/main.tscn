@@ -1,0 +1,11 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://main.gd" id="1"]
+
+[node name="Probe" type="Label"]
+offset_left = 30.0
+offset_top = 25.0
+offset_right = 850.0
+offset_bottom = 500.0
+theme_override_font_sizes/font_size = 20
+script = ExtResource("1")

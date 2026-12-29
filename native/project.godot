@@ -1,0 +1,10 @@
+config_version=5
+[application]
+config/name="Synthetic offline report"
+[blazium]
+game/game_uid="932bc836-e70e-47db-a36f-d43e22ec5ad4"
+remote_control/server_enabled=false
+[blazium_games]
+keep_unsent_bug_reports=true
+[rendering]
+renderer/rendering_method="gl_compatibility"
