@@ -1,38 +1,43 @@
-name: Check published browser lobby signals
+name: Check published Windows consent window
 on:
   push:
     branches: [verify-linux-control-gallery]
 permissions:
   contents: read
 jobs:
-  compare:
+  viewport:
     if: github.repository == 'blazium-games/blazium-cli' && github.event.repository.private == false
-    runs-on: ubuntu-24.04
-    timeout-minutes: 35
-    env:
-      LIBGL_ALWAYS_SOFTWARE: '1'
-      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    runs-on: windows-2025
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Set up virtual display
+      - name: Verify standard Windows editor and consent bounds
+        shell: python
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y xvfb xauth xdotool libgl1-mesa-dri python3-pil
-      - name: Verify published archives
-        id: fetch
-        run: /usr/bin/python3 -u gallery.py web
-      - name: Check browser lobby callbacks in an exported game
-        if: "!cancelled() && steps.fetch.outcome == 'success'"
-        run: |
-          python3 -m venv "$RUNNER_TEMP/web-qa"
-          "$RUNNER_TEMP/web-qa/bin/pip" install playwright==1.55.0
-          "$RUNNER_TEMP/web-qa/bin/python" webcheck.py
+          from pathlib import Path
+          import hashlib, subprocess, zipfile
+          name = "BlaziumEditor_v0.9.198_windows.64bit.zip"
+          expected = "3150764b4f9a58828fa414bc1f4295270c48fb47e0918b7947a517444c24f7c2"
+          subprocess.run(["curl.exe","-fsSL","--retry","3","-o",name,"https://github.com/blazium-games/blazium/releases/download/v0.9.198/"+name],check=True)
+          assert hashlib.sha256(Path(name).read_bytes()).hexdigest() == expected
+          with zipfile.ZipFile(name) as z:
+              z.extractall("editor")
+          app, = [p for p in Path("editor").rglob("*.exe") if "console" not in p.name.lower()]
+          out = Path("evidence").resolve()
+          out.mkdir()
+          (out/"pin.txt").write_text(expected+"  "+name)
+          log = out/"check.log"
+          subprocess.run([app.resolve(),"--path","consent","--rendering-method","mobile","--rendering-driver","d3d12","--audio-driver","Dummy","--max-fps","30","--quit-after","600","--log-file",log,"--",out],timeout=120,check=True)
+          text = log.read_text(encoding="utf8")
+          print(ascii(text))
+          assert "PASS consent viewport" in text and "93d54add" in text
+          for shot in ("baseline","node2d","moved-zoomed","plain-node","sized-control"):
+              assert (out/(shot+".png")).stat().st_size>1000
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: linux-control-gallery
+          name: windows-viewport
           path: evidence/
-          if-no-files-found: error
           retention-days: 21
