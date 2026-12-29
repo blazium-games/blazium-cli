@@ -11,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/blazium-games/blazium-cli/safezip"
 )
 
 // StartersCatalogURL is the CDN catalog for project starters.
@@ -18,6 +20,9 @@ import (
 const StartersCatalogURL = "https://cdn.blazium.app/starters/starters.json"
 
 const maxStarterZipBytes = 64 << 20
+
+// starterLimits is what one starter may unpack to.
+var starterLimits = safezip.Limits{Files: 20_000, Bytes: 1 << 30}
 
 // Starter is one entry in starters.json.
 type Starter struct {
@@ -132,50 +137,19 @@ func unpackStarterZip(zipPath, dest string) error {
 	if err != nil {
 		return err
 	}
-	for _, file := range reader.File {
-		if err := unpackStarterEntry(destAbs, file); err != nil {
+	entries, err := safezip.Check(reader.File, destAbs, starterLimits)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if e.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("the archive has a link instead of a file: %q", e.Name)
+		}
+	}
+	for _, e := range entries {
+		if err := e.Write(destAbs, 0o644); err != nil {
 			return err
 		}
 	}
 	return nil
-}
-
-func unpackStarterEntry(destAbs string, file *zip.File) error {
-	name := filepath.Clean(file.Name)
-	if name == "." {
-		return nil
-	}
-	if filepath.IsAbs(file.Name) || strings.HasPrefix(name, "..") {
-		return fmt.Errorf("zip path %q escapes the destination", file.Name)
-	}
-	target := filepath.Join(destAbs, name)
-	rel, err := filepath.Rel(destAbs, target)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return fmt.Errorf("zip path %q escapes the destination", file.Name)
-	}
-	info := file.FileInfo()
-	if info.Mode()&os.ModeSymlink != 0 {
-		return fmt.Errorf("zip entry %q is a symlink", file.Name)
-	}
-	if info.IsDir() {
-		return os.MkdirAll(target, 0o755)
-	}
-	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-		return err
-	}
-	src, err := file.Open()
-	if err != nil {
-		return err
-	}
-	defer src.Close()
-	out, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
-	if err != nil {
-		return err
-	}
-	_, copyErr := io.Copy(out, io.LimitReader(src, maxStarterZipBytes))
-	closeErr := out.Close()
-	if copyErr != nil {
-		return copyErr
-	}
-	return closeErr
 }

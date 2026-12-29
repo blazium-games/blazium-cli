@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/blazium-games/blazium-cli/internal/ziptest"
 )
 
 func TestFindStarterAndDownload(t *testing.T) {
@@ -88,7 +90,7 @@ func TestDownloadRejectsBadHashAndZipSlip(t *testing.T) {
 
 	slip := filepath.Join(t.TempDir(), "slip.zip")
 	writeZip(t, slip, map[string]string{"../outside.txt": "nope"})
-	if err := unpackStarterZip(slip, t.TempDir()); err == nil || !strings.Contains(err.Error(), "escapes") {
+	if err := unpackStarterZip(slip, t.TempDir()); err == nil || !strings.Contains(err.Error(), "leaves the folder") {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -125,5 +127,24 @@ func writeZip(t *testing.T, path string, files map[string]string) {
 	}
 	if err := file.Close(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestOddStartersStayInTheirFolder(t *testing.T) {
+	link := ziptest.Case{Name: "link", Reason: "link instead of a file",
+		Entries: []ziptest.Entry{{Name: "link", Body: "..", Mode: os.ModeSymlink | 0o777}}}
+	for _, c := range append(ziptest.Cases(), link) {
+		t.Run(c.Name, func(t *testing.T) {
+			dir := t.TempDir()
+			archive, dest := filepath.Join(dir, "test.zip"), filepath.Join(dir, "in")
+			ziptest.Write(t, archive, c.Entries)
+			err := unpackStarterZip(archive, dest)
+			if c.Reason == "" && err != nil || c.Reason != "" && (err == nil || !strings.Contains(err.Error(), c.Reason)) {
+				t.Errorf("got %v, want %q", err, c.Reason)
+			}
+			if out := ziptest.Outside(t, dir, "in", "test.zip"); len(out) > 0 {
+				t.Errorf("written outside the folder: %v", out)
+			}
+		})
 	}
 }

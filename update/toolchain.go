@@ -144,15 +144,15 @@ func ApplyToolchain(target, installRoot string) (ToolchainPlan, error) {
 }
 
 func downloadAndReplaceToolchain(plan *ToolchainPlan) error {
+	name, err := downloadName(plan.Filename, plan.URL)
+	if err != nil {
+		return err
+	}
 	tmpDir, err := os.MkdirTemp("", "blazium-toolchain-update-*")
 	if err != nil {
 		return err
 	}
 	defer func() { _ = os.RemoveAll(tmpDir) }()
-	name := plan.Filename
-	if name == "" {
-		name = filepath.Base(plan.URL)
-	}
 	tmp := filepath.Join(tmpDir, name)
 	resp, err := http.Get(plan.URL)
 	if err != nil {

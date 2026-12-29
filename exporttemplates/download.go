@@ -11,6 +11,7 @@ import (
 
 	"github.com/blazium-games/blazium-cli/cdn"
 	"github.com/blazium-games/blazium-cli/editorinstall"
+	"github.com/blazium-games/blazium-cli/safezip"
 )
 
 // DownloadAndInstall downloads selected per-file templates and installs them.
@@ -25,6 +26,9 @@ func DownloadAndInstall(entries []Entry, destRoot, engineVersion string, onlyMis
 	defer os.RemoveAll(tmpDir)
 
 	installVer := InstallVersion(entries, engineVersion)
+	if err := safezip.CheckFileName(installVer); err != nil {
+		return nil, err
+	}
 	paths, err := downloadEntries(tmpDir, entries, destRoot, installVer, onlyMissing)
 	if err != nil {
 		return paths, err
@@ -49,8 +53,12 @@ func InstallTPZ(version string, mono, isNightly bool, destRoot string) (string, 
 	}
 	tplURL := cdn.TemplatesTPZURL(version, mono, isNightly)
 	tplPath := filepath.Join(os.TempDir(), filepath.Base(tplURL))
+	sum, err := bundleSHA256(version, mono, isNightly, filepath.Base(tplURL))
+	if err != nil {
+		return "", err
+	}
 	logf("Downloading templates %s", tplURL)
-	if err := cdn.DownloadFile(tplURL, tplPath); err != nil {
+	if err := downloadFile(tplURL, tplPath, sum); err != nil {
 		return "", fmt.Errorf("download tpz: %w", err)
 	}
 	defer os.Remove(tplPath)
@@ -59,6 +67,36 @@ func InstallTPZ(version string, mono, isNightly bool, destRoot string) (string, 
 		return "", err
 	}
 	return installed, nil
+}
+
+// bundleSHA256 is the checksum of a .tpz in the catalog, or "" when the catalog
+// of an old version does not have a usable one: many up to 0.6.713 repeat the
+// checksum of the normal bundle for the mono bundle.
+func bundleSHA256(version string, mono, isNightly bool, filename string) (string, error) {
+	url := templatesJSONURL(version, isNightly)
+	body, err := HTTPGet(url)
+	if isHTTPNotFound(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("fetch template metadata from %s: %w", url, err)
+	}
+	entries, err := parseMetadataJSON(body)
+	if err != nil {
+		return "", fmt.Errorf("parse %s: %w", url, err)
+	}
+	sum := ""
+	for _, e := range entries {
+		if e.Filename == filename {
+			sum = e.Sha256
+		}
+	}
+	for _, e := range entries {
+		if mono && e.Filename != filename && e.Sha256 == sum {
+			return "", nil
+		}
+	}
+	return sum, nil
 }
 
 func downloadEntries(dest string, entries []Entry, templatesDest, engineVersion string, onlyMissing bool) ([]string, error) {
@@ -70,6 +108,9 @@ func downloadEntries(dest string, entries []Entry, templatesDest, engineVersion 
 		if onlyMissing && alreadyInstalled(templatesDest, engineVersion, e.Filename) {
 			logf("Skipping %s (already installed)", e.Filename)
 			continue
+		}
+		if err := safezip.CheckFileName(e.Filename); err != nil {
+			return paths, err
 		}
 		outPath := filepath.Join(dest, e.Filename)
 		logf("Downloading template %s from %s", e.Filename, e.DownloadURL)

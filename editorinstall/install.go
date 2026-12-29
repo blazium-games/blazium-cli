@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/blazium-games/blazium-cli/safezip"
 )
 
 // DefaultTemplatesDest returns the folder in which the editor looks for export
@@ -36,15 +38,31 @@ func DefaultTemplatesDest() string {
 }
 
 // InstallEditorTree extracts an editor zip into destDir and returns the binary path.
+// The archive is checked first, so a bad one leaves an installed editor alone.
 func InstallEditorTree(zipPath, destDir string) (binaryPath string, err error) {
+	r, err := zip.OpenReader(zipPath)
+	if err != nil {
+		return "", fmt.Errorf("unzip editor: %w", err)
+	}
+	defer r.Close()
+	if err := os.MkdirAll(filepath.Dir(destDir), 0o755); err != nil {
+		return "", err
+	}
+	entries, err := safezip.Check(r.File, filepath.Dir(destDir), safezip.Engine)
+	if err != nil {
+		return "", fmt.Errorf("unzip editor: %w", err)
+	}
 	if err := os.RemoveAll(destDir); err != nil && !os.IsNotExist(err) {
 		return "", err
 	}
 	if err := os.MkdirAll(destDir, 0o755); err != nil {
 		return "", err
 	}
-	if err := unzipArchive(zipPath, destDir); err != nil {
-		return "", fmt.Errorf("unzip editor: %w", err)
+	for _, e := range entries {
+		if err := e.Write(destDir, e.Mode().Perm()|0o755); err != nil {
+			_ = os.RemoveAll(destDir)
+			return "", fmt.Errorf("unzip editor: %w", err)
+		}
 	}
 	bin, err := FindBinaryInDir(destDir)
 	if err != nil {
@@ -121,32 +139,23 @@ func InstallTemplatesFromTPZ(tpzPath, destRoot string) (string, error) {
 	if err := os.MkdirAll(templateDir, 0o755); err != nil {
 		return "", fmt.Errorf("mkdir template dir: %w", err)
 	}
+	entries, err := safezip.Check(r.File, templateDir, safezip.Engine)
+	if err != nil {
+		return "", fmt.Errorf("unzip templates: %w", err)
+	}
 
-	for _, f := range r.File {
-		name := filepath.ToSlash(f.Name)
-		if strings.HasPrefix(name, "__MACOSX/") {
-			continue
-		}
-		if strings.HasSuffix(name, "/") {
-			continue
-		}
-		base := filepath.Base(name)
-		if base == "" || base == "version.txt" {
+	for _, e := range entries {
+		name := e.Name
+		if e.Dir || filepath.Base(name) == "version.txt" {
 			continue
 		}
 		rel := name
 		if contentsPrefix != "" && strings.HasPrefix(rel, contentsPrefix+"/") {
 			rel = strings.TrimPrefix(rel, contentsPrefix+"/")
 		}
-		if rel == "" {
-			continue
-		}
 		outPath := filepath.Join(templateDir, filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(outPath), 0o755); err != nil {
-			return "", fmt.Errorf("mkdir %s: %w", filepath.Dir(outPath), err)
-		}
-		if err := extractZipFile(f, outPath); err != nil {
-			return "", fmt.Errorf("extract %s: %w", name, err)
+		if err := e.WriteAs(outPath, e.Mode().Perm()|0o755); err != nil {
+			return "", fmt.Errorf("unzip templates: %w", err)
 		}
 	}
 
@@ -165,13 +174,13 @@ func readTPZVersion(files []*zip.File) (version, contentsPrefix string, err erro
 		if openErr != nil {
 			return "", "", fmt.Errorf("open version.txt: %w", openErr)
 		}
-		data, readErr := io.ReadAll(rc)
+		data, readErr := io.ReadAll(io.LimitReader(rc, 4096))
 		_ = rc.Close()
 		if readErr != nil {
 			return "", "", fmt.Errorf("read version.txt: %w", readErr)
 		}
 		version = strings.TrimSpace(string(data))
-		if strings.Count(version, ".") < 2 {
+		if strings.Count(version, ".") < 2 || safezip.CheckFileName(version) != nil {
 			return "", "", fmt.Errorf("invalid version.txt: %q", version)
 		}
 		dir := filepath.ToSlash(filepath.Dir(f.Name))
@@ -263,7 +272,14 @@ func extractOnlyFile(src, dst string) error {
 	if len(r.File) != 1 {
 		return fmt.Errorf("expected one file in the archive, found %d", len(r.File))
 	}
-	return extractZipFile(r.File[0], dst)
+	entries, err := safezip.Check(r.File, filepath.Dir(dst), safezip.Engine)
+	if err != nil {
+		return err
+	}
+	if len(entries) != 1 || entries[0].Dir {
+		return fmt.Errorf("expected one file in the archive")
+	}
+	return entries[0].WriteAs(dst, entries[0].Mode().Perm()|0o755)
 }
 
 func copyFile(src, dst string) error {
@@ -336,50 +352,4 @@ func copyDir(src, dst string) error {
 		}
 		return closeErr
 	})
-}
-
-func extractZipFile(f *zip.File, dest string) error {
-	rc, err := f.Open()
-	if err != nil {
-		return err
-	}
-	defer rc.Close()
-	out, err := os.OpenFile(dest, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, f.Mode()|0o755)
-	if err != nil {
-		return err
-	}
-	_, err = io.Copy(out, rc)
-	closeErr := out.Close()
-	if err != nil {
-		return err
-	}
-	return closeErr
-}
-
-func unzipArchive(zipPath, dest string) error {
-	r, err := zip.OpenReader(zipPath)
-	if err != nil {
-		return err
-	}
-	defer r.Close()
-	for _, f := range r.File {
-		name := filepath.FromSlash(f.Name)
-		if strings.HasPrefix(name, "__MACOSX") {
-			continue
-		}
-		target := filepath.Join(dest, name)
-		if f.FileInfo().IsDir() {
-			if err := os.MkdirAll(target, 0o755); err != nil {
-				return err
-			}
-			continue
-		}
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			return err
-		}
-		if err := extractZipFile(f, target); err != nil {
-			return err
-		}
-	}
-	return nil
 }
