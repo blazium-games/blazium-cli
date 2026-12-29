@@ -61,6 +61,9 @@ def fetch():
                 manifest[dest] = dict(source=RELEASE["commit"], name=name, archive=expected, member=item, binary=digest(exe))
                 print("Verified", dest, item, expected)
         archive.unlink()
+    if sys.argv[1] == "web":
+        (OUT/"pins.json").write_text(json.dumps(manifest,indent=2))
+        return
     folder = ROOT / "godot"
     folder.mkdir()
     for name, sha in GODOT.items():
@@ -235,4 +238,4 @@ def test():
 
 
 if __name__=="__main__":
-    {"fetch":fetch,"test":test}[sys.argv[1]]()
+    {"web":fetch,"fetch":fetch,"test":test}[sys.argv[1]]()

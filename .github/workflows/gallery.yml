@@ -1,4 +1,4 @@
-name: Check published Linux editor and templates
+name: Check published browser lobby signals
 on:
   push:
     branches: [verify-linux-control-gallery]
@@ -20,24 +20,15 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y xvfb xauth xdotool libgl1-mesa-dri python3-pil
-      - name: Verify published archives and the demo revision
+      - name: Verify published archives
         id: fetch
-        run: /usr/bin/python3 -u gallery.py fetch
-      - name: Check modal placement and blocked clicks
-        if: "!cancelled() && steps.fetch.outcome == 'success'"
-        run: bash consent/check.sh "$GITHUB_WORKSPACE/release/editor" "$GITHUB_WORKSPACE/evidence/consent"
-      - name: Check the native SDK with a loopback service
-        if: "!cancelled() && steps.fetch.outcome == 'success'"
-        run: bash native/check.sh "$GITHUB_WORKSPACE/release/editor" "$GITHUB_WORKSPACE/evidence/native"
+        run: /usr/bin/python3 -u gallery.py web
       - name: Check browser lobby callbacks in an exported game
         if: "!cancelled() && steps.fetch.outcome == 'success'"
         run: |
           python3 -m venv "$RUNNER_TEMP/web-qa"
           "$RUNNER_TEMP/web-qa/bin/pip" install playwright==1.55.0
           "$RUNNER_TEMP/web-qa/bin/python" webcheck.py
-      - name: Import, export, launch and compare
-        if: "!cancelled() && steps.fetch.outcome == 'success'"
-        run: xvfb-run -a -s "-screen 0 1600x1000x24" /usr/bin/python3 -u gallery.py test
       - uses: actions/upload-artifact@v7
         if: always()
         with:

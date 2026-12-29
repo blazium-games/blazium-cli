@@ -1,7 +1,7 @@
 (()=>{
 let previous, current;
 window.inject = (kind, data) => current(kind, JSON.stringify(data));
-window.Blazium = {
+const mock = {
   version: "1.6.0",
   godotOnEvent(fn) {
     previous = current;
@@ -28,4 +28,10 @@ window.Blazium = {
   }
 };
 
+window.installLobbyProbe = () => {
+  const target = window.Blazium;
+  console.log("Loader namespace", typeof target, Object.keys(target || {}).slice(0,20).join(","), typeof target?.godotCall);
+  Object.assign(target || (window.Blazium = {}), mock);
+};
+window.Blazium = {...mock};
 })();

@@ -36,6 +36,7 @@ func _ready() -> void:
     verify(games != null, "Engine singleton available")
     if failed:
         return
+    JavaScriptBridge.eval("window.installLobbyProbe()")
     games.web_call_finished.connect(answer)
     games.web_lobby_event.connect(packet)
     verify(games.create_lobby("").get("code") == "NOT_SUPPORTED", "Older SDK refused")
