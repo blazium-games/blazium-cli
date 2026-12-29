@@ -2,6 +2,8 @@ module github.com/blazium-games/blazium-cli
 
 go 1.26.0
 
+toolchain go1.26.12
+
 require (
 	github.com/coder/acp-go-sdk v0.20.0
 	github.com/dop251/goja v0.0.0-20261211211448-69b1258aead8
@@ -10,8 +12,8 @@ require (
 	github.com/spf13/cobra v1.9.1
 	github.com/spf13/pflag v1.0.6
 	github.com/tailscale/hujson v0.0.0-20261214173757-8cf2fc3ee7af
-	golang.org/x/sys v0.48.0
-	golang.org/x/term v0.46.0
+	golang.org/x/sys v0.50.0
+	golang.org/x/term v0.48.0
 	gopkg.in/alecthomas/kingpin.v2 v2.2.6
 	gopkg.in/yaml.v3 v3.0.1
 	howett.net/plist v1.0.1
@@ -63,7 +65,7 @@ require (
 	github.com/itchio/wharf v0.0.0-20260509025649-e95738701284 // indirect
 	github.com/itchio/wizardry v0.0.0-20260916215147-ed4c4cf460d1 // indirect
 	github.com/jinzhu/inflection v1.0.0 // indirect
-	github.com/klauspost/compress v1.20.0 // indirect
+	github.com/klauspost/compress v1.20.2 // indirect
 	github.com/mattn/go-runewidth v0.0.19 // indirect
 	github.com/mitchellh/mapstructure v1.5.0 // indirect
 	github.com/olekukonko/tablewriter v0.0.5 // indirect
@@ -77,10 +79,10 @@ require (
 	go.opentelemetry.io/otel/trace v1.44.0 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
 	go.uber.org/zap v1.28.0 // indirect
-	golang.org/x/crypto v0.57.0 // indirect
-	golang.org/x/net v0.60.0 // indirect
-	golang.org/x/sync v0.24.0 // indirect
-	golang.org/x/text v0.43.0 // indirect
+	golang.org/x/crypto v0.60.0 // indirect
+	golang.org/x/net v0.64.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
+	golang.org/x/text v0.44.0 // indirect
 	golang.org/x/time v0.15.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 	xorm.io/builder v0.3.7 // indirect
