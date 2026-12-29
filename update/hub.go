@@ -14,6 +14,7 @@ import (
 
 	"github.com/blazium-games/blazium-cli/cdn"
 	"github.com/blazium-games/blazium-cli/manifest"
+	"github.com/blazium-games/blazium-cli/safezip"
 )
 
 // HubPlan is a resolved Hub installer download.
@@ -76,15 +77,24 @@ func resolveInstallRoot(explicit string) string {
 	return "/opt/blazium"
 }
 
+// downloadName is the name for a download in a temp folder. The catalog may
+// give a file name, not a path.
+func downloadName(filename, url string) (string, error) {
+	if filename == "" {
+		filename = filepath.Base(url)
+	}
+	return filename, safezip.CheckFileName(filename)
+}
+
 // DownloadHubInstaller fetches and verifies the installer into a temp file.
 func DownloadHubInstaller(plan *HubPlan) error {
-	tmpDir, err := os.MkdirTemp("", "blazium-hub-update-*")
+	name, err := downloadName(plan.Filename, plan.URL)
 	if err != nil {
 		return err
 	}
-	name := plan.Filename
-	if name == "" {
-		name = filepath.Base(plan.URL)
+	tmpDir, err := os.MkdirTemp("", "blazium-hub-update-*")
+	if err != nil {
+		return err
 	}
 	dest := filepath.Join(tmpDir, name)
 	resp, err := http.Get(plan.URL)

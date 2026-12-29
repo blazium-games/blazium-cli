@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/blazium-games/blazium-cli/internal/ziptest"
 )
 
 func TestInstallTemplatesFromTPZ(t *testing.T) {
@@ -209,5 +211,54 @@ func TestTemplatesGoWhereTheEditorLooks(t *testing.T) {
 	}
 	if got, want := DefaultTemplatesDest(), filepath.Join(data, name, "export_templates"); got != want {
 		t.Fatalf("templates go to %q, the editor looks in %q", got, want)
+	}
+}
+
+// Every archive is tried as an editor and as a template bundle. The reasons are checked in safezip.
+func TestOddArchivesStayInTheirFolder(t *testing.T) {
+	for _, c := range ziptest.Cases() {
+		t.Run(c.Name, func(t *testing.T) {
+			dir := t.TempDir()
+			root := filepath.Join(dir, "root")
+			editor, archive := filepath.Join(root, "editor"), filepath.Join(dir, "test.zip")
+			if err := os.MkdirAll(editor, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(editor, "before.txt"), nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			ziptest.Write(t, archive, append([]ziptest.Entry{{Name: "blazium.exe"}}, c.Entries...))
+			if _, err := InstallEditorTree(archive, editor); (err == nil) != (c.Reason == "") {
+				t.Errorf("editor: %v", err)
+			}
+			_, err := os.Stat(filepath.Join(editor, "before.txt"))
+			if kept := err == nil; kept != (c.Reason != "" && c.Reason != "damaged") {
+				t.Errorf("the installed editor was kept: %v", kept)
+			}
+			ziptest.Write(t, archive, append([]ziptest.Entry{{Name: "templates/version.txt", Body: "1.2.3"}}, c.Entries...))
+			if _, err := InstallTemplatesFromTPZ(archive, filepath.Join(root, "templates")); (err == nil) != (c.Reason == "") {
+				t.Errorf("templates: %v", err)
+			}
+			if out := append(ziptest.Outside(t, dir, "root", "test.zip"), ziptest.Outside(t, root, "editor", "templates")...); len(out) > 0 {
+				t.Errorf("written outside the folder: %v", out)
+			}
+			if out := ziptest.Outside(t, filepath.Join(root, "templates"), "1.2.3"); len(out) > 0 {
+				t.Errorf("written outside the version folder: %v", out)
+			}
+		})
+	}
+}
+
+func TestTemplateVersionIsOneFolder(t *testing.T) {
+	dir := t.TempDir()
+	archive := filepath.Join(dir, "test.zip")
+	for _, version := range []string{"../../1.2.3", `..\1.2.3`, "/1.2.3", "a/1.2.3"} {
+		ziptest.Write(t, archive, []ziptest.Entry{{Name: "templates/version.txt", Body: version}, {Name: "templates/a.txt"}})
+		if _, err := InstallTemplatesFromTPZ(archive, filepath.Join(dir, "in", "templates")); err == nil {
+			t.Errorf("version %q was accepted", version)
+		}
+	}
+	if out := ziptest.Outside(t, dir, "test.zip"); len(out) > 0 {
+		t.Errorf("written: %v", out)
 	}
 }

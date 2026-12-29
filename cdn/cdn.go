@@ -131,7 +131,15 @@ func containsAny(value string, tokens []string) bool {
 	return false
 }
 
-// DownloadFile downloads url to dest.
+// maxDownload ends a download that never stops. The largest file we publish,
+// the export templates, has less than 2 GiB.
+var maxDownload int64 = 8 << 30
+
+func errTooLarge(url string) error {
+	return fmt.Errorf("the download is larger than %d MiB: %s", maxDownload>>20, url)
+}
+
+// DownloadFile downloads url to dest. A download that fails leaves no file.
 func DownloadFile(url, dest string) error {
 	resp, err := http.Get(url)
 	if err != nil {
@@ -148,8 +156,16 @@ func DownloadFile(url, dest string) error {
 	if err != nil {
 		return err
 	}
-	defer file.Close()
-	_, err = io.Copy(file, resp.Body)
+	n, err := io.Copy(file, io.LimitReader(resp.Body, maxDownload+1))
+	if cerr := file.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil && n > maxDownload {
+		err = errTooLarge(url)
+	}
+	if err != nil {
+		_ = os.Remove(dest)
+	}
 	return err
 }
 

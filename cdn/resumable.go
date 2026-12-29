@@ -158,6 +158,11 @@ func DownloadFileResumable(ctx context.Context, opts DownloadOptions) error {
 				return ctx.Err()
 			}
 			n, rErr := resp.Body.Read(buf)
+			if done+int64(n) > maxDownload {
+				_ = f.Close()
+				CancelPartDownload(opts.Dest)
+				return errTooLarge(opts.URL)
+			}
 			if n > 0 {
 				if _, wErr := f.Write(buf[:n]); wErr != nil {
 					_ = f.Close()

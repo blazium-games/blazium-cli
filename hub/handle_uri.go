@@ -1,6 +1,8 @@
 package hub
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,6 +13,7 @@ import (
 	"github.com/blazium-games/blazium-cli/editorinstall"
 	"github.com/blazium-games/blazium-cli/exporttemplates"
 	"github.com/blazium-games/blazium-cli/remote"
+	"github.com/blazium-games/blazium-cli/safezip"
 )
 
 // InstallParams configures editor installation from install command or handle-uri.
@@ -65,10 +68,18 @@ func RunInstall(p InstallParams) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := errors.Join(safezip.CheckFileName(baseVersion), safezip.CheckFileName(meta.Filename)); err != nil {
+		return nil, err
+	}
 	destDir := EditorInstallDir(installRoot, resolvedChannel, baseVersion)
 	tmpZip := filepath.Join(os.TempDir(), meta.Filename)
 	fmt.Fprintf(os.Stderr, "Downloading %s\n", meta.DownloadURL)
-	if err := cdn.DownloadFile(meta.DownloadURL, tmpZip); err != nil {
+	if err := cdn.DownloadFileResumable(context.Background(), cdn.DownloadOptions{
+		URL:            meta.DownloadURL,
+		Dest:           tmpZip,
+		ExpectedSHA256: meta.Sha256,
+		ExpectedSize:   int64(meta.Size),
+	}); err != nil {
 		return nil, err
 	}
 	defer os.Remove(tmpZip)

@@ -12,6 +12,7 @@ import (
 	"github.com/blazium-games/blazium-cli/editorinstall"
 	"github.com/blazium-games/blazium-cli/exporttemplates"
 	"github.com/blazium-games/blazium-cli/output"
+	"github.com/blazium-games/blazium-cli/safezip"
 
 	"github.com/spf13/cobra"
 )
@@ -133,6 +134,9 @@ Use --templates to also download and install export templates.`,
 			}
 			installRoot, err := f.EffectiveInstallPath()
 			if err != nil {
+				return err
+			}
+			if err := errors.Join(safezip.CheckFileName(baseVersion), safezip.CheckFileName(meta.Filename)); err != nil {
 				return err
 			}
 			destDir := EditorInstallDir(installRoot, resolvedChannel, baseVersion)
